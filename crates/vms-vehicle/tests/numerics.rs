@@ -28,7 +28,7 @@ fn maneuver() -> Input {
 
 /// Pose, velocity and wheel-speed error in units of m, rad, m/s.
 fn error(a: &State, b: &State) -> f64 {
-    (0..28)
+    (0..36)
         .filter(|i| !(WHEEL_ANGLE..WHEEL_ANGLE + 4).contains(i))
         .map(|i| (a[i] - b[i]).abs() * if i >= SPIN { 0.32 } else { 1.0 })
         .fold(0.0, f64::max)

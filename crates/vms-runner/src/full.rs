@@ -1,15 +1,27 @@
 //! Single full vehicle runs resolve to the reference CPU/f64 solver.
-use crate::{APP_VERSION, Error, INPUT_LIMIT, Result, digest, store};
+use crate::{APP_VERSION, Error, Result, digest, store};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::Arc;
+use vms_vehicle::profile::{Profile, ProfileSpec};
 use vms_vehicle::{Controls, Input, Params, Road};
 
+pub mod terrain;
+pub mod tire_test;
 mod trace;
-pub use trace::{Sample, columns, load_trace, preview};
+use terrain::Terrain;
+pub use trace::{
+    Sample, columns, extended_columns, load_trace, load_trace_with_warning, preview,
+    preview_with_warning,
+};
 
 pub const MODEL: &str = "full-car-14@1.0.0";
+pub const EXTENDED: &str = "full-car-14@1.1.0";
+/// Up to 65,536 pairs of SI heights, including round-trip decimals.
+pub const CASE_LIMIT: u64 = 8 * 1024 * 1024;
 pub const SCHEMA: &str = include_str!("../../../examples/full/request.schema.json");
+pub const EXTENDED_SCHEMA: &str = include_str!("../../../examples/full/advanced.schema.json");
 const PRESET: &str = "sedan-demo@1.0.0";
 const MAX_TICKS: u32 = 40_000;
 
@@ -22,6 +34,8 @@ pub struct Case {
     pub duration_us: u32,
     pub seed: u64,
     pub method: String,
+    /// The spec and table are immutable. A sweep shares the resolved table.
+    pub terrain: Option<Arc<Terrain>>,
 }
 
 impl Default for Case {
@@ -43,6 +57,7 @@ impl Default for Case {
             duration_us: 2_400_000,
             seed: 42,
             method: "ros2w".into(),
+            terrain: None,
         }
     }
 }
@@ -55,7 +70,7 @@ struct Request {
     model: Model,
     vehicle: Vehicle,
     speed_kmh: f64,
-    road: Profile,
+    road: RoadRequest,
     #[serde(default)]
     controls: Controls,
     solver: Solver,
@@ -77,10 +92,16 @@ struct Vehicle {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Profile {
+struct Bump {
     kind: String,
     #[serde(flatten)]
     road: Road,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RoadRequest {
+    Bump(Bump),
+    Profile(ProfileSpec),
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,7 +118,11 @@ struct Compute {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Case> {
-    if bytes.len() as u64 > INPUT_LIMIT {
+    parse_inner(bytes, None)
+}
+
+fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
+    if bytes.len() as u64 > CASE_LIMIT {
         return Err(Error::invalid("/", "case too large"));
     }
     let mut de =
@@ -112,20 +137,26 @@ pub fn parse(bytes: &[u8]) -> Result<Case> {
     if r.schema_version != "1.0" {
         return Err(Error::invalid("/schema_version", "expected 1.0"));
     }
-    if r.model.id != "full-car-14" || r.model.version != "1.0.0" {
+    if r.model.id != "full-car-14" || !matches!(r.model.version.as_str(), "1.0.0" | "1.1.0") {
         return Err(Error::new(
             2,
             "UNSUPPORTED_MODEL",
             "validate",
-            format!("supported: {MODEL}"),
+            format!("supported: {MODEL}, {EXTENDED}"),
         )
         .at("/model"));
     }
     if r.vehicle.preset != PRESET {
         return Err(Error::invalid("/vehicle/preset", PRESET));
     }
-    if r.road.kind != "raised_cosine" {
-        return Err(Error::invalid("/road/kind", "expected raised_cosine"));
+    let advanced = r.vehicle.params.tire.is_some()
+        || r.vehicle.params.suspension.is_some()
+        || matches!(&r.road, RoadRequest::Profile(_));
+    if advanced != (r.model.version == "1.1.0") {
+        return Err(Error::invalid(
+            "/model/version",
+            "use 1.1.0 for tire, suspension or track profiles, 1.0.0 for the original model",
+        ));
     }
     match (r.compute.backend.as_str(), r.compute.precision.as_str()) {
         ("cpu", "f64") | ("auto", "auto") => {}
@@ -140,24 +171,55 @@ pub fn parse(bytes: &[u8]) -> Result<Case> {
         }
         _ => return Err(Error::invalid("/compute", "expected cpu/f64 or auto/auto")),
     }
+    let (road, terrain) = match r.road {
+        RoadRequest::Bump(b) if b.kind == "raised_cosine" && saved.is_none() => (b.road, None),
+        RoadRequest::Bump(_) => {
+            return Err(Error::invalid(
+                "/road/kind",
+                "expected raised_cosine without a profile table",
+            ));
+        }
+        RoadRequest::Profile(spec) => (
+            terrain::no_bump(),
+            Some(Arc::new(Terrain::resolve(spec, r.seed, saved)?)),
+        ),
+    };
     let case = Case {
         case_id: r.case_id,
         params: r.vehicle.params,
         input: Input {
             speed_kmh: r.speed_kmh,
-            road: r.road.road,
+            road,
             controls: r.controls,
         },
         step_us: r.solver.step_us,
         duration_us: r.solver.duration_us,
         seed: r.seed,
         method: r.solver.method,
+        terrain,
     };
     case.validate()?;
     Ok(case)
 }
 
 impl Case {
+    pub fn profile(&self) -> Option<&Profile> {
+        self.terrain.as_ref().map(|t| t.table.as_ref())
+    }
+    pub fn model(&self) -> &'static str {
+        if self.terrain.is_some() || self.params.tire.is_some() || self.params.suspension.is_some()
+        {
+            EXTENDED
+        } else {
+            MODEL
+        }
+    }
+    pub fn environment(&self) -> vms_vehicle::Environment<'_> {
+        vms_vehicle::Environment {
+            profile: self.profile(),
+            ..Default::default()
+        }
+    }
     pub fn validate(&self) -> Result<()> {
         if !self
             .case_id
@@ -189,21 +251,37 @@ impl Case {
                 "expected 1..40000 integer steps",
             ));
         }
-        let check = if self.method == "rk4" {
-            vms_vehicle::validate_rk4
-        } else {
-            vms_vehicle::validate
-        };
-        check(&self.params, &self.input, self.step_us).map_err(|e| {
-            let key = e.split_whitespace().next().unwrap_or("");
-            let input = self.to_json();
-            let path = ["/vehicle", "/road", "/controls", "/solver", ""]
-                .into_iter()
-                .map(|parent| format!("{parent}/{key}"))
-                .find(|path| input.pointer(path).is_some())
-                .unwrap_or_else(|| "/".into());
-            Error::invalid(&path, &e)
-        })
+        if let Some(t) = &self.terrain {
+            if self.seed != t.seed || self.input.road != terrain::no_bump() {
+                return Err(Error::invalid(
+                    "/road",
+                    "rebuild the profile after changing its seed or road",
+                ));
+            }
+            t.table
+                .validate_step(
+                    self.input.speed_kmh / 3.6,
+                    f64::from(self.step_us) * 1e-6 / f64::from(self.substeps()),
+                )
+                .map_err(|e| Error::invalid("/road", &e))?;
+        }
+        self.environment()
+            .validate(
+                &self.params,
+                &self.input,
+                self.step_us,
+                self.method == "rk4",
+            )
+            .map_err(|e| {
+                let key = e.split_whitespace().next().unwrap_or("");
+                let input = self.to_json();
+                let path = ["/vehicle", "/road", "/controls", "/solver", ""]
+                    .into_iter()
+                    .map(|parent| format!("{parent}/{key}"))
+                    .find(|path| input.pointer(path).is_some())
+                    .unwrap_or_else(|| "/".into());
+                Error::invalid(&path, &e)
+            })
     }
     pub fn substeps(&self) -> u32 {
         if self.method == "rk4" {
@@ -219,28 +297,57 @@ impl Case {
     pub fn to_json(&self) -> Value {
         let mut vehicle = json!(self.params);
         vehicle["preset"] = json!(PRESET);
-        let mut road = json!(self.input.road);
-        road["kind"] = json!("raised_cosine");
+        let road = if let Some(t) = &self.terrain {
+            json!(t.spec)
+        } else {
+            let mut road = json!(self.input.road);
+            road["kind"] = json!("raised_cosine");
+            road
+        };
         json!({
             "schema_version":"1.0","case_id":self.case_id,
-            "model":{"id":"full-car-14","version":"1.0.0"},
+            "model":{"id":"full-car-14","version":if self.model()==EXTENDED {"1.1.0"}else{"1.0.0"}},
             "vehicle":vehicle,"speed_kmh":self.input.speed_kmh,"road":road,"controls":self.input.controls,
             "solver":{"method":self.method,"step_us":self.step_us,"duration_us":self.duration_us},
             "compute":{"backend":"cpu","precision":"f64"},"seed":self.seed,
         })
     }
     pub fn hash(&self) -> String {
-        digest(
-            json!({"app_version":APP_VERSION,"model":MODEL,"input":self.to_json()})
-                .to_string()
-                .as_bytes(),
-        )
+        self.hash_for(APP_VERSION)
+    }
+    fn hash_for(&self, version: &str) -> String {
+        let mut payload =
+            json!({"app_version":version,"model":self.model(),"input":self.to_json()});
+        if let Some(t) = &self.terrain {
+            payload["profile_sha256"] = json!(t.sha256);
+        }
+        digest(payload.to_string().as_bytes())
     }
     pub fn describe(&self) -> Value {
-        json!({"schema_version":"1.0","kind":"plan","status":"planned","case_id":self.case_id,
-            "observation":"at_grid_time","model":MODEL,"plan_hash":self.hash(),"input":self.to_json(),"source":null,
+        let mut out = json!({"schema_version":"1.0","kind":"plan","status":"planned","case_id":self.case_id,
+            "observation":"at_grid_time","model":self.model(),"plan_hash":self.hash(),"input":self.to_json(),"source":null,
             "method":self.method,"substeps":self.substeps(),"ticks":self.ticks(),"samples":u64::from(self.ticks())+1,
-            "backend":"cpu","precision":"f64","reason":"single_run_cpu_reference"})
+            "backend":"cpu","precision":"f64","reason":"single_run_cpu_reference"});
+        if let Some(t) = &self.terrain {
+            out["profile"] = t.describe();
+        }
+        if self.model() == EXTENDED {
+            out["tire_model"] = json!(if self.params.tire.is_some() {
+                "transient_combined"
+            } else {
+                "brush"
+            });
+            out["suspension_model"] = json!(if self.params.suspension.is_some() {
+                "nonlinear"
+            } else {
+                "linear"
+            });
+            if self.params.tire.is_some() && self.method == "ros2w" {
+                out["adaptive_max_substeps"] = json!(vms_vehicle::MAX_SUBDIVISIONS);
+                out["substep_policy"] = json!("adaptive_dyadic");
+            }
+        }
+        out
     }
 }
 
@@ -255,7 +362,8 @@ fn execute(
     store::execute(
         root,
         store::RunSpec {
-            model: MODEL,
+            model: case.model(),
+            profile: case.terrain.as_ref().map(|t| t.bytes.as_slice()),
             case_id: &case.case_id,
             hash: &case.hash(),
             step_us: case.step_us.into(),
@@ -265,8 +373,9 @@ fn execute(
         expected_hash,
         request_id,
         || {
-            *trace = preview(case)?;
-            trace::encode(trace)
+            let (samples, counters) = trace::simulate(case)?;
+            *trace = samples;
+            trace::encode(case, trace, counters)
         },
     )
 }

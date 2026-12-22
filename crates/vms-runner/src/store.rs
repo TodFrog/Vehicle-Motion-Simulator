@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const SIGNALS_LIMIT: u64 = 64 * 1024 * 1024;
-const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
+const SIGNALS_LIMIT: u64 = 96 * 1024 * 1024;
+const MANIFEST_LIMIT: u64 = 24 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,7 +58,13 @@ fn path_for(root: &Path, id: &str) -> Result<PathBuf> {
     Ok(root.join(id))
 }
 
-fn read_checked(root: &Path, id: &str) -> Result<(Manifest, Vec<u8>)> {
+struct Records {
+    manifest: Manifest,
+    signals: Vec<u8>,
+    profile: Option<Vec<u8>>,
+}
+
+fn read_checked(root: &Path, id: &str) -> Result<Records> {
     let dir = path_for(root, id)?;
     let path = dir.join("manifest.json");
     if !path.try_exists().map_err(Error::io)? {
@@ -105,11 +111,31 @@ fn read_checked(root: &Path, id: &str) -> Result<(Manifest, Vec<u8>)> {
     if digest(&signals) != m.signals_sha256 {
         return Err(Error::integrity("signals.csv does not match manifest"));
     }
-    Ok((m, signals))
+    let profile = if let Some(info) = m.plan.get("profile") {
+        use full::terrain::{TABLE_LIMIT, TABLE_NAME};
+        let data = checked(&dir.join(TABLE_NAME), TABLE_LIMIT)?;
+        if m.model != full::EXTENDED
+            || info["artifact"] != TABLE_NAME
+            || info["sha256"] != digest(&data)
+        {
+            return Err(Error::integrity(
+                "invalid road profile identity or checksum",
+            ));
+        }
+        Some(data)
+    } else {
+        None
+    };
+    Ok(Records {
+        manifest: m,
+        signals,
+        profile,
+    })
 }
 
 pub(super) struct RunSpec<'a> {
     pub model: &'static str,
+    pub profile: Option<&'a [u8]>,
     pub case_id: &'a str,
     pub hash: &'a str,
     pub step_us: u64,
@@ -128,6 +154,9 @@ fn commit(
         &serde_json::to_vec_pretty(&plan.description).map_err(Error::io)?,
     )?;
     fs::rename(dir.join("plan.tmp"), dir.join("plan.json")).map_err(Error::io)?;
+    if let Some(bytes) = plan.profile {
+        write_new(&dir.join(full::terrain::TABLE_NAME), bytes)?;
+    }
     let (signals, summary) = generate()?;
     if signals.len() as u64 > SIGNALS_LIMIT {
         return Err(Error::io("signals exceed store limit"));
@@ -170,6 +199,7 @@ pub fn run(
         root,
         RunSpec {
             model: MODEL,
+            profile: None,
             case_id: plan.case_id(),
             hash: plan.hash(),
             step_us: plan.case.solver.step_us,
@@ -243,7 +273,7 @@ pub(super) fn execute(
         .at(&id)
     };
     if !busy && dir.join("manifest.json").try_exists().map_err(Error::io)? {
-        let (m, _) = read_checked(root, &id)?;
+        let m = read_checked(root, &id)?.manifest;
         if m.plan_hash != plan.hash || m.model != plan.model {
             return Err(conflict());
         }
@@ -297,9 +327,20 @@ pub(super) fn execute(
     }
 }
 
-pub(super) fn full_data(root: &Path, id: &str) -> Result<(Value, Vec<u8>)> {
-    let (m, signals) = read_checked(root, id)?;
-    if m.model != full::MODEL {
+pub(super) struct FullData {
+    pub refinement_limited: bool,
+    pub plan: Value,
+    pub signals: Vec<u8>,
+    pub profile: Option<Vec<u8>>,
+    pub version: String,
+}
+pub(super) fn full_data(root: &Path, id: &str) -> Result<FullData> {
+    let Records {
+        manifest: m,
+        signals,
+        profile,
+    } = read_checked(root, id)?;
+    if !matches!(m.model.as_str(), full::MODEL | full::EXTENDED) {
         return Err(Error::new(
             2,
             "MODEL_MISMATCH",
@@ -307,11 +348,20 @@ pub(super) fn full_data(root: &Path, id: &str) -> Result<(Value, Vec<u8>)> {
             "expected full-car-14",
         ));
     }
-    Ok((m.plan, signals))
+    Ok(FullData {
+        refinement_limited: m.summary["integration"]["intervals_at_limit"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0,
+        plan: m.plan,
+        signals,
+        profile,
+        version: m.app_version,
+    })
 }
 
 pub fn result(root: &Path, id: &str) -> Result<Value> {
-    let (m, _) = read_checked(root, id)?;
+    let m = read_checked(root, id)?.manifest;
     Ok(
         json!({"schema_version":"1.0","kind":"result","run_id":id,"status":"succeeded",
         "case_id":m.case_id,"samples":m.samples,"step_us":m.step_us,"summary":m.summary,"observation":m.plan["observation"],
@@ -320,7 +370,11 @@ pub fn result(root: &Path, id: &str) -> Result<Value> {
 }
 
 pub fn export(root: &Path, id: &str, out: &Path) -> Result<Value> {
-    let (m, signals) = read_checked(root, id)?;
+    let Records {
+        manifest: m,
+        signals,
+        ..
+    } = read_checked(root, id)?;
     write_new(out, &signals)?;
     Ok(
         json!({"schema_version":"1.0","kind":"export","run_id":id,"status":"exported","path":out.to_string_lossy(),
@@ -329,7 +383,11 @@ pub fn export(root: &Path, id: &str, out: &Path) -> Result<Value> {
 }
 
 pub fn compare(root: &Path, id: &str, reference: &Import) -> Result<Value> {
-    let (m, signals) = read_checked(root, id)?;
+    let Records {
+        manifest: m,
+        signals,
+        ..
+    } = read_checked(root, id)?;
     if m.model != MODEL {
         return Err(Error::new(
             2,

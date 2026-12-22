@@ -61,6 +61,7 @@ pub struct Grid {
     pub axes: Vec<Axis>,
     pub input: Value,
     pub grid_hash: String,
+    profile: Option<Value>,
 }
 pub fn is_full(bytes: &[u8]) -> bool {
     let input = bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes);
@@ -138,6 +139,7 @@ impl Grid {
         notify: &mut dyn FnMut(vms_compute::Progress) -> vms_compute::Decision,
     ) -> Result<Self> {
         let full = is_full(bytes);
+        let mut full_base = None;
         let (input, model, step_us, steps) = if full {
             let c = full::parse(bytes)?;
             if c.method != "ros2w" {
@@ -146,7 +148,36 @@ impl Grid {
                     "full-car sweeps use ros2w on both devices; use run for reference rk4",
                 ));
             }
-            (c.to_json(), full::MODEL, c.step_us, c.ticks())
+            if c.profile().is_some() && axes.iter().any(|a| a.path.starts_with("/road/")) {
+                return Err(Error::invalid(
+                    "/axis",
+                    "a grid shares one stationary road profile. Use separate sweeps for different profiles",
+                ));
+            }
+            for axis in &axes {
+                let legacy_spring = matches!(
+                    axis.path.as_str(),
+                    "/vehicle/spring_n_per_m" | "/vehicle/damper_n_s_per_m"
+                );
+                let legacy_tire = matches!(
+                    axis.path.as_str(),
+                    "/vehicle/longitudinal_stiffness_per_load"
+                        | "/vehicle/front_cornering_stiffness_per_load"
+                        | "/vehicle/rear_cornering_stiffness_per_load"
+                        | "/vehicle/slip_speed_mps"
+                );
+                if (legacy_spring && c.params.suspension.is_some())
+                    || (legacy_tire && c.params.tire.is_some())
+                {
+                    return Err(Error::invalid(
+                        &axis.path,
+                        "axis does not change this model's forces. Select a coefficient inside /vehicle/suspension/<axle> or /vehicle/tire/<axle>",
+                    ));
+                }
+            }
+            let base = (c.to_json(), c.model(), c.step_us, c.ticks());
+            full_base = Some(c);
+            base
         } else {
             let c = plan(bytes, None)?;
             (
@@ -167,6 +198,20 @@ impl Grid {
         }
         let mut q = Vec::new();
         let mut f = Vec::new();
+        // Never clone thousands of road nodes per row. The table and its
+        // spec remain shared. Only the numeric fields on allowed axes vary.
+        let mut row_input = input.clone();
+        if let Some(base) = &full_base {
+            row_input["vehicle"]
+                .as_object_mut()
+                .unwrap()
+                .remove("preset");
+            if base.profile().is_some() {
+                row_input["road"] = Value::Null;
+            } else {
+                row_input["road"].as_object_mut().unwrap().remove("kind");
+            }
+        }
         for i in 0..count {
             if i.is_multiple_of(128)
                 && notify(vms_compute::Progress {
@@ -182,16 +227,28 @@ impl Grid {
                     "stopped during grid validation",
                 ));
             }
-            let json = materialize(&input, &axes, i);
-            let buf = serde_json::to_vec(&json).map_err(Error::io)?;
+            let mut json = materialize(&row_input, &axes, i);
             let row_error = |mut e: Error| {
                 e.message = format!("case {i}: {}", e.message);
                 e
             };
-            if full {
-                let case = full::parse(&buf).map_err(row_error)?;
+            if let Some(base) = &full_base {
+                let mut case = base.clone();
+                let invalid =
+                    |e: serde_json::Error| row_error(Error::invalid("/axis", &e.to_string()));
+                case.params = serde_json::from_value(json["vehicle"].take()).map_err(invalid)?;
+                case.input.controls =
+                    serde_json::from_value(json["controls"].take()).map_err(invalid)?;
+                case.input.speed_kmh =
+                    serde_json::from_value(json["speed_kmh"].take()).map_err(invalid)?;
+                if case.profile().is_none() {
+                    case.input.road =
+                        serde_json::from_value(json["road"].take()).map_err(invalid)?;
+                }
+                case.validate().map_err(row_error)?;
                 f.push((case.params, case.input));
             } else {
+                let buf = serde_json::to_vec(&json).map_err(Error::io)?;
                 let case = plan(&buf, None).map_err(row_error)?;
                 let contract::Road::RaisedCosine {
                     speed_kmh,
@@ -211,9 +268,19 @@ impl Grid {
                 });
             }
         }
-        let grid_hash =
-            digest(&serde_json::to_vec(&(APP_VERSION, model, &input, &axes)).map_err(Error::io)?);
-        let cases = if full {
+        let terrain = full_base.and_then(|case| case.terrain);
+        let profile = terrain.as_ref().map(|t| t.describe());
+        let grid_hash = if let Some(t) = &terrain {
+            digest(
+                &serde_json::to_vec(&(APP_VERSION, model, &input, &axes, &t.sha256))
+                    .map_err(Error::io)?,
+            )
+        } else {
+            digest(&serde_json::to_vec(&(APP_VERSION, model, &input, &axes)).map_err(Error::io)?)
+        };
+        let cases = if let Some(t) = terrain {
+            Cases::Profiled(f, t.table.clone())
+        } else if full {
             Cases::Full(f)
         } else {
             Cases::Quarter(q)
@@ -228,6 +295,7 @@ impl Grid {
             axes,
             input,
             grid_hash,
+            profile,
         })
     }
 
@@ -239,10 +307,18 @@ impl Grid {
     }
 
     pub fn describe(&self) -> Value {
-        json!({"schema_version":"1.0","app_version":APP_VERSION,"model":self.model,
+        let mut record = json!({"schema_version":"1.0","app_version":APP_VERSION,"model":self.model,
             "grid_hash":self.grid_hash,"case_id":self.input["case_id"],"base_input":self.input,
             "axes":self.axes,"order":"last_axis_fastest","count":self.batch.count(),
-            "steps_per_case":self.batch.steps,"step_us":self.batch.step_us})
+            "steps_per_case":self.batch.steps,"step_us":self.batch.step_us});
+        if let Some(profile) = &self.profile {
+            record["profile"] = profile.clone();
+            record["profile"]
+                .as_object_mut()
+                .unwrap()
+                .remove("artifact");
+        }
+        record
     }
 
     pub fn response(&self, report: &Report, top: Option<usize>) -> Result<Value> {
@@ -269,6 +345,24 @@ impl Grid {
         body["kind"] = json!("sweep");
         body["status"] = json!("succeeded");
         body["compute"] = serde_json::to_value(report).map_err(Error::io)?;
+        // A filtered top-N view can hide a difficult landing in another row.
+        let limited = report
+            .results
+            .iter()
+            .filter(|m| m.intervals_at_limit != 0)
+            .count();
+        let rechecked = report
+            .cpu_rechecks
+            .iter()
+            .filter(|c| c.cpu_f64.intervals_at_limit != 0)
+            .count();
+        if limited + rechecked > 0 {
+            body["refinement"] = json!({
+                "limited_cases":limited,
+                "limited_cpu_rechecks":rechecked,
+                "warning":"Tire refinement reached its limit. Repeat with a smaller step_us before interpreting contact loads."
+            });
+        }
         body["objective"] = json!("minimize_peak_abs_body_az");
         body["selection_scope"] = json!(if report.backend == vms_compute::Backend::Gpu {
             "gpu_candidate_nominal_cpu_recheck"

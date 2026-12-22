@@ -13,6 +13,25 @@ use vms_runner::{
     full::{self, Case, Sample},
 };
 
+pub const NO_LINEAR_SWEEP: &str =
+    "비선형 현가장치에는 단일 감쇠계수 배치 시험을 적용할 수 없습니다.";
+
+pub fn read_case(path: &Path) -> runner::Result<Case> {
+    full::parse(&runner::read_file(path, full::CASE_LIMIT)?)
+}
+
+pub fn save_case(case: &Case, path: &Path) -> runner::Result<()> {
+    case.validate()?;
+    let json = case.to_json();
+    let mut bytes = serde_json::to_vec_pretty(&json).expect("finite case");
+    if bytes.len() as u64 > full::CASE_LIMIT {
+        bytes = json.to_string().into_bytes();
+    }
+    // A large table may expand during serialization. Never save an unreadable file.
+    full::parse(&bytes)?;
+    runner::write_new(path, &bytes)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SweepConfig {
     pub speed: [f64; 2],
@@ -66,6 +85,27 @@ pub struct Run {
     pub case: Case,
     pub samples: Vec<Sample>,
     pub run_id: Option<String>,
+    pub refinement_limited: bool,
+}
+impl Run {
+    pub fn preview(case: Case) -> runner::Result<Self> {
+        let (samples, refinement_limited) = full::preview_with_warning(&case)?;
+        Ok(Self {
+            case,
+            samples,
+            run_id: None,
+            refinement_limited,
+        })
+    }
+    pub fn load(root: &Path, id: &str) -> runner::Result<Self> {
+        let (case, samples, refinement_limited) = full::load_trace_with_warning(root, id)?;
+        Ok(Self {
+            case,
+            samples,
+            run_id: Some(id.to_owned()),
+            refinement_limited,
+        })
+    }
 }
 pub struct Search {
     pub case_input: Case,
@@ -176,11 +216,7 @@ fn run(
     notify: &mut dyn FnMut(Progress) -> Decision,
 ) -> runner::Result<Output> {
     let result = match job {
-        Request::Preview => Run {
-            samples: full::preview(&case)?,
-            case,
-            run_id: None,
-        },
+        Request::Preview => Run::preview(case)?,
         Request::Persist => {
             let (receipt, samples) = full::run_with_trace(&root, &case)?;
             let run_id = receipt["run_id"].as_str().map(str::to_owned);
@@ -188,16 +224,13 @@ fn run(
                 case,
                 samples,
                 run_id,
+                refinement_limited: receipt["summary"]["integration"]["intervals_at_limit"]
+                    .as_u64()
+                    .unwrap_or(0)
+                    > 0,
             }
         }
-        Request::Load(id) => {
-            let (case, samples) = full::load_trace(&root, &id)?;
-            Run {
-                case,
-                samples,
-                run_id: Some(id),
-            }
-        }
+        Request::Load(id) => Run::load(&root, &id)?,
         Request::Sweep(spec) => {
             let axes = spec
                 .specs()
@@ -255,8 +288,10 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
         .take(100)
         .filter_map(|(_, id, path)| {
             let doc: serde_json::Value =
-                serde_json::from_slice(&runner::read_file(&path, 4 * 1024 * 1024).ok()?).ok()?;
-            if doc["model"] != full::MODEL || doc["status"] != "succeeded" {
+                serde_json::from_slice(&runner::read_file(&path, 24 * 1024 * 1024).ok()?).ok()?;
+            if !matches!(doc["model"].as_str(), Some(full::MODEL | full::EXTENDED))
+                || doc["status"] != "succeeded"
+            {
                 return None;
             }
             Some((id, doc["case_id"].as_str()?.to_owned()))

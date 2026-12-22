@@ -34,6 +34,16 @@ enum Cmd {
         #[command(subcommand)]
         command: Models,
     },
+    /// Generate or import stationary left and right wheel tracks.
+    Road {
+        #[command(subcommand)]
+        command: Road,
+    },
+    /// Compare a front or rear tire with steady wheel-bench force samples.
+    Tire {
+        #[command(subcommand)]
+        command: Tire,
+    },
     /// Print a machine-readable schema.
     Schema {
         #[command(subcommand)]
@@ -113,6 +123,38 @@ enum Models {
     List,
 }
 #[derive(Subcommand)]
+enum Tire {
+    /// Evaluate independent pure and combined slip data without fitting.
+    Compare {
+        input: PathBuf,
+        #[arg(long)]
+        source: PathBuf,
+        #[arg(long, value_parser = ["front", "rear"])]
+        axle: String,
+        /// New CSV with model predictions and signed errors.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+#[derive(Subcommand)]
+enum Road {
+    /// Resolve a full-car synthetic, samples or table profile to a CSV.
+    #[command(alias = "export")]
+    Generate {
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Replace the full-car template's road using a distance-based CSV.
+    Import {
+        input: PathBuf,
+        #[arg(long)]
+        source: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+#[derive(Subcommand)]
 enum Schema {
     /// Column mapping format for text tables.
     Mapping,
@@ -133,11 +175,20 @@ struct Case {
     map: Option<PathBuf>,
 }
 fn input_bytes(path: &Path) -> Result<Vec<u8>> {
-    if path == Path::new("-") {
-        vms::read_bounded(io::stdin().lock(), vms::INPUT_LIMIT)
+    let data = if path == Path::new("-") {
+        vms::read_bounded(io::stdin().lock(), full::CASE_LIMIT)
     } else {
-        vms::read_file(path, vms::INPUT_LIMIT)
+        vms::read_file(path, full::CASE_LIMIT)
+    }?;
+    if data.len() as u64 > vms::INPUT_LIMIT && !batch::is_full(&data) {
+        return Err(Error::new(
+            2,
+            "INPUT_TOO_LARGE",
+            "read",
+            format!("limit {} bytes for non full-car requests", vms::INPUT_LIMIT),
+        ));
     }
+    Ok(data)
 }
 enum Resolved {
     Quarter(Box<vms::Plan>),
@@ -171,7 +222,7 @@ impl Case {
                     2,
                     "INVALID_INPUT",
                     "validate",
-                    "full-car uses a built-in road, remove --source and --map",
+                    "use vms road import to embed distance-based full-car data in a case before simulation",
                 ));
             }
             return full::parse(&bytes).map(Box::new).map(Resolved::Full);
@@ -190,6 +241,26 @@ impl Case {
 fn execute(cli: Cli) -> Result<Value> {
     let root = &cli.runs_dir;
     match cli.command {
+        Cmd::Tire {
+            command:
+                Tire::Compare {
+                    input,
+                    source,
+                    axle,
+                    out,
+                },
+        } => full::tire_test::compare(
+            &full::parse(&input_bytes(&input)?)?,
+            &axle,
+            &source,
+            out.as_deref(),
+        ),
+        Cmd::Road {
+            command: Road::Generate { input, out },
+        } => full::terrain::export(&full::parse(&input_bytes(&input)?)?, &out),
+        Cmd::Road {
+            command: Road::Import { input, source, out },
+        } => full::terrain::import(&full::parse(&input_bytes(&input)?)?, &source, &out),
         Cmd::Columns {
             source,
             delimiter,
@@ -218,7 +289,11 @@ fn execute(cli: Cli) -> Result<Value> {
              "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]},
             {"id":"full-car-14","version":"1.0.0","backends":["cpu/f64"],"road":["raised_cosine"],"methods":["ros2w","rk4"],
              "sweep":{"road":["raised_cosine"],"methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "signals":full::columns()}]})),
+             "signals":full::columns()},
+            {"id":"full-car-14","version":"1.1.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
+             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
+             "extensions":["transient_combined","nonlinear_suspension","two_track_road"],
+             "signals":full::extended_columns()}]})),
         Cmd::Devices => {
             let adapter = vms_compute::adapter_info();
             Ok(
@@ -234,12 +309,18 @@ fn execute(cli: Cli) -> Result<Value> {
             let schema = match model.as_str() {
                 vms::MODEL => vms::SCHEMA,
                 full::MODEL => full::SCHEMA,
+                full::EXTENDED => full::EXTENDED_SCHEMA,
                 _ => {
                     return Err(Error::new(
                         2,
                         "UNSUPPORTED_MODEL",
                         "schema",
-                        format!("expected {} or {}", vms::MODEL, full::MODEL),
+                        format!(
+                            "expected {}, {} or {}",
+                            vms::MODEL,
+                            full::MODEL,
+                            full::EXTENDED
+                        ),
                     ));
                 }
             };

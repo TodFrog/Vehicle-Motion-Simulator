@@ -122,23 +122,14 @@ impl Workbench {
         let root = std::path::absolute(&args.runs_dir)?;
         let loaded = (|| -> runner::Result<Run> {
             if let Some(id) = &args.run_id {
-                let (case, samples) = full::load_trace(&root, id)?;
-                return Ok(Run {
-                    case,
-                    samples,
-                    run_id: Some(id.clone()),
-                });
+                return Run::load(&root, id);
             }
-            let case = if let Some(path) = &args.case {
-                full::parse(&runner::read_file(path, runner::INPUT_LIMIT)?)?
+            let case = if let Some(path) = args.case.as_ref().or(args.case_path.as_ref()) {
+                work::read_case(path)?
             } else {
                 preset(0)
             };
-            Ok(Run {
-                samples: full::preview(&case)?,
-                case,
-                run_id: None,
-            })
+            Run::preview(case)
         })();
         let (run, error) = match loaded {
             Ok(r) => (r, None),
@@ -148,11 +139,7 @@ impl Workbench {
             Err(e) => {
                 let case = Case::default();
                 (
-                    Run {
-                        samples: full::preview(&case)?,
-                        case,
-                        run_id: None,
-                    },
+                    Run::preview(case)?,
                     Some(format!("입력을 열지 못해 기본 시험을 표시합니다. {e}")),
                 )
             }
@@ -228,6 +215,7 @@ impl Workbench {
         } else {
             "CPU f64 미리 계산 완료"
         });
+        app.warn_refinement(app.run.refinement_limited);
         if let Some(ex) = &args.exercise {
             let request = if ex == "run" {
                 Request::Persist
@@ -255,6 +243,13 @@ impl Workbench {
         ((self.time * 1e6 / self.run.case.step_us as f64).round() as usize)
             .min(self.run.samples.len() - 1)
     }
+    fn warn_refinement(&mut self, limited: bool) {
+        if limited {
+            self.note(
+                "접촉 계산이 분할 한계에 도달했습니다. 시간 간격을 줄여 하중을 다시 확인하세요.",
+            );
+        }
+    }
     pub fn note(&mut self, s: impl Into<String>) {
         self.message = s.into();
         self.log.push_front(self.message.clone());
@@ -279,6 +274,10 @@ impl Workbench {
         self.playing = false;
         self.dragging_since = None;
         if matches!(request, Request::Sweep(_)) {
+            if self.draft.params.suspension.is_some() {
+                self.fail(work::NO_LINEAR_SWEEP);
+                return;
+            }
             self.tab = Tab::Batch;
         }
         match Job::start(ctx, &self.root, self.draft.clone(), request) {
@@ -306,13 +305,10 @@ impl Workbench {
         self.initial = new.clone();
         self.draft = new;
         self.selected_preset = preset_id;
-        self.time = if self.draft.input.road.height_m == 0. {
-            0.85
-        } else {
-            0.48
-        };
+        let flat = self.draft.profile().is_none() && self.draft.input.road.height_m == 0.;
+        self.time = if flat { 0.85 } else { 0.48 };
         self.tab = Tab::Signals;
-        self.section = if self.draft.input.road.height_m == 0. {
+        self.section = if flat {
             Section::Controls
         } else {
             Section::Experiment
@@ -332,7 +328,7 @@ impl Workbench {
             return;
         }
         if let Some(p) = work::pick_case() {
-            match runner::read_file(&p, runner::INPUT_LIMIT).and_then(|b| full::parse(&b)) {
+            match work::read_case(&p) {
                 Ok(c) => self.set_draft(ctx, c, None),
                 Err(e) => self.fail(e),
             }
@@ -344,9 +340,7 @@ impl Workbench {
             return;
         }
         if let Some(p) = work::pick_output(&format!("{}.vms.json", self.draft.case_id), "json") {
-            let bytes =
-                serde_json::to_vec_pretty(&self.draft.to_json()).expect("validated finite case");
-            match runner::write_new(&p, &bytes) {
+            match work::save_case(&self.draft, &p) {
                 Ok(()) => self.note(format!("입력 저장 완료  {}", p.display())),
                 Err(e) => self.fail(e),
             }
@@ -411,6 +405,10 @@ impl Workbench {
             return;
         }
         let command = if self.section == Section::Batch {
+            if self.draft.params.suspension.is_some() {
+                self.fail(work::NO_LINEAR_SWEEP);
+                return;
+            }
             self.config.cli()
         } else {
             "run -".into()
@@ -466,6 +464,7 @@ impl Workbench {
                                 self.run.samples.len()
                             ));
                         }
+                        self.warn_refinement(self.run.refinement_limited);
                     }
                     Ok(Output::Search(result)) => {
                         let report = &result.report;
@@ -476,6 +475,13 @@ impl Workbench {
                             report.timings.elapsed_ms,
                             report.reason
                         ));
+                        self.warn_refinement(
+                            report.results.iter().any(|m| m.intervals_at_limit != 0)
+                                || report
+                                    .cpu_rechecks
+                                    .iter()
+                                    .any(|c| c.cpu_f64.intervals_at_limit != 0),
+                        );
                         self.results = Some(result);
                         self.tab = Tab::Batch;
                     }
@@ -635,6 +641,10 @@ impl Workbench {
         }
     }
     fn viewport(&mut self, ui: &mut Ui, r: Rect) {
+        if self.run.case.profile().is_some() {
+            self.road_graphs(ui, r);
+            return;
+        }
         let s = self.run.samples[self.tick()];
         let mut child = ui.new_child(UiBuilder::new().id_salt("scene").max_rect(r));
         child.set_clip_rect(r);

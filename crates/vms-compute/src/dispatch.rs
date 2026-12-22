@@ -342,6 +342,21 @@ fn pilot_size(batch: &Batch) -> usize {
         .min((8_000_000 / batch.steps as usize).max(1))
 }
 
+fn pilot_eligible(batch: &Batch) -> bool {
+    // Expensive transient tire grids can repay setup earlier than the
+    // baseline models. This only permits a pilot, never forces the GPU.
+    if batch.total_steps() < 2_000_000 || batch.count() < 1024 {
+        return false;
+    }
+    batch.count() >= 2048
+        || match &batch.cases {
+            crate::Cases::Full(rows) | crate::Cases::Profiled(rows, _) => {
+                rows.iter().all(|(params, _)| params.tire.is_some())
+            }
+            crate::Cases::Quarter(_) => false,
+        }
+}
+
 /// Compare doing the entire job directly on CPU with the end-to-end cost of
 /// auto taking the GPU path. Both pilots are discarded. The sequential audit
 /// costs at most four trajectories, estimated from parallel CPU throughput.
@@ -399,7 +414,7 @@ pub fn execute(batch: &Batch, requested: Options, notify: Notify<'_>) -> Result<
         results: Vec::new(),
     };
     let auto = requested.backend == Backend::Auto;
-    if auto && (batch.count() < 2048 || batch.total_steps() < 2_000_000) {
+    if auto && !pilot_eligible(batch) {
         report.reason = "small_batch".into();
     } else if requested.backend != Backend::Cpu {
         let attempt = (|| -> Result<()> {
@@ -506,8 +521,20 @@ pub struct Benchmark {
     pub max_abs_error: Deviation,
     pub cases_outside_tolerance: usize,
     pub outside_indices: Vec<usize>,
+    /// Distinct affected cases, counting cold and repeated runs only once.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refinement_warnings: Vec<RefinementWarning>,
     pub within_tolerance: bool,
 }
+/// Per-case maximum over repeated measurements. Counts are diagnostic:
+/// f32 and f64 may choose different substeps near a split threshold.
+#[derive(Debug, Serialize)]
+pub struct RefinementWarning {
+    pub index: usize,
+    pub cpu_intervals_at_limit: u32,
+    pub gpu_intervals_at_limit: u32,
+}
+
 fn median(v: &[f64]) -> f64 {
     let mut a = v.to_vec();
     a.sort_by(f64::total_cmp);
@@ -533,6 +560,7 @@ pub fn benchmark(
     let mut gpu_ms = Vec::new();
     let mut max_abs_error = Deviation::default();
     let mut failed = std::collections::BTreeSet::new();
+    let mut warnings = std::collections::BTreeMap::new();
     // The first observation is charged to the cold measurement only.
     // Always compare every result, including the initial observations.
     for iteration in 0..=repeat {
@@ -556,6 +584,15 @@ pub fn benchmark(
             }
         }
         for (index, (ca, cb)) in a.iter().zip(b.iter()).enumerate() {
+            if ca.intervals_at_limit > 0 || cb.intervals_at_limit > 0 {
+                let w = warnings.entry(index).or_insert(RefinementWarning {
+                    index,
+                    cpu_intervals_at_limit: 0,
+                    gpu_intervals_at_limit: 0,
+                });
+                w.cpu_intervals_at_limit = w.cpu_intervals_at_limit.max(ca.intervals_at_limit);
+                w.gpu_intervals_at_limit = w.gpu_intervals_at_limit.max(cb.intervals_at_limit);
+            }
             let err = Deviation::between(ca, cb);
             max_abs_error.merge(&err);
             if !err.within_limits() {
@@ -590,6 +627,7 @@ pub fn benchmark(
         max_abs_error,
         within_tolerance: failed.is_empty(),
         cases_outside_tolerance: failed.len(),
+        refinement_warnings: warnings.into_values().collect(),
         outside_indices: failed.into_iter().take(32).collect(),
     })
 }
@@ -686,6 +724,21 @@ mod tests {
     }
 
     #[test]
+    fn smaller_pilots_only_for_large_transient_tire_workloads() {
+        let mut batch = full(1024, 500, 4800);
+        assert!(!pilot_eligible(&batch));
+        let crate::Cases::Full(rows) = &mut batch.cases else {
+            unreachable!()
+        };
+        for (params, _) in rows {
+            params.tire = Some(Default::default());
+        }
+        assert!(pilot_eligible(&batch));
+        batch.steps = 1900;
+        assert!(!pilot_eligible(&batch));
+        assert!(pilot_eligible(&full(2048, 1000, 1000)));
+    }
+    #[test]
     fn ineligible_auto_skips_both_pilots() {
         let batch = full(2048, 50, 1000);
         let err = execute(&batch, Options::default(), &mut |p| {
@@ -730,6 +783,18 @@ mod tests {
         let err = require_tolerance(&[make(1, 0.02), make(7, 0.04)]).unwrap_err();
         assert_eq!(err.code, "GPU_TOLERANCE_FAILED");
         assert!(err.message.contains("case 7:"));
+        for i in 0..36 {
+            let mut corrupted = cpu.clone();
+            corrupted.final_state[i] += 1.;
+            assert!(
+                !Deviation::between(&cpu, &corrupted).within_limits(),
+                "state {i}"
+            );
+        }
+        let mut warned = cpu.clone();
+        assert_eq!(cpu.intervals_at_limit, 0);
+        warned.intervals_at_limit = 1;
+        assert!(Deviation::between(&cpu, &warned).within_limits());
         let mut bad = cpu.clone();
         bad.peak_az_mps2 = f64::NAN;
         assert!(!Deviation::between(&cpu, &bad).within_limits());

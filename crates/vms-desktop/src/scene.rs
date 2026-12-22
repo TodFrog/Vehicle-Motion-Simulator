@@ -372,7 +372,7 @@ mod tests {
                 (params.a_m, 0.3),
                 (-params.b_m, -0.3),
             ] {
-                let mut state = [0.0; 28];
+                let mut state = [0.0; 36];
                 state[idx::YAW] = yaw;
                 state[idx::Y] = 3.0;
                 // Put the wheel on this side at the crest.

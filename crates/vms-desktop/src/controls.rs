@@ -141,6 +141,7 @@ impl Workbench {
         icon(&p, pos2(model_x + 114., mid), 13., DIM, Icon::Arrow);
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
+        let blocked = is_batch && self.draft.params.suspension.is_some();
         let label_run = if self.busy() {
             "계산 중"
         } else if is_batch {
@@ -149,14 +150,14 @@ impl Workbench {
             "시험 실행"
         };
         let run_box = rect(last - 131., mid - 18., 131., 36.);
-        let clr = if self.busy() { DIM } else { INK };
+        let clr = if self.busy() || blocked { DIM } else { INK };
         if button(
             ui,
             "execute",
             run_box,
             &format!("     {label_run}"),
             true,
-            !self.busy(),
+            !self.busy() && !blocked,
         )
         .clicked()
         {
@@ -177,7 +178,7 @@ impl Workbench {
             if is_batch { Icon::Grid } else { Icon::Play },
         );
         let cli = rect(run_box.left() - 146., mid - 18., 134., 36.);
-        if button(ui, "cli-copy", cli, "     CLI 명령 복사", false, true)
+        if button(ui, "cli-copy", cli, "     CLI 명령 복사", false, !blocked)
             .on_hover_text("PowerShell에 붙여 넣으면 같은 입력으로 실행합니다.")
             .clicked()
         {
@@ -628,16 +629,30 @@ fn experiment(ui: &mut Ui, c: &mut Case) {
         &format!("{:.2}  m", c.params.a_m + c.params.b_m),
     );
     field(ui, "진입 속도", &mut c.input.speed_kmh, 0.5, "km/h", 1);
-    field(
-        ui,
-        "감쇠계수",
-        &mut c.params.damper_n_s_per_m,
-        25.,
-        "N s/m",
-        0,
-    );
+    if c.params.suspension.is_some() {
+        pair(ui, "현가장치", "축별 비선형 / JSON");
+    } else {
+        field(
+            ui,
+            "감쇠계수",
+            &mut c.params.damper_n_s_per_m,
+            25.,
+            "N s/m",
+            0,
+        );
+    }
     ui.add_space(7.);
     group(ui, "노면");
+    if let Some(profile) = c.profile() {
+        pair(ui, "좌우 프로파일", &format!("{:.3} m", profile.length_m()));
+        pair(ui, "표본 간격", &format!("{:.4} m", profile.spacing_m()));
+        note(ui, "노면과 시드는 JSON 파일에서 수정하세요.");
+    } else {
+        bump(ui, c);
+    }
+    solver(ui, c);
+}
+fn bump(ui: &mut Ui, c: &mut Case) {
     choice(
         ui,
         "road-track",
@@ -700,6 +715,8 @@ fn experiment(ui: &mut Ui, c: &mut Case) {
         mono(11.),
         SOFT,
     );
+}
+fn solver(ui: &mut Ui, c: &mut Case) {
     ui.add_space(4.);
     group(ui, "계산 조건");
     let mut method = if c.method == "rk4" { 1 } else { 0 };
@@ -710,7 +727,11 @@ fn experiment(ui: &mut Ui, c: &mut Case) {
     if field(ui, "시험 시간", &mut duration, 0.05, "s", 3).changed() {
         c.duration_us = (duration * 1e6).round() as u32;
     }
-    field(ui, "시드", &mut c.seed, 1., "", 0);
+    if c.profile().is_some() {
+        pair(ui, "시드", &c.seed.to_string());
+    } else {
+        field(ui, "시드", &mut c.seed, 1., "", 0);
+    }
     ui.add_space(3.);
     note(ui, "값을 드래그하거나 클릭해 직접 입력하세요.");
     if let Err(e) = c.validate() {
@@ -728,11 +749,17 @@ fn vehicle(ui: &mut Ui, c: &mut Case) {
     field(ui, "윤거", &mut p.track_m, 0.01, "m", 3);
     field(ui, "휠 반지름", &mut p.wheel_radius_m, 0.001, "m", 3);
     group(ui, "현가장치와 타이어");
-    field(ui, "스프링 강성", &mut p.spring_n_per_m, 100., "N/m", 0);
-    field(ui, "감쇠계수", &mut p.damper_n_s_per_m, 25., "N s/m", 0);
+    if p.suspension.is_some() {
+        pair(ui, "현가장치", "축별 비선형 / JSON");
+    } else {
+        field(ui, "스프링 강성", &mut p.spring_n_per_m, 100., "N/m", 0);
+        field(ui, "감쇠계수", &mut p.damper_n_s_per_m, 25., "N s/m", 0);
+    }
     field(ui, "타이어 강성", &mut p.tire_n_per_m, 1000., "N/m", 0);
     field(ui, "마찰계수", &mut p.mu, 0.01, "", 3);
-    field(ui, "저속 기준", &mut p.slip_speed_mps, 0.02, "m/s", 2);
+    if p.tire.is_none() {
+        field(ui, "저속 기준", &mut p.slip_speed_mps, 0.02, "m/s", 2);
+    }
     group(ui, "관성 모멘트");
     field(ui, "롤", &mut p.roll_inertia_kg_m2, 5., "kg m²", 1);
     field(ui, "피치", &mut p.pitch_inertia_kg_m2, 5., "kg m²", 1);
@@ -745,31 +772,39 @@ fn vehicle(ui: &mut Ui, c: &mut Case) {
         "kg m²",
         2,
     );
-    group(ui, "하중당 타이어 강성");
-    field(
-        ui,
-        "종방향",
-        &mut p.longitudinal_stiffness_per_load,
-        0.1,
-        "",
-        2,
-    );
-    field(
-        ui,
-        "앞축 횡방향",
-        &mut p.front_cornering_stiffness_per_load,
-        0.1,
-        "",
-        2,
-    );
-    field(
-        ui,
-        "뒤축 횡방향",
-        &mut p.rear_cornering_stiffness_per_load,
-        0.1,
-        "",
-        2,
-    );
+    if p.tire.is_some() {
+        group(ui, "타이어 접지 모델");
+        note(
+            ui,
+            "축별 타이어 특성과 저속 기준은 JSON 파일에서 수정하세요.",
+        );
+    } else {
+        group(ui, "하중당 타이어 강성");
+        field(
+            ui,
+            "종방향",
+            &mut p.longitudinal_stiffness_per_load,
+            0.1,
+            "",
+            2,
+        );
+        field(
+            ui,
+            "앞축 횡방향",
+            &mut p.front_cornering_stiffness_per_load,
+            0.1,
+            "",
+            2,
+        );
+        field(
+            ui,
+            "뒤축 횡방향",
+            &mut p.rear_cornering_stiffness_per_load,
+            0.1,
+            "",
+            2,
+        );
+    }
     note(ui, "비현가 질량과 현가장치 제원은 바퀴 한 개 기준입니다.");
 }
 fn controls(ui: &mut Ui, c: &mut Case) {
@@ -812,6 +847,12 @@ fn controls(ui: &mut Ui, c: &mut Case) {
     pair(ui, "명령 도달", &format!("{:.3} s", a.start_s + a.ramp_s));
 }
 fn search(ui: &mut Ui, s: &mut SweepConfig, c: &Case) -> bool {
+    if c.params.suspension.is_some() {
+        group(ui, "속도와 감쇠계수");
+        note(ui, crate::work::NO_LINEAR_SWEEP);
+        note(ui, "단일 시험은 시험 조건에서 실행하세요.");
+        return false;
+    }
     group(ui, "계산 장치");
     choice(
         ui,

@@ -8,13 +8,17 @@ license.workspace = true
 [lib]
 path = "src/lib.rs"
 
+[features]
+default = ["batch"]
+batch = ["dep:vms-compute"]
+
 [dependencies]
 csv.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error = "0.1"
 sha2.workspace = true
-vms-compute.workspace = true
+vms-compute = { workspace = true, optional = true }
 vms-engine.workspace = true
 vms-exchange.workspace = true
 vms-vehicle.workspace = true

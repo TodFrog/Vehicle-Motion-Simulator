@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "case_id": "sedan-mixed-road",
+  "model": {
+    "id": "full-car-14",
+    "version": "1.1.0"
+  },
+  "vehicle": {
+    "preset": "sedan-demo@1.0.0",
+    "mu": 0.95,
+    "tire": [
+      {
+        "stiffness_y": 14
+      },
+      {
+        "stiffness_y": 16
+      }
+    ],
+    "suspension": [
+      {
+        "spring_n_per_m": 31000,
+        "anti_roll_n_per_m": 7200
+      },
+      {
+        "spring_n_per_m": 27500,
+        "anti_roll_n_per_m": 4800
+      }
+    ]
+  },
+  "speed_kmh": 54,
+  "road": {
+    "kind": "synthetic",
+    "spacing_m": 0.05,
+    "components": [
+      {
+        "kind": "trapezoid",
+        "start_m": 4,
+        "rise_m": 0.8,
+        "plateau_m": 0.45,
+        "fall_m": 0.8,
+        "heights_m": [
+          0.04,
+          0
+        ]
+      },
+      {
+        "kind": "chirp",
+        "start_m": 12,
+        "length_m": 24,
+        "taper_m": 3,
+        "start_wavelength_m": 5,
+        "end_wavelength_m": 1.2,
+        "amplitudes_m": [
+          0.006,
+          0.006
+        ],
+        "phases_deg": [
+          0,
+          80
+        ]
+      }
+    ]
+  },
+  "controls": {
+    "front_steer_deg": 2,
+    "rear_steer_deg": -0.4,
+    "front_drive_nm": 50,
+    "rear_drive_nm": 30,
+    "brake_nm": 0,
+    "start_s": 0.55,
+    "ramp_s": 0.55
+  },
+  "solver": {
+    "method": "ros2w",
+    "step_us": 500,
+    "duration_us": 2400000
+  },
+  "compute": {
+    "backend": "cpu",
+    "precision": "f64"
+  },
+  "seed": 42
+}

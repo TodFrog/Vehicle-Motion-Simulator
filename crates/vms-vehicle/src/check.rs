@@ -1,5 +1,9 @@
+use crate::tire::LOAD_FLOOR;
 use crate::types::idx::*;
-use crate::{BRAKE_SPIN, GRAVITY, Input, Params, State, rk4_substeps};
+use crate::{BRAKE_SPIN, GRAVITY, Input, Params, State, Suspension, Tire, rk4_substeps};
+
+/// Stop compression assumed when bounding stop damping, m.
+pub(crate) const STOP_DEPTH: f64 = 0.1;
 
 /// Checks one named value against an inclusive range; rejects NaN.
 fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
@@ -10,6 +14,100 @@ fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
             "{name} must be between {low} and {high}, got {value}"
         ))
     }
+}
+
+fn check_tire(axle: &str, t: &Tire) -> Result<(), String> {
+    for (name, value, low, high) in [
+        ("nominal_load_n", t.nominal_load_n, 100.0, 200_000.0),
+        ("peak_x", t.peak_x, 0.1, 3.0),
+        ("peak_y", t.peak_y, 0.1, 3.0),
+        ("peak_load_x", t.peak_load_x, 0.0, 2.0),
+        ("peak_load_y", t.peak_load_y, 0.0, 2.0),
+        ("stiffness_x", t.stiffness_x, 1.0, 100.0),
+        ("stiffness_y", t.stiffness_y, 1.0, 100.0),
+        ("stiffness_load_x", t.stiffness_load_x, 0.0, 5.0),
+        ("stiffness_load_y", t.stiffness_load_y, 0.0, 5.0),
+        ("shape_x", t.shape_x, 1.0, 1.9),
+        ("shape_y", t.shape_y, 1.0, 1.9),
+        ("curvature_x", t.curvature_x, -20.0, 1.0),
+        ("curvature_y", t.curvature_y, -20.0, 1.0),
+        ("carcass_x_n_per_m", t.carcass_x_n_per_m, 1e4, 1e7),
+        ("carcass_y_n_per_m", t.carcass_y_n_per_m, 1e4, 1e7),
+        ("damping_x_n_s_per_m", t.damping_x_n_s_per_m, 0.0, 1e5),
+        ("damping_y_n_s_per_m", t.damping_y_n_s_per_m, 0.0, 1e5),
+        (
+            "relaxation_speed_y_s_per_m",
+            t.relaxation_speed_y_s_per_m,
+            0.0,
+            1.0,
+        ),
+        ("relaxation_cap_mps", t.relaxation_cap_mps, 1.0, 100.0),
+        ("rolling_constant", t.rolling_constant, 0.0, 0.2),
+        (
+            "rolling_linear_s_per_m",
+            t.rolling_linear_s_per_m,
+            0.0,
+            0.01,
+        ),
+        (
+            "rolling_quartic_s4_per_m4",
+            t.rolling_quartic_s4_per_m4,
+            0.0,
+            1e-6,
+        ),
+        ("low_speed_mps", t.low_speed_mps, 0.001, 0.5),
+    ] {
+        within(&format!("{axle} tire {name}"), value, low, high)?;
+    }
+    Ok(())
+}
+
+fn check_suspension(axle: &str, u: &Suspension) -> Result<(), String> {
+    for (name, value, low, high) in [
+        ("spring_n_per_m", u.spring_n_per_m, 1_000.0, 1_000_000.0),
+        (
+            "compression_low_n_s_per_m",
+            u.compression_low_n_s_per_m,
+            0.0,
+            100_000.0,
+        ),
+        (
+            "compression_high_n_s_per_m",
+            u.compression_high_n_s_per_m,
+            0.0,
+            100_000.0,
+        ),
+        ("compression_knee_mps", u.compression_knee_mps, 0.005, 5.0),
+        (
+            "rebound_low_n_s_per_m",
+            u.rebound_low_n_s_per_m,
+            0.0,
+            100_000.0,
+        ),
+        (
+            "rebound_high_n_s_per_m",
+            u.rebound_high_n_s_per_m,
+            0.0,
+            100_000.0,
+        ),
+        ("rebound_knee_mps", u.rebound_knee_mps, 0.005, 5.0),
+        ("bump_gap_m", u.bump_gap_m, 0.0, 0.5),
+        ("rebound_gap_m", u.rebound_gap_m, 0.0, 0.5),
+        ("bump_stop_n_per_m", u.bump_stop_n_per_m, 0.0, 5e6),
+        ("rebound_stop_n_per_m", u.rebound_stop_n_per_m, 0.0, 5e6),
+        ("stop_blend_m", u.stop_blend_m, 0.001, 0.2),
+        ("stop_damping_s_per_m", u.stop_damping_s_per_m, 0.0, 10.0),
+        ("anti_roll_n_per_m", u.anti_roll_n_per_m, 0.0, 1e6),
+    ] {
+        within(&format!("{axle} suspension {name}"), value, low, high)?;
+    }
+    Ok(())
+}
+
+/// Static load on the more heavily loaded wheel.
+fn heavier_load(v: &Params) -> f64 {
+    let heavier_axle = v.a_m.max(v.b_m) / (v.a_m + v.b_m);
+    GRAVITY * (0.5 * v.sprung_mass_kg * heavier_axle + v.unsprung_mass_kg)
 }
 
 /// Rejects inputs outside the model range and steps that the integrator
@@ -98,6 +196,24 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
     ] {
         within(name, value, low, high)?;
     }
+    for (i, axle) in ["front", "rear"].into_iter().enumerate() {
+        if let Some(tires) = &v.tire {
+            check_tire(axle, &tires[i])?;
+            let peak = tires[i].peak_n(3.0 * heavier_load(v), v.mu);
+            let t = &tires[i];
+            let factor = (1. + t.relaxation_speed_y_s_per_m * t.relaxation_cap_mps).sqrt();
+            let stretch =
+                (peak[0] / t.carcass_x_n_per_m).max(peak[1] * factor / t.carcass_y_n_per_m);
+            if stretch > 0.25 {
+                return Err(format!(
+                    "{axle} tire carcass is too soft: peak force deflects it by {stretch:.3} m, limit 0.25"
+                ));
+            }
+        }
+        if let Some(suspensions) = &v.suspension {
+            check_suspension(axle, &suspensions[i])?;
+        }
+    }
     if input.road.height_m.abs() * std::f64::consts::PI / input.road.length_m > 0.5 {
         return Err("the bump is too steep for point contact: slope exceeds 0.5".into());
     }
@@ -117,7 +233,18 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
     let mass = v.sprung_mass_kg + 4.0 * v.unsprung_mass_kg;
     let half = 0.5 * v.track_m;
     let topple = GRAVITY * (lever * v.sprung_mass_kg + v.wheel_radius_m * mass);
-    let series = v.spring_n_per_m * v.tire_n_per_m / (v.spring_n_per_m + v.tire_n_per_m);
+    // The softest spring, the stiffest elastic slope and the largest damping.
+    let (soft, stiff, damper) = match &v.suspension {
+        None => (v.spring_n_per_m, v.spring_n_per_m, v.damper_n_s_per_m),
+        Some([front, rear]) => (
+            front.spring_n_per_m.min(rear.spring_n_per_m),
+            front.max_stiffness().max(rear.max_stiffness()),
+            front
+                .max_damping(STOP_DEPTH)
+                .max(rear.max_damping(STOP_DEPTH)),
+        ),
+    };
+    let series = soft * v.tire_n_per_m / (soft + v.tire_n_per_m);
     // Heave is free to relax, so pitch stiffness is series * wheelbase^2.
     let base = v.track_m.min(v.a_m + v.b_m);
     if series * base * base < 1.5 * topple {
@@ -129,17 +256,34 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
     let mobility = 1.0 / v.sprung_mass_kg
         + half * half / v.roll_inertia_kg_m2
         + arm * arm / v.pitch_inertia_kg_m2;
-    let stiffness = v.spring_n_per_m + v.tire_n_per_m;
-    let hop = dt * (stiffness / v.unsprung_mass_kg + 4.0 * v.spring_n_per_m * mobility).sqrt();
-    let damping = dt * v.damper_n_s_per_m * (1.0 / v.unsprung_mass_kg + 4.0 * mobility);
+    let stiffness = stiff + v.tire_n_per_m;
+    let hop = dt * (stiffness / v.unsprung_mass_kg + 4.0 * stiff * mobility).sqrt();
+    let damping = dt * damper * (1.0 / v.unsprung_mass_kg + 4.0 * mobility);
     let grip = v
         .front_cornering_stiffness_per_load
         .max(v.rear_cornering_stiffness_per_load)
         .max(v.longitudinal_stiffness_per_load);
-    let slip = dt * grip * mass * GRAVITY / v.slip_speed_mps
-        * (1.0 / mass
-            + v.cg_height_m.powi(2) * (1.0 / v.roll_inertia_kg_m2 + 1.0 / v.pitch_inertia_kg_m2)
-            + (arm * arm + half * half) / v.yaw_inertia_kg_m2);
+    // Contact velocity per unit friction force, summed over the four wheels.
+    let yielding = 1.0 / mass
+        + v.cg_height_m.powi(2) * (1.0 / v.roll_inertia_kg_m2 + 1.0 / v.pitch_inertia_kg_m2)
+        + (arm * arm + half * half) / v.yaw_inertia_kg_m2;
+    let (slip, carcass, carcass_damping) = match &v.tire {
+        None => (
+            dt * grip * mass * GRAVITY / v.slip_speed_mps * yielding,
+            0.0,
+            0.0,
+        ),
+        Some(tires) => {
+            let largest = |of: fn(&Tire) -> f64| of(&tires[0]).max(of(&tires[1]));
+            let k = largest(|t| t.carcass_x_n_per_m.max(t.carcass_y_n_per_m));
+            let d = largest(|t| t.damping_x_n_s_per_m.max(t.damping_y_n_s_per_m));
+            (
+                0.0,
+                dt * (4.0 * k * yielding).sqrt(),
+                dt * 4.0 * d * yielding,
+            )
+        }
+    };
     // Brake reaction on the body: all of it in pitch, and up to sin^2(45 deg)
     // of it in roll when the wheels are steered.
     let reaction = dt * 4.0 * input.controls.brake_nm / BRAKE_SPIN
@@ -149,6 +293,8 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
         ("wheel hop frequency", hop, 0.5),
         ("suspension damping", damping, 0.5),
         ("low-speed tire slip", slip, 1.0),
+        ("tire carcass stiffness", carcass, 0.5),
+        ("tire carcass damping", carcass_damping, 0.5),
     ] {
         if value > limit {
             return Err(format!(
@@ -165,8 +311,10 @@ pub fn validate_rk4(params: &Params, input: &Input, step_us: u32) -> Result<(), 
     validate(params, input, step_us)?;
     let v = params;
     let h = f64::from(step_us) * 1e-6 / f64::from(rk4_substeps(step_us));
-    let heavier_axle = v.a_m.max(v.b_m) / (v.a_m + v.b_m);
-    let load = GRAVITY * (0.5 * v.sprung_mass_kg * heavier_axle + v.unsprung_mass_kg);
+    if let Some(tires) = &v.tire {
+        return tires.iter().try_for_each(|t| rk4_tire(t, v, input, h));
+    }
+    let load = heavier_load(v);
     // Three times the static load allows for load transfer and road impacts.
     // The slip term is largest at rest; stability ends near 2.78.
     let slip = 3.0 * load * v.longitudinal_stiffness_per_load * v.wheel_radius_m.powi(2)
@@ -177,6 +325,34 @@ pub fn validate_rk4(params: &Params, input: &Input, step_us: u32) -> Result<(), 
             "wheel spin is too stiff for rk4: rate times internal step is {value:.3}, limit 2; \
              use the default integrator, a smaller brake_nm or a larger slip_speed_mps"
         ));
+    }
+    Ok(())
+}
+
+/// Explicit stability with the transient tire. Relaxation is fastest for a
+/// locked wheel that barely touches the road; RK4 is stable up to about 2.78.
+fn rk4_tire(t: &Tire, v: &Params, input: &Input, h: f64) -> Result<(), String> {
+    let load = LOAD_FLOOR * t.nominal_load_n;
+    let (stiffness, peak) = (t.slip_stiffness_n(load), t.peak_n(load, v.mu));
+    let carcass = [t.carcass_x_n_per_m, t.carcass_y_n_per_m];
+    let speed = (input.speed_kmh / 3.6).max(1.0);
+    let relaxation = (0..2)
+        .map(|i| carcass[i] * speed * (1.0 / stiffness[i] + 1.0 / (peak[i] * t.sliding_ratio())))
+        .fold(0.0, f64::max);
+    let spin = (v.wheel_radius_m.powi(2) * t.damping_x_n_s_per_m
+        + input.controls.brake_nm / BRAKE_SPIN)
+        / v.wheel_spin_inertia_kg_m2;
+    for (name, rate, limit) in [
+        ("tire relaxation", relaxation, 2.5),
+        ("wheel spin", spin, 2.0),
+    ] {
+        if h * rate > limit {
+            return Err(format!(
+                "{name} is too stiff for rk4: rate times internal step is {:.3}, limit {limit}; \
+                 use the default integrator, a lower speed_kmh or a smaller brake_nm",
+                h * rate
+            ));
+        }
     }
     Ok(())
 }
@@ -203,5 +379,6 @@ pub fn check_state(state: &State) -> Result<(), String> {
     limit("vertical velocity_mps", VZ, 1, 10.0)?;
     limit("angular rate_rad_s", P, 3, 10.0)?;
     limit("wheel vertical velocity_mps", WHEEL_VZ, 4, 20.0)?;
-    limit("wheel spin_rad_s", SPIN, 4, 1_000.0)
+    limit("wheel spin_rad_s", SPIN, 4, 1_000.0)?;
+    limit("tire deflection_m", TIRE_UX, 8, 0.5)
 }

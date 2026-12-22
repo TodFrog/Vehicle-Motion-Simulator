@@ -730,3 +730,369 @@ fn road_export_keeps_originals_and_rejects_sampled_road() {
     );
     assert!(!s.path("fake.xodr").exists());
 }
+
+const ADVANCED: &str = include_str!("../../../examples/full/advanced.json");
+
+const FORCE_TEST: &str = include_str!("../../../examples/full/tire-test.csv");
+
+#[test]
+fn tire_comparison_keeps_directions_axles_and_groups_separate() {
+    let s = Sandbox::new();
+    s.write("force.csv", FORCE_TEST);
+    let args = [
+        "tire",
+        "compare",
+        "-",
+        "--axle",
+        "front",
+        "--source",
+        "force.csv",
+        "--out",
+        "delta.csv",
+    ];
+    let r = s.invoke(&args, ADVANCED, 0);
+    assert_eq!(r["status"], "evaluated");
+    assert_eq!(r["overall"]["samples"], 21);
+    assert_eq!(r["groups"]["combined"]["samples"], 12);
+    for group in ["zero_slip", "pure_x", "pure_y", "combined"] {
+        let row = &r["groups"][group];
+        assert!((row["fx"]["bias_n"].as_f64().unwrap() + 12.0).abs() < 1e-8);
+        assert!((row["fy"]["bias_n"].as_f64().unwrap() - 5.0).abs() < 1e-8);
+        assert!((row["vector_rmse_n"].as_f64().unwrap() - 13.0).abs() < 1e-8);
+    }
+    let csv = s.read("delta.csv");
+    assert_eq!(csv.lines().count(), 22);
+    assert_eq!(r["output"]["sha256"], vms_runner::digest(csv.as_bytes()));
+    assert_eq!(
+        r["source_sha256"],
+        vms_runner::digest(FORCE_TEST.as_bytes())
+    );
+    assert_eq!(
+        s.invoke(&args, ADVANCED, 3)["error"]["code"],
+        "ALREADY_EXISTS"
+    );
+    assert_eq!(csv, s.read("delta.csv"));
+    let mut rear = args;
+    rear[4] = "rear";
+    let r2 = s.invoke(&rear[..7], ADVANCED, 0);
+    assert_eq!(r2["plan_hash"], r["plan_hash"]);
+    assert_eq!(r2["source_sha256"], r["source_sha256"]);
+    assert!(r2.get("output").is_none());
+    assert_ne!(r2["groups"]["combined"], r["groups"]["combined"]);
+    assert_eq!(r2["groups"]["pure_x"], r["groups"]["pure_x"]);
+}
+
+#[test]
+fn tire_comparison_rejects_incomplete_or_unsupported_data_without_writing() {
+    let s = Sandbox::new();
+    let args = [
+        "tire",
+        "compare",
+        "-",
+        "--axle",
+        "front",
+        "--source",
+        "forces.csv",
+        "--out",
+        "untouched.csv",
+    ];
+    for malformed in [
+        FORCE_TEST.lines().next().unwrap().to_string(),
+        FORCE_TEST.replace("fx_n,fy_n", "fy_n,fx_n"),
+        format!("{FORCE_TEST}20,3000,0.1,-0.05,NaN,1\n"),
+        format!("{FORCE_TEST}20,100,0.1,-0.05,1,1\n"),
+        format!("{FORCE_TEST}20,3000,0.1,-3,1,1\n"),
+        format!("{FORCE_TEST}20,3000,0.1,-0.05,1\n"),
+    ] {
+        s.write("forces.csv", malformed);
+        assert_eq!(
+            s.invoke(&args, ADVANCED, 2)["error"]["code"],
+            "INVALID_TIRE_TEST"
+        );
+        assert!(!s.path("untouched.csv").exists());
+    }
+    s.write("forces.csv", FORCE_TEST);
+    let legacy = include_str!("../../../examples/full/bump.json");
+    assert_eq!(
+        s.invoke(&args, legacy, 2)["error"]["code"],
+        "INVALID_TIRE_TEST"
+    );
+    assert!(!s.path("untouched.csv").exists());
+}
+const LEGACY: &str = include_str!("../../../examples/full/bump.json");
+
+#[test]
+fn extended_road_round_trip_preserves_profile_and_entire_trace() {
+    let s = Sandbox::new();
+    s.write("car.json", ADVANCED);
+    let generate = ["road", "generate", "car.json", "--out", "nodes.csv"];
+    let generated = s.ok(&generate);
+    let csv = s.read("nodes.csv");
+    assert_eq!(
+        csv.lines().next(),
+        Some("distance_m,left_m,right_m,left_slope,right_slope")
+    );
+    assert!(csv.lines().skip(1).any(|row| {
+        row.split(',')
+            .skip(3)
+            .any(|x| x.parse::<f64>().unwrap() != 0.)
+    }));
+    s.fail(&generate, 3, "ALREADY_EXISTS");
+    assert_eq!(s.read("nodes.csv"), csv);
+    let import = [
+        "road",
+        "import",
+        "car.json",
+        "--source",
+        "nodes.csv",
+        "--out",
+        "table.json",
+    ];
+    let imported = s.ok(&import);
+    assert_eq!(imported["source_sha256"], generated["csv_sha256"]);
+    assert_eq!(generated["profile"]["sha256"].as_str().unwrap().len(), 64);
+    assert_eq!(imported["profile"], generated["profile"]);
+    assert_eq!(imported["template_plan_hash"], generated["plan_hash"]);
+    let table = s.read("table.json");
+    assert_eq!(parse(&table)["road"]["kind"], "table");
+    s.fail(&import, 3, "ALREADY_EXISTS");
+    assert_eq!(s.read("table.json"), table);
+    // The imported table is self-contained. Both drives use immutable copies.
+    fs::remove_file(s.path("nodes.csv")).unwrap();
+    for (input, receipt, out) in [
+        ("car.json", &generated, "first.csv"),
+        ("table.json", &imported, "second.csv"),
+    ] {
+        let run = s.ok(&[
+            "run",
+            input,
+            "--plan-hash",
+            receipt["plan_hash"].as_str().unwrap(),
+        ]);
+        let id = run["run_id"].as_str().unwrap();
+        let manifest = parse(&s.read(run["results"].as_str().unwrap()));
+        assert_eq!(manifest["plan"]["profile"], generated["profile"]);
+        assert_eq!(s.ok(&["result", id])["model"], "full-car-14@1.1.0");
+        s.ok(&["export", id, "--out", out]);
+    }
+    let trace = s.read("first.csv");
+    assert!(trace == s.read("second.csv"), "reimport changed the trace");
+    let header = trace.lines().next().unwrap();
+    assert_eq!(header.split(',').count(), 80);
+    assert!(header.ends_with("fl_tire_ux_m,fr_tire_ux_m,rl_tire_ux_m,rr_tire_ux_m,fl_tire_uy_m,fr_tire_uy_m,rl_tire_uy_m,rr_tire_uy_m"));
+}
+
+#[test]
+fn extended_mm_tracks_upgrade_only_the_road_and_reject_invalid_grids() {
+    let s = Sandbox::new();
+    s.write("legacy.json", LEGACY);
+    let args = [
+        "road",
+        "import",
+        "legacy.json",
+        "--source",
+        "input.csv",
+        "--out",
+        "case.json",
+    ];
+    for bad in [
+        "0,0,0\n0.2,8,-5\n0.41,0,0",
+        "0.1,0,0\n0.2,0,0",
+        "0,0,0\n0,0,0",
+        "0,0,0\n0.2,NaN,0",
+    ] {
+        s.write("input.csv", format!("distance_m,left_mm,right_mm\n{bad}\n"));
+        s.fail(&args, 2, "INVALID_INPUT");
+        assert!(!s.path("case.json").exists());
+    }
+    s.write(
+        "input.csv",
+        "distance_m,left_mm,right_mm\n0,0,0\n0.2,8,-5\n0.4,0,0\n",
+    );
+    let result = s.ok(&args);
+    assert_eq!(result["height_scale"], 0.001);
+    let plan = s.ok(&["plan", "case.json"]);
+    assert_eq!(plan["model"], "full-car-14@1.1.0");
+    assert_eq!(plan["tire_model"], "brush");
+    assert_eq!(plan["suspension_model"], "linear");
+    assert_eq!(
+        plan["input"]["road"]["heights_m"][1],
+        json!([0.008, -0.005])
+    );
+    assert_eq!(
+        s.ok(&["run", "case.json"])["summary"]["profile_end_exceeded"],
+        true
+    );
+    assert_eq!(s.read("legacy.json"), LEGACY);
+    let legacy = s.ok(&["plan", "legacy.json"]);
+    assert_eq!(legacy["model"], "full-car-14@1.0.0");
+    assert!(legacy.get("profile").is_none());
+    assert_eq!(plan["input"]["case_id"], legacy["case_id"]);
+    assert_eq!(plan["input"]["vehicle"], legacy["input"]["vehicle"]);
+}
+
+#[test]
+fn extended_profile_corruption_blocks_replay_export_and_id_reuse() {
+    let s = Sandbox::new();
+    s.write("car.json", ADVANCED);
+    let cmd = ["run", "car.json", "--request-id", "profile-check"];
+    let run = s.ok(&cmd);
+    let id = run["run_id"].as_str().unwrap();
+    let manifest = s.path(run["results"].as_str().unwrap());
+    let root = manifest.parent().unwrap().parent().unwrap();
+    let path = manifest.with_file_name("profile.vmsroad");
+    let (case, trace) = vms_runner::full::load_trace(root, id).unwrap();
+    assert_eq!(case, vms_runner::full::parse(ADVANCED.as_bytes()).unwrap());
+    assert_eq!(trace.len(), case.ticks() as usize + 1);
+    assert!(trace.iter().any(|s| s.state[28..].iter().any(|v| *v != 0.)));
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[16] ^= 1;
+    fs::write(&path, &bytes).unwrap();
+    for args in [
+        &cmd[..],
+        &["result", id],
+        &["export", id, "--out", "bad.csv"],
+    ] {
+        s.fail(args, 6, "INTEGRITY_ERROR");
+    }
+    assert!(!s.path("bad.csv").exists());
+    assert!(vms_runner::full::load_trace(root, id).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    bytes[16] ^= 1;
+    fs::write(path, bytes).unwrap();
+    assert_eq!(s.ok(&cmd)["reused"], true);
+}
+
+#[test]
+fn extended_noise_seed_identifies_the_resolved_road() {
+    let s = Sandbox::new();
+    let mut case = parse(include_str!("../../../examples/full/rough.json"));
+    let generate = |name: &str, case: &Value| {
+        s.invoke(
+            &["road", "generate", "-", "--out", name],
+            &case.to_string(),
+            0,
+        )
+    };
+    let a = generate("a.csv", &case);
+    let b = generate("b.csv", &case);
+    assert_eq!(a["profile"], b["profile"]);
+    assert_eq!(a["plan_hash"], b["plan_hash"]);
+    assert!(s.read("a.csv") == s.read("b.csv"));
+    case["seed"] = json!(case["seed"].as_u64().unwrap() + 1);
+    let c = generate("c.csv", &case);
+    assert_ne!(a["plan_hash"], c["plan_hash"]);
+    assert_ne!(a["profile"]["sha256"], c["profile"]["sha256"]);
+    assert_ne!(a["csv_sha256"], c["csv_sha256"]);
+}
+
+#[test]
+fn extended_sweeps_share_one_road_and_only_change_active_parameters() {
+    let s = Sandbox::new();
+    s.write("car.json", ADVANCED);
+    for axis in [
+        "/road/spacing_m=0.05,0.1",
+        "/road/components/0/start_m=3,4",
+        "/vehicle/damper_n_s_per_m=1400,1800",
+        "/vehicle/spring_n_per_m=30000,31000",
+        "/vehicle/longitudinal_stiffness_per_load=19,21",
+        "/vehicle/front_cornering_stiffness_per_load=15,17",
+        "/vehicle/rear_cornering_stiffness_per_load=14,16",
+        "/vehicle/slip_speed_mps=1,2",
+    ] {
+        s.fail(
+            &[
+                "sweep",
+                "car.json",
+                "--backend",
+                "cpu",
+                "--dry-run",
+                "--axis",
+                axis,
+            ],
+            2,
+            "INVALID_INPUT",
+        );
+    }
+    let plan = s.ok(&["plan", "car.json"]);
+    let sweep = s.ok(&[
+        "sweep",
+        "car.json",
+        "--backend",
+        "cpu",
+        "--axis",
+        "/vehicle/tire/0/stiffness_y=12,16",
+        "--axis",
+        "/vehicle/suspension/1/spring_n_per_m=26000,29000",
+        "--top",
+        "1",
+    ]);
+    assert_eq!(sweep["count"], 4);
+    assert_eq!(sweep["profile"]["sha256"], plan["profile"]["sha256"]);
+    assert_eq!(sweep["selected_input"]["road"], plan["input"]["road"]);
+    let run = s.invoke(&["run", "-"], &sweep["selected_input"].to_string(), 0);
+    for key in [
+        "peak_az_mps2",
+        "min_fz_n",
+        "peak_roll_rad",
+        "max_compression_m",
+    ] {
+        assert!(run["summary"][key].is_number());
+        assert_eq!(
+            sweep["rows"][0]["metrics"][key], run["summary"][key],
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn extended_contact_warns_at_refinement_limit_and_keeps_output_grid() {
+    let s = Sandbox::new();
+    let mut case = parse(include_str!("../../../examples/full/contact.json"));
+    for (step, limited) in [(1000, true), (250, false)] {
+        case["solver"]["step_us"] = json!(step);
+        let run = s.invoke(&["run", "-"], &case.to_string(), 0);
+        let result = s.ok(&["result", run["run_id"].as_str().unwrap()]);
+        assert_eq!(result["summary"], run["summary"]);
+        let ticks = case["solver"]["duration_us"].as_u64().unwrap() / step;
+        assert_eq!(run["samples"], ticks + 1);
+        let summary = &run["summary"];
+        let integration = &summary["integration"];
+        assert!(integration["accepted_internal_steps"].as_u64().unwrap() >= ticks);
+        assert_eq!(
+            integration["intervals_at_limit"].as_u64().unwrap() > 0,
+            limited
+        );
+        assert_eq!(summary.get("warning").is_some(), limited);
+        let sweep = s.invoke(
+            &[
+                "sweep",
+                "-",
+                "--axis",
+                "/speed_kmh=72",
+                "--backend",
+                "cpu",
+                "--top",
+                "1",
+            ],
+            &case.to_string(),
+            0,
+        );
+        assert_eq!(sweep.get("refinement").is_some(), limited);
+        if limited {
+            assert_eq!(sweep["refinement"]["limited_cases"], 1);
+            assert_eq!(
+                sweep["rows"][0]["metrics"]["intervals_at_limit"],
+                integration["intervals_at_limit"]
+            );
+        }
+        if limited {
+            assert!(
+                summary["warning"]
+                    .as_str()
+                    .unwrap()
+                    .contains("smaller step")
+            );
+        }
+    }
+}

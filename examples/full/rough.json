@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "case_id": "roughness-tracks",
+  "model": {
+    "id": "full-car-14",
+    "version": "1.1.0"
+  },
+  "vehicle": {
+    "preset": "sedan-demo@1.0.0",
+    "mu": 0.95,
+    "tire": [
+      {
+        "stiffness_y": 14
+      },
+      {
+        "stiffness_y": 16
+      }
+    ],
+    "suspension": [
+      {
+        "spring_n_per_m": 31000,
+        "anti_roll_n_per_m": 7200
+      },
+      {
+        "spring_n_per_m": 27500,
+        "anti_roll_n_per_m": 4800
+      }
+    ]
+  },
+  "speed_kmh": 72,
+  "road": {
+    "kind": "synthetic",
+    "spacing_m": 0.05,
+    "components": [
+      {
+        "kind": "roughness",
+        "start_m": 2,
+        "length_m": 150,
+        "taper_m": 6,
+        "psd_m3": 0.000064,
+        "coherence_cutoff_per_m": 0.2
+      }
+    ]
+  },
+  "controls": {},
+  "solver": {
+    "method": "ros2w",
+    "step_us": 500,
+    "duration_us": 7500000
+  },
+  "compute": {
+    "backend": "cpu",
+    "precision": "f64"
+  },
+  "seed": 42
+}

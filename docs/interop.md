@@ -1,8 +1,8 @@
 # CarMaker와 CarSim 연동 범위
 
-2026-12-22 | VMS 0.2.0 | [실행 방법](pilot.md) / [검증 기록](validation.md) / [전차량](workbench.md)
+2026-12-23 | VMS 0.3.0 | [실행 방법](pilot.md) / [검증 기록](validation.md) / [전차량](workbench.md)
 
-0.2.0의 전차량은 자체 JSON과 72열 CSV를 지원한다. 아래의 신호 매핑, 비교, OpenDRIVE 생성과 FMI 공동 시뮬레이션은 1/4 차량에 적용된다. Windows 압축본의 자체 FMU는 `exchange/vms-quarter-0.2.0-win64.fmu`다.
+전차량은 자체 JSON과 기본 72열 또는 확장 80열 CSV, [거리 기준 좌우 노면 CSV](advanced.md), [전차량 Simulink S-Function](../simulink/README.md)을 지원한다. 아래의 신호 매핑, 비교, OpenDRIVE 생성과 FMI 공동 시뮬레이션은 1/4 차량에 적용된다. Windows 압축본의 자체 FMU는 `exchange/vms-quarter-0.3.0-win64.fmu`다.
 
 **권장 순서는 결과 표 교환 → 시험 노면 전달 → 독립 호스트에서 공동 시뮬레이션 → 필요시 정식 SDK 연동이다.** 첫 구현에는 텍스트 파일을 읽고 쓰는 기능, 직선 방지턱을 OpenDRIVE로 내보내는 기능, 자체 차량 모델을 FMU로 제공하는 기능이 있다. 파일 확장자나 제품 이름만으로 결과의 물리적 의미를 추정하지 않는다.
 
@@ -34,7 +34,7 @@ vms-engine → vms-fmi2 → 자체 FMU → 외부 호스트
 ```
 
 - **일괄 시험**에서 프로그램을 따로 실행하고 교환 파일만 연결한다. `vms columns`로 열을 확인하고 `inspect`로 설정을 검사한다. `run`은 외부의 노면 높이만 입력으로 사용한다. 측정된 차체 가속도와 수직하중을 풀어야 할 상태에 주입하지 않는다. `compare`는 두 출력을 비교한다.
-- **제어 주기마다 값을 주고받는 시험**은 FMU가 맡는다. 외부 호스트가 통신 시각을 진행한다. 한 스텝마다 CLI를 새로 시작하지 않는다. 모델이 둘이면 같은 입력을 각 모델에 전달하고 같은 시각의 출력을 별도로 보관한다. [Simulink FMU 블록](https://www.mathworks.com/help/simulink/ref_extras/fmu.html)도 호스트 후보이며 현재 Simulink 실증은 없다.
+- **1/4 차량의 제어 주기별 교환**은 FMU가 맡는다. 외부 호스트가 통신 시각을 진행한다. 한 스텝마다 CLI를 새로 시작하지 않는다. 모델이 둘이면 같은 입력을 각 모델에 전달하고 같은 시각의 출력을 별도로 보관한다. [Simulink FMU 블록](https://www.mathworks.com/help/simulink/ref_extras/fmu.html)에서 이 1/4 차량 FMU는 아직 시험하지 않았다. 전차량은 [별도 S-Function](../simulink/README.md)으로 Simulink에서 시험했다.
 - **기존 설계와의 관계**에서 FMI 3.0은 후속 확장 후보로 남겨 두었다. 이 구현은 [FMI 2.0.5 공개 규격](https://github.com/modelica/fmi-standard/releases/tag/v2.0.5)을 참조한 FMI 2.0 공동 시뮬레이션에 한정했다. C 호출 경계와 상태 전이 코드를 `vms-fmi2`로 분리해 코어가 특정 제품이나 FMI 버전에 의존하지 않게 했다.
 - **향후 제품별 자동화**는 별도 로컬 프로세스에서 설치된 SDK를 호출하는 구조를 제안한다. 명시적 요청과 유효한 실행 권한이 있어야 한다. 공통 설치 프로그램에는 제조사 DLL이나 라이선스 파일을 묶지 않는다. 프로세스 분리만으로 계약상 통합 허가가 생기지는 않는다.
 

@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from package_windows import VERSION
+
 DEFAULT = Path(__file__).resolve().parents[1] / "target/release/vms.exe"
 WHEELS = ("fl", "fr", "rl", "rr")
 G = 9.80665
@@ -203,7 +205,7 @@ def main():
             audit.report["exe_sha256"] = hashlib.sha256(audit.exe.read_bytes()).hexdigest()
             version = audit.cli(Path(root), "version")["app_version"]
             audit.report["app_version"] = version
-            require(version == "0.2.0", "expected vms 0.2.0")
+            require(version == VERSION, f"expected vms {VERSION}")
             audit.analytic()
             audit.dynamics()
             require(hashlib.sha256(audit.exe.read_bytes()).hexdigest() == audit.report["exe_sha256"],

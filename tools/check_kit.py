@@ -4,22 +4,27 @@ import csv
 from hashlib import file_digest
 from io import BytesIO
 import json
+import math
 from pathlib import Path, PureWindowsPath
 import re
 import stat
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-from package_windows import DOCS, EXAMPLES, FMU_NAME, require
+from package_windows import (ADVANCED_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
+                             MEX_MEMBER, MODEL_MEMBER, SIMULINK_BENCHMARK, VERSION,
+                             check_benchmark, check_example_receipts, check_pe, check_simulink_benchmark, require)
 
 
 SUMS = "SHA256SUMS.txt"
 NOTICE_INDEX = "notices/dependencies.txt"
 RUST_FILES = {"notices/rust/COPYRIGHT-library.html", *(f"notices/rust/licenses/{name}.txt"
               for name in ("MIT", "Apache-2.0", "Unicode-3.0"))}
-PAYLOAD = {"vms.exe", "VMS-Desktop.exe", "START_HERE.md", *DOCS,
+PAYLOAD = {"vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, "START_HERE.md", MEX_MEMBER, *DOCS,
            *(f"examples/{family}/{name}" for family, names in EXAMPLES.items() for name in names),
            *(f"exchange/{name}" for name in (FMU_NAME, "quarter-1.4.xodr", "quarter-1.6.xodr")),
            "sample/quarter-bump.csv", "sample/summary.json", "sample/full-bump.csv",
@@ -76,10 +81,28 @@ def notice_files(archive):
     return notices, len(packages)
 
 
-def check_pe(data, name):
-    require(len(data) >= 64 and data[:2] == b"MZ", f"Missing MZ header: {name}")
-    offset = struct.unpack_from("<I", data, 0x3C)[0]
-    require(data[offset:offset + 6] == b"PE\0\0\x64\x86", f"Expected Windows x64 image: {name}")
+def check_simulink(archive):
+    name = MODEL_MEMBER
+    with ZipFile(BytesIO(archive.read(name))) as model:
+        system = "simulink/systems/system_root.xml"
+        expected = {"[Content_Types].xml", "_rels/.rels", "simulink/blockdiagram.xml",
+                    system}
+        entries = model.infolist()
+        names = set(model.namelist())
+        require(expected <= names and len(entries) == len(names)
+                and sum(entry.file_size for entry in entries) <= 64 * 1024**2,
+                f"Invalid model parts: {name}")
+        parts = {part: ET.fromstring(model.read(part)) for part in expected}
+        blocks = parts[system].findall("Block")
+        ports = {
+            "Inport": {"Road_m", "Steer_rad", "Drive_Nm", "Brake_Nm", "Actuator_N"},
+            "Outport": {"State", "Observations", "Applied_N"},
+        }
+        for kind, names in ports.items():
+            require({b.get("Name") for b in blocks if b.get("BlockType") == kind} == names,
+                    f"Unexpected {kind} names: {name}")
+        functions = [b.findtext("P[@Name='FunctionName']") for b in blocks if b.get("BlockType") == "S-Function"]
+        require(functions == ["vms_vehicle_sfun"], f"Expected the packaged S-function: {name}")
 
 
 def unpack(path, root):
@@ -103,8 +126,14 @@ def unpack(path, root):
                 with archive.open(name) as data:
                     actual = file_digest(data, "sha256").hexdigest()
                 require(actual == checksum, f"Checksum mismatch: {name}")
-            for name in ("vms.exe", "VMS-Desktop.exe"):
+            for name in ("vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, MEX_MEMBER):
                 check_pe(archive.read(name), name)
+            check_simulink(archive)
+            check_benchmark(archive.read(ADVANCED_BENCHMARK), checksums["vms.exe"])
+            check_simulink_benchmark(archive.read(SIMULINK_BENCHMARK), checksums["vms.exe"],
+                                     checksums[MEX_MEMBER], checksums[MODEL_MEMBER])
+            check_example_receipts(archive.read(ADVANCED_BENCHMARK), archive.read(SIMULINK_BENCHMARK),
+                                   checksums)
             with ZipFile(BytesIO(archive.read(f"exchange/{FMU_NAME}"))) as fmu:
                 dll = "binaries/win64/vms_fmi2.dll"
                 require(members(fmu) == {"modelDescription.xml", dll}, "Unexpected FMU payload")
@@ -113,7 +142,61 @@ def unpack(path, root):
     return {"sha256": kit_hash, "files": len(names), "upstream_packages": package_count, "notices": len(notices)}
 
 
-def smoke(root, use_gpu, use_desktop):
+def smoke_components(root):
+    exe = root / COMPONENTS_MEMBER
+    example = subprocess.check_output([exe, "--example"], cwd=root, timeout=30)
+    request = json.loads(example)
+    grid = request["tire_grid"]
+    expected_points = len(grid["loads_n"]) * len(grid["slip_ratios"]) * len(grid["slip_angles_rad"])
+    replay = subprocess.run([exe, "-"], cwd=root, input=example, capture_output=True, timeout=60)
+    require(replay.returncode == 0, "Component example replay failed: "
+            + (replay.stderr or replay.stdout).decode("utf-8", errors="replace").strip())
+    result = json.loads(replay.stdout)
+    require(result["passed"] is True and result["checks"]
+            and all(item["passed"] is True for item in result["checks"])
+            and len(result["tire"]) == expected_points > 0
+            and len(result["relaxation"]) == len(grid["loads_n"]) > 0
+            and len(result["damper"]) == len(request["damper_rates_mps"]) > 0
+            and {"compression", "rebound"} <= result["fit"].keys(),
+            "Invalid component example replay report")
+    return {"sha256": digest(exe), "tire_points": len(result["tire"]), "checks": len(result["checks"])}
+
+
+def smoke_fit(root, invoke):
+    """Exercise the optional Python workflow without a source checkout or measurement data."""
+    def fit(component, *args):
+        proc = subprocess.run([sys.executable, "-B", f"tools/fit_{component}.py", *args],
+                              cwd=root, capture_output=True, timeout=120)
+        require(proc.returncode == 0, f"{component} fit failed: "
+                f"{(proc.stdout or proc.stderr).decode('utf-8', errors='replace')[:500]}")
+        reply = json.loads(proc.stdout)
+        require(reply["status"] == "ok", f"Unexpected {component} fit response")
+        return reply
+
+    for part in ("tire", "damper"):
+        require(fit(part, "--example", part + ".csv")["synthetic"], "Expected synthetic data")
+    tire = fit("tire", "tire.csv", "--out-case", "fitted.json")
+    require(tire["case"]["validated"], "Unchecked tire fit")
+    expected = json.loads((root / "fitted.json").read_bytes())
+    require(expected["vehicle"]["tire"] == [tire["tire"]] * 2, "Tire coefficients differ")
+    name = "fitted.json"
+    for i, axle in enumerate(("front", "rear")):
+        filename = f"with-{axle}.json"
+        result = fit("damper", "damper.csv", "--calibration-repeats", "1,2",
+                     "--validation-repeats", "3", "--axle", axle, "--motion-ratio",
+                     ("0.8", "0.9")[i], "--template", name, "--out-case", filename)
+        require(result["wheel_force_max_relative_difference"] < 1e-9, "Motion ratio mismatch")
+        expected["vehicle"]["suspension"][i].update(result["wheel"])
+        require(json.loads((root / filename).read_bytes()) == expected,
+                f"Unexpected changes outside {axle} damper")
+        name = filename
+    trial = invoke("run", name)
+    require(trial["status"] == "succeeded" and trial["plan_hash"] == result["case"]["plan_hash"],
+            "Combined fitted case did not reproduce its plan")
+    return {"synthetic": True, "samples": trial["samples"], "plan_hash": trial["plan_hash"]}
+
+
+def smoke(root, use_gpu, use_desktop, use_fit=False):
     def invoke(*args):
         proc = subprocess.run([root / "vms.exe", *args, "--json"], cwd=root,
                               capture_output=True, timeout=100)
@@ -122,28 +205,39 @@ def smoke(root, use_gpu, use_desktop):
         return json.loads(proc.stdout)
 
     version = invoke("version")
-    require(version["kind"] == "version" and version["app_version"] == "0.2.0", "Unexpected CLI version")
+    require(version["kind"] == "version" and version["app_version"] == VERSION, "Unexpected CLI version")
     devices = invoke("devices")
     require(devices["kind"] == "devices" and "cpu/f64" in devices["qualified"], "CPU device unavailable")
     report = {"version": version["app_version"], "devices": devices}
-    # A rebuild on a different host can legitimately produce another hash.
-    # Disclose whether this binary is exactly the one behind the measurements.
     report["cli_sha256"] = digest(root / "vms.exe")
     report["desktop_sha256"] = digest(root / "VMS-Desktop.exe")
-    report["matches_measured_cli"] = all(
-        json.loads((root / name).read_bytes())["exe_sha256"] == report["cli_sha256"]
-        for name in DOCS if name.startswith("docs/benchmarks/")
-    )
+    check_benchmark((root / ADVANCED_BENCHMARK).read_bytes(), report["cli_sha256"])
+    report["matches_measured_cli"] = True
+    check_simulink_benchmark((root / SIMULINK_BENCHMARK).read_bytes(), report["cli_sha256"],
+                             digest(root / MEX_MEMBER), digest(root / MODEL_MEMBER))
+    report["simulink_receipt_matches"] = True
+    report["components"] = smoke_components(root)
+    if use_fit:
+        report["fit"] = smoke_fit(root, invoke)
     # The packaged examples must round-trip as cases even when the source
     # checkout and its working directory are unavailable.
     for name in EXAMPLES["full"]:
-        if not name.endswith(".schema.json"):
-            trial = invoke("plan", f"examples/full/{name}")
-            require(trial["status"] == "planned" and trial["model"] == "full-car-14@1.0.0"
-                    and trial["samples"] == 2401, f"Invalid full-car example: {name}")
-    for case, model, columns in (("quarter", "quarter-car-2@0.1.0", 10), ("full", "full-car-14@1.0.0", 72)):
-        run = invoke("run", f"examples/{case}/bump.json")
-        require(run["kind"] == "run" and run["status"] == "succeeded" and run["samples"] == 2401,
+        if name.endswith(".schema.json") or not name.endswith(".json"):
+            continue
+        example = f"examples/full/{name}"
+        spec = json.loads((root / example).read_bytes())
+        trial = invoke("plan", example)
+        expected = spec["solver"]["duration_us"] // spec["solver"]["step_us"] + 1
+        require(trial["status"] == "planned" and trial["model"] == "full-car-14@" + spec["model"]["version"]
+                and trial["samples"] == expected, f"Invalid full-car example: {name}")
+    fixtures = (
+        ("quarter", "examples/quarter/bump.json", "quarter-car-2@0.1.0", 10, 2401, "summary.json"),
+        ("full", "examples/full/bump.json", "full-car-14@1.0.0", 72, 2401, "full-summary.json"),
+        ("advanced", "examples/full/advanced.json", "full-car-14@1.1.0", 80, 4801, None),
+    )
+    for case, example, model, columns, expected, sample_summary in fixtures:
+        run = invoke("run", example)
+        require(run["kind"] == "run" and run["status"] == "succeeded" and run["samples"] == expected,
                 f"Unexpected {case} run receipt")
         run_id = run["run_id"]
         result = invoke("result", run_id)
@@ -158,60 +252,114 @@ def smoke(root, use_gpu, use_desktop):
             rows = csv.reader(data)
             header = next(rows)
             require(len(header) == len(set(header)) == columns and header[0] == "time_s", f"Invalid {case} header")
+            if case == "advanced":
+                require(header[-8:] == [f"{wheel}_tire_u{axis}_m" for axis in ("x", "y")
+                                        for wheel in ("fl", "fr", "rl", "rr")], "Unexpected tire state columns")
             samples = 0
             for row in rows:
                 require(len(row) == columns, f"Wrong {case} CSV row width")
+                require(all(math.isfinite(float(value)) for value in row), f"Nonfinite {case} CSV value")
                 samples += 1
         require(samples == run["samples"] == result["samples"] == export["samples"], f"Wrong {case} sample count")
-        summary = "summary.json" if case == "quarter" else "full-summary.json"
-        sample = json.loads((root / "sample" / summary).read_bytes())
-        require(hash_csv == digest(root / f"sample/{case}-bump.csv") == sample["signals_sha256"]
-                and result["plan_hash"] == sample["plan_hash"] and model == sample["model"]
-                and run["summary"] == sample["summary"], f"{case} sample differs from extracted run")
+        if sample_summary:
+            sample = json.loads((root / "sample" / sample_summary).read_bytes())
+            require(hash_csv == digest(root / f"sample/{case}-bump.csv") == sample["signals_sha256"]
+                    and result["plan_hash"] == sample["plan_hash"] and model == sample["model"]
+                    and run["summary"] == sample["summary"], f"{case} sample differs from extracted run")
         report[case] = {"run_id": run_id, "samples": samples, "columns": columns, "signals_sha256": hash_csv}
 
-    for backend in ("cpu", "gpu") if use_gpu else ("cpu",):
-        sweep = invoke("sweep", "examples/full/bump.json", "--axis", "/speed_kmh=29,30,31",
-                       "--axis", "/vehicle/damper_n_s_per_m=1750,1800", "--max-cases", "6", "--backend", backend)
+    template = "examples/full/advanced.json"
+    source = "examples/full/tire-test.csv"
+    comparison = invoke("tire", "compare", template, "--source", source,
+                        "--axle", "front", "--out", "force-errors.csv")
+    # This synthetic fixture has +12 N in Fx and -5 N in Fy on purpose.
+    combined = comparison["groups"]["combined"]
+    require(comparison["status"] == "evaluated" and comparison["overall"]["samples"] == 21
+            and comparison["source_sha256"] == digest(root / source)
+            and comparison["output"]["sha256"] == digest(root / "force-errors.csv")
+            and combined["samples"] == 12 and abs(combined["fx"]["bias_n"] + 12) < 1e-8
+            and abs(combined["fy"]["bias_n"] - 5) < 1e-8 and abs(combined["vector_rmse_n"] - 13) < 1e-8,
+            "Synthetic tire comparison did not recover the prescribed offsets")
+    report["synthetic_tire_test"] = {"samples": comparison["overall"]["samples"], "combined": combined}
+    profile = "generated-profile.csv"
+    imported = "imported-profile.json"
+    generated = invoke("road", "generate", template, "--out", profile)
+    reimport = invoke("road", "import", template, "--source", profile, "--out", imported)
+    regenerated = invoke("road", "generate", imported, "--out", "reimported-profile.csv")
+    require(generated["status"] == regenerated["status"] == "exported" and reimport["status"] == "imported"
+            and generated["csv_sha256"] == reimport["source_sha256"] == regenerated["csv_sha256"]
+            == digest(root / profile) == digest(root / "reimported-profile.csv")
+            and generated["profile"] == reimport["profile"] == regenerated["profile"],
+            "Road CSV round trip changed the resolved profile")
+    imported_run = invoke("run", imported)
+    imported_result = invoke("result", imported_run["run_id"])
+    require(imported_run["status"] == "succeeded" and imported_run["samples"] == report["advanced"]["samples"]
+            and imported_result["signals_sha256"] == report["advanced"]["signals_sha256"],
+            "Reimported road changed the full-car trace")
+    report["road_round_trip"] = {"nodes": generated["profile"]["nodes"],
+                                 "csv_sha256": generated["csv_sha256"], "signals_match": True}
+    from_tracks = "sampled-tracks.json"
+    tracks = invoke("road", "import", template, "--source", "examples/full/tracks.csv", "--out", from_tracks)
+    tracks_plan = invoke("plan", from_tracks)
+    require(tracks["status"] == "imported" and tracks["height_scale"] == 0.001
+            and tracks_plan["status"] == "planned" and tracks_plan["model"] == "full-car-14@1.1.0",
+            "Could not plan the packaged sampled road")
+
+    def exercise_sweep(name, path, axes, count, backend):
+        sweep = invoke("sweep", path, *(arg for axis in axes for arg in ("--axis", axis)),
+                       "--max-cases", str(count), "--backend", backend)
         compute = sweep["compute"]
         precision = "f32" if backend == "gpu" else "f64"
         require(sweep["kind"] == "sweep" and sweep["status"] == "succeeded" and compute["backend"] == backend
-                and compute["precision"] == precision and compute["cases"] == len(sweep["rows"]) == 6,
-                f"Invalid {backend} sweep receipt")
+                and compute["precision"] == precision and compute["cases"] == len(sweep["rows"]) == count,
+                f"Invalid {name} sweep receipt")
         rechecks = compute["cpu_rechecks"]
         if backend == "gpu":
             require(compute["rechecks_passed"] is True and rechecks
                     and compute["selected_index"] in {row["index"] for row in rechecks}
                     and all(row["cpu_f64"] and row["delta"] for row in rechecks), "GPU CPU rechecks failed")
-        report[f"{backend}_sweep"] = {"cases": compute["cases"], "precision": precision,
-                                       "cpu_rechecks": len(rechecks), "rechecks_passed": compute["rechecks_passed"]}
+        report[f"{name}_sweep"] = {"cases": compute["cases"], "precision": precision,
+                                   "cpu_rechecks": len(rechecks), "rechecks_passed": compute["rechecks_passed"]}
         # Reproduce the selected setting as an ordinary CPU experiment.
-        selected = root / f"{backend}-candidate.json"
+        selected = root / f"{name}-candidate.json"
         with selected.open("x", encoding="utf-8") as stream:
             json.dump(sweep["selected_input"], stream, allow_nan=False)
         candidate = invoke("run", selected)
         idx = compute["selected_index"]
         expected = (next(row["cpu_f64"] for row in rechecks if row["index"] == idx)
-                    if backend == "gpu" else sweep["rows"][idx]["metrics"])
+                    if backend == "gpu" else next(r["metrics"] for r in sweep["rows"] if r["index"] == idx))
         for key in ("peak_az_mps2", "peak_pitch_rad", "peak_heave_m", "peak_roll_rad",
                     "min_fz_n", "max_compression_m"):
-            require(candidate["summary"][key] == expected[key], f"{backend} candidate differs from CPU: {key}")
-        report[f"{backend}_sweep"]["cpu_replay"] = "matched"
+            require(candidate["summary"][key] == expected[key], f"{name} candidate differs from CPU: {key}")
+        report[f"{name}_sweep"]["cpu_replay"] = "matched"
+
+    for backend in ("cpu", "gpu") if use_gpu else ("cpu",):
+        exercise_sweep(backend, "examples/full/bump.json",
+                       ("/speed_kmh=29,30,31", "/vehicle/damper_n_s_per_m=1750,1800"), 6, backend)
+        exercise_sweep("advanced_" + backend, template,
+                       ("/speed_kmh=36,54", "/vehicle/suspension/0/spring_n_per_m=26000,36000",
+                        "/vehicle/tire/1/stiffness_y=12,18"), 8, backend)
 
     if use_desktop:
         capture = root / "workbench-smoke.png"
         startup = subprocess.STARTUPINFO()
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
-        proc = subprocess.run([root / "VMS-Desktop.exe", "--run-id", report["full"]["run_id"],
-                               "--capture", capture, "--runs-dir", "runs", "--time", "0.71"], cwd=root,
-                              startupinfo=startup, capture_output=True, timeout=100)
-        require(proc.returncode == 0, f"Desktop capture failed: {proc.stderr.decode('utf-8', errors='replace')}")
-        with capture.open("rb") as data:
-            header = data.read(24)
-        require(len(header) == 24 and header[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "Invalid capture PNG")
-        width, height = struct.unpack_from(">II", header, 16)
-        require(width > 0 and height > 0, "Empty desktop capture")
+        def replay(name, output):
+            proc = subprocess.run([root / "VMS-Desktop.exe", "--run-id", report[name]["run_id"],
+                                   "--capture", output, "--runs-dir", "runs", "--time", "0.71"], cwd=root,
+                                  startupinfo=startup, capture_output=True, timeout=100)
+            require(proc.returncode == 0, f"Desktop capture failed: {proc.stderr.decode('utf-8', errors='replace')}")
+            with output.open("rb") as data:
+                header = data.read(24)
+            require(len(header) == 24 and header[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "Invalid capture PNG")
+            width, height = struct.unpack_from(">II", header, 16)
+            require(width > 0 and height > 0, "Empty desktop capture")
+            return {"width": width, "height": height, "sha256": digest(output)}
+        report["desktop"] = replay("full", capture)
+        report["advanced_desktop"] = replay("advanced", root / "profile-smoke.png")
+        require(report["desktop"]["sha256"] != report["advanced_desktop"]["sha256"],
+                "Unexpected identical basic and advanced replays")
         # Failed automation must not silently run the default case.
         bad = root / "invalid-input.png"
         invalid = subprocess.run([root / "VMS-Desktop.exe", "missing.json", "--capture", bad,
@@ -219,8 +367,7 @@ def smoke(root, use_gpu, use_desktop):
                                  startupinfo=startup, capture_output=True, timeout=100)
         require(invalid.returncode != 0 and not bad.exists() and not (root / "invalid-runs").exists(),
                 "Invalid input produced a fallback capture or experiment")
-        report["desktop"] = {"width": width, "height": height, "sha256": digest(capture),
-                             "invalid_input_rejected": True}
+        report["desktop"]["invalid_input_rejected"] = True
     return report
 
 
@@ -229,15 +376,17 @@ def main():
     parser.add_argument("kit", type=Path)
     parser.add_argument("--gpu", action="store_true", help="exercise explicit GPU sweep and CPU rechecks")
     parser.add_argument("--desktop", action="store_true", help="exercise native replay and viewport capture")
+    parser.add_argument("--fit", action="store_true", help="exercise optional tire and damper fits (NumPy, SciPy)")
     args = parser.parse_args()
     try:
         with TemporaryDirectory(prefix="vms-win64-check-") as work:
             root = Path(work)
             report = unpack(args.kit, root)
-            report.update(smoke(root, args.gpu, args.desktop))
+            report.update(smoke(root, args.gpu, args.desktop, args.fit))
         print(json.dumps({"status": "passed", **report}, indent=2, allow_nan=False))
         return 0
-    except (OSError, ValueError, KeyError, TypeError, StopIteration, csv.Error, BadZipFile, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, csv.Error, BadZipFile,
+            ET.ParseError, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "failed", "error": str(error)}))
         return 1
 

@@ -17,7 +17,7 @@ fn rest_and_free_rolling_stay_exact() {
         for i in 0..4 {
             expected[WHEEL_ANGLE + i] = expected[X] / V().wheel_radius_m;
         }
-        for i in 0..28 {
+        for i in 0..36 {
             close(&format!("state {i} at {speed}"), end[i], expected[i], 1e-8);
         }
         let o = observe(&V(), &flat(speed), 3.0, &end);

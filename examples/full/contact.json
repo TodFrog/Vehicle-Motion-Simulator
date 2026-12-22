@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "case_id": "braking-on-uneven-tracks",
+  "model": {
+    "id": "full-car-14",
+    "version": "1.1.0"
+  },
+  "vehicle": {
+    "preset": "sedan-demo@1.0.0",
+    "mu": 0.95,
+    "tire": [
+      {
+        "stiffness_y": 14
+      },
+      {
+        "stiffness_y": 16
+      }
+    ],
+    "suspension": [
+      {
+        "spring_n_per_m": 31000,
+        "anti_roll_n_per_m": 7200
+      },
+      {
+        "spring_n_per_m": 27500,
+        "anti_roll_n_per_m": 4800
+      }
+    ]
+  },
+  "speed_kmh": 72,
+  "road": {
+    "kind": "synthetic",
+    "spacing_m": 0.05,
+    "components": [
+      {
+        "kind": "trapezoid",
+        "start_m": 2,
+        "rise_m": 0.65,
+        "plateau_m": 0.2,
+        "fall_m": 0.65,
+        "heights_m": [
+          0.085,
+          -0.035
+        ]
+      }
+    ]
+  },
+  "controls": {
+    "front_steer_deg": 1,
+    "rear_steer_deg": -0.2,
+    "brake_nm": 1800,
+    "start_s": 0,
+    "ramp_s": 0.1
+  },
+  "solver": {
+    "method": "ros2w",
+    "step_us": 250,
+    "duration_us": 500000
+  },
+  "compute": {
+    "backend": "cpu",
+    "precision": "f64"
+  },
+  "seed": 42
+}

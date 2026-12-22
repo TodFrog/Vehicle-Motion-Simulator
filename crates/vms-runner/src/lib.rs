@@ -1,6 +1,7 @@
 //! Reproducible experiments shared by the native UI and CLI. No graphics or vendor runtime.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "batch")]
 pub mod batch;
 mod contract;
 pub mod full;

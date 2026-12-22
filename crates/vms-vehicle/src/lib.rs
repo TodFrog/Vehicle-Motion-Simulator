@@ -7,10 +7,21 @@
 
 mod check;
 mod model;
+pub mod ports;
+pub mod profile;
+pub mod suspension;
+pub mod tire;
 mod types;
 
 pub use check::{check_state, validate, validate_rk4};
+pub use model::{
+    MAX_SUBDIVISIONS, StepReport, observe_with, step_counted, step_rk4_with, step_with,
+    try_step_rk4_with, try_step_with,
+};
 pub use model::{initial, observe, rk4_substeps, step, step_rk4};
+pub use ports::Environment;
+pub use suspension::Suspension;
+pub use tire::Tire;
 pub use types::{Controls, Input, Observations, Params, Road, State, Track, idx};
 
 /// Gravitational acceleration, m/s².

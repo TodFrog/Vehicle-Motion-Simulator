@@ -10,13 +10,13 @@ pub(super) fn check_mass(p: &Params) -> Result<(), String> {
     Ok(())
 }
 
-/// Nine contiguous vec4 slots in WGSL Packet. SI units throughout.
+/// Contiguous vec4 slots in WGSL Packet. SI units throughout.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(super) struct Packet([[f32; 4]; 9]);
+pub(super) struct Packet([[f32; 4]; 29]);
 
 impl Packet {
-    pub fn new(p: &Params, u: &Input) -> Result<Self, String> {
+    pub fn new(p: &Params, u: &Input, spacing: f32) -> Result<Self, String> {
         let r = &u.road;
         let c = &u.controls;
         let (left, right) = match r.track {
@@ -24,7 +24,8 @@ impl Packet {
             Track::Right => (0., 1.),
             Track::Both => (1., 1.),
         };
-        let rows = [
+        let mut rows = [[0.; 4]; 29];
+        rows[..9].copy_from_slice(&[
             [
                 p.a_m,
                 p.b_m,
@@ -63,12 +64,66 @@ impl Packet {
                 c.rear_steer_deg.to_radians(),
             ],
             [c.front_drive_nm, c.rear_drive_nm, c.brake_nm, BRAKE_SPIN],
-            [GRAVITY, GAMMA, std::f64::consts::TAU / r.length_m, 0.],
-        ]
-        .map(|row| row.map(|x| x as f32));
-        if !rows.iter().flatten().all(|x| x.is_finite()) {
-            return Err("invalid GPU input".into());
+            [
+                GRAVITY,
+                GAMMA,
+                std::f64::consts::TAU / r.length_m,
+                f64::from(spacing),
+            ],
+        ]);
+        // One pair of coefficients per row. x,y are front/rear for the
+        // first coefficient and z,w are front/rear for the second.
+        macro_rules! pair {
+            ($axles:ident, $x:ident, $y:ident) => {
+                [$axles[0].$x, $axles[1].$x, $axles[0].$y, $axles[1].$y]
+            };
         }
+        if let Some(t) = p.tire {
+            rows[28] = pair!(t, relaxation_speed_y_s_per_m, relaxation_cap_mps);
+            rows[9..20].copy_from_slice(&[
+                pair!(t, nominal_load_n, low_speed_mps),
+                pair!(t, peak_x, peak_y),
+                pair!(t, peak_load_x, peak_load_y),
+                pair!(t, stiffness_x, stiffness_y),
+                pair!(t, stiffness_load_x, stiffness_load_y),
+                pair!(t, shape_x, shape_y),
+                pair!(t, curvature_x, curvature_y),
+                pair!(t, carcass_x_n_per_m, carcass_y_n_per_m),
+                pair!(t, damping_x_n_s_per_m, damping_y_n_s_per_m),
+                pair!(t, rolling_constant, rolling_linear_s_per_m),
+                [
+                    t[0].rolling_quartic_s4_per_m4,
+                    t[1].rolling_quartic_s4_per_m4,
+                    vms_vehicle::tire::ROLLING_SPIN,
+                    vms_vehicle::tire::LOAD_FLOOR,
+                ],
+            ]);
+        }
+        if let Some(s) = p.suspension {
+            rows[20..27].copy_from_slice(&[
+                pair!(s, spring_n_per_m, anti_roll_n_per_m),
+                pair!(s, compression_low_n_s_per_m, rebound_low_n_s_per_m),
+                pair!(s, compression_high_n_s_per_m, rebound_high_n_s_per_m),
+                pair!(s, compression_knee_mps, rebound_knee_mps),
+                pair!(s, bump_gap_m, rebound_gap_m),
+                pair!(s, bump_stop_n_per_m, rebound_stop_n_per_m),
+                pair!(s, stop_blend_m, stop_damping_s_per_m),
+            ]);
+        }
+        rows[27] = [
+            f64::from(p.tire.is_some()),
+            f64::from(p.suspension.is_some()),
+            0.,
+            0.,
+        ];
+        if rows
+            .iter()
+            .flatten()
+            .any(|&x| x != 0. && !(x as f32).is_normal())
+        {
+            return Err("GPU parameter outside normal f32 range. Use CPU f64.".into());
+        }
+        let rows = rows.map(|row| row.map(|x| x as f32));
         Ok(Self(rows))
     }
 }

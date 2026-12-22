@@ -1,7 +1,18 @@
+use crate::{Suspension, Tire};
 use serde::{Deserialize, Serialize};
 
+// Absence selects the legacy model. An explicit null usually indicates
+// missing data and must not silently select a different force law.
+fn provided<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 /// Model state; see [`idx`] for the layout.
-pub type State = [f64; 28];
+pub type State = [f64; 36];
 
 /// Indices into [`State`]. Wheel order is FL, FR, RL, RR.
 pub mod idx {
@@ -32,6 +43,11 @@ pub mod idx {
     pub const WHEEL_VZ: usize = 20;
     /// First of four wheel spins, rad/s, positive rolling forward.
     pub const SPIN: usize = 24;
+    /// First of four contact deflections along the wheel, m. This and
+    /// [`TIRE_UY`] stay zero unless `Params::tire` is set.
+    pub const TIRE_UX: usize = 28;
+    /// First of four contact deflections to the left of the wheel, m.
+    pub const TIRE_UY: usize = 32;
 }
 
 /// Vehicle parameters. The defaults describe a synthetic sedan, not a
@@ -62,6 +78,8 @@ pub struct Params {
     pub damper_n_s_per_m: f64,
     /// Vertical tire stiffness per wheel.
     pub tire_n_per_m: f64,
+    /// Friction coefficient of the brush tire. With `tire` set, the common
+    /// multiplier on its peak coefficients.
     pub mu: f64,
     /// Longitudinal force per unit slip ratio and unit vertical load.
     pub longitudinal_stiffness_per_load: f64,
@@ -70,6 +88,21 @@ pub struct Params {
     pub rear_cornering_stiffness_per_load: f64,
     /// Speed below which slip is regularized.
     pub slip_speed_mps: f64,
+    /// Front and rear transient tires, instead of the brush tire.
+    #[serde(
+        default,
+        deserialize_with = "provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tire: Option<[Tire; 2]>,
+    /// Front and rear nonlinear suspensions, instead of `spring_n_per_m` and
+    /// `damper_n_s_per_m`.
+    #[serde(
+        default,
+        deserialize_with = "provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub suspension: Option<[Suspension; 2]>,
 }
 
 impl Default for Params {
@@ -94,6 +127,8 @@ impl Default for Params {
             front_cornering_stiffness_per_load: 14.0,
             rear_cornering_stiffness_per_load: 16.0,
             slip_speed_mps: 1.0,
+            tire: None,
+            suspension: None,
         }
     }
 }

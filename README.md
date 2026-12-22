@@ -1,8 +1,10 @@
 # Vehicle Motion Simulator
 
-**Rust 차량 동역학 시뮬레이터 0.2.0** | Windows x64 | [데스크톱 안내](docs/workbench.md) / [성능과 검증](docs/compute.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU 연동](docs/interop.md)
+**Rust 차량 동역학 시뮬레이터 0.3.0** | Windows x64 | [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
 
-14자유도 전차량의 방지턱 통과, 4륜 조향과 제동을 3D로 재생하고, 같은 입력을 명령줄에서 실행한다. 단일 시험에는 CPU f64를 사용한다. 여러 조건을 동시에 시험할 때는 CPU 병렬 처리 또는 GPU f32 물리 계산을 선택한다. 브라우저, 서버, MCP, 상용 차량 솔버 없이 동작한다.
+14자유도 전차량의 방지턱 통과, 4륜 조향과 제동을 재생하고, 같은 입력을 명령줄에서 실행한다. 단일 시험에는 CPU f64를 사용한다. 여러 조건을 동시에 시험할 때는 CPU 병렬 처리 또는 GPU f32 물리 계산을 선택한다. 브라우저, 서버, MCP, 상용 차량 솔버 없이 동작한다.
+
+**0.3.0에서** 하중과 슬립에 따른 타이어의 과도 응답, 비선형 현가장치, 좌우 노면 생성 및 CSV 입력을 추가했다. [같은 차로 두 현가 제어를 비교하는 예제](simulink/demo.png)는 실제 Simulink 실행 결과다. [복합 슬립 시험표 대조](docs/tire-test.md)는 Rust CLI에서 실행한다. [타이어 보정](docs/tire-fit.md)과 [댐퍼 보정](docs/damper-fit.md)은 선택 기능이다.
 
 [![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench.png)](docs/preview/workbench.png)
 
@@ -12,10 +14,26 @@ Windows 묶음의 압축을 모두 풀고 **VMS-Desktop.exe**를 연다. 스페�
 
 | 작업 | 실행 경로 | 결과 |
 |---|---|---|
-| 전차량 단일 시험 | 앱 또는 CLI, CPU f64 ROS2-W 또는 세분한 RK4 | 28개 상태, 43개 관측값과 시간으로 구성된 72열 CSV |
+| 전차량 단일 시험 | 앱 또는 CLI, CPU f64 ROS2-W 또는 세분한 RK4 | 기본 72열, 확장 80열 CSV. 확장판은 타이어 내부 상태 8개를 뒤에 추가 |
 | 전차량 배치 | 앱 또는 CLI, CPU f64 또는 GPU f32 ROS2-W | 조건별 요약, 순위와 선택한 입력 |
+| 전차량 폐루프 시험 | MATLAB 및 Simulink의 Win64 MEX | 상태 36개, 관측 43개, 네 바퀴의 현가 제어 명령 |
 | 1/4 차량 | CLI, CPU f64 RK4 단일 시험, CPU 또는 GPU 배치 | 단일 실행은 10열 CSV, 해석식 방지턱의 배치는 조건별 요약 |
 | 외부 데이터 교환 | 1/4 차량 CLI와 자체 FMI 2.0 Co-Simulation FMU | 명시적 매핑을 거친 신호 비교, 직선 방지턱 OpenDRIVE 1.4와 1.6 출력 |
+
+## 확장 모델 먼저 실행하기
+
+아래는 압축을 푼 폴더의 PowerShell 명령이다. 결과는 새 파일에만 쓴다.
+
+```powershell
+.\vms.exe run examples/full/advanced.json --json
+.\vms.exe tire compare examples/full/advanced.json --source examples/full/tire-test.csv --axle front --json
+.\vms.exe road generate examples/full/rough.json --out rough.csv --json
+.\vms.exe road import examples/full/advanced.json --source examples/full/tracks.csv --out my-road.json --json
+.\vms.exe run my-road.json --json
+.\vms.exe sweep examples/full/advanced.json --axis /speed_kmh=36,54 --axis /vehicle/suspension/0/spring_n_per_m=26000,31000 --backend cpu --top 2 --json
+```
+
+앱에서 `examples/full/advanced.json`을 열면 노면과 각 바퀴 응답을 볼 수 있다. 공간 프로파일은 4개 바퀴의 노면 높이 그래프로 표시한다. 비선형 계수는 JSON에서 수정하고 CLI에서 탐색한다. 기본 방지턱 예제에는 기존 3D 화면을 사용한다.
 
 ## AI 또는 PowerShell에서 한 대 실행
 
@@ -70,19 +88,20 @@ cargo test --release --workspace --locked
 .\target\release\VMS-Desktop.exe examples/full/bump.json
 ```
 
-`vms-vehicle`과 `vms-engine`이 각각 전차량과 1/4 차량의 물리식을 제공한다. `vms-gpu`와 `vms-compute`가 병렬 계산, 장치 선택과 CPU 대조를 담당한다. `vms-runner`에서 입력, 계획, 시계열과 결과 저장을 관리한다. `vms-cli`와 `vms-desktop`은 이 실행기를 공유한다. `vms-exchange`와 `vms-fmi2`는 외부 연동 경계다. 소스의 `docs/architecture/`에는 초기 설계와 당시 시안이 있다. 현재 명령은 `vms.exe --help`에서 확인한다.
+`vms-vehicle`과 `vms-engine`이 각각 전차량과 1/4 차량의 물리식을 제공한다. `vms-gpu`와 `vms-compute`가 병렬 계산, 장치 선택과 CPU 대조를 담당한다. `vms-runner`에서 입력, 계획, 시계열과 결과 저장을 관리한다. `vms-cli`와 `vms-desktop`은 이 실행기를 공유한다. `vms-simulink`는 같은 전차량 모델을 호출하며 단독 빌드에서 GPU 의존성을 제외한다. `vms-exchange`와 `vms-fmi2`는 1/4 차량 교환을 담당한다. 소스의 `docs/architecture/`에는 초기 설계와 당시 시안이 있다. 현재 명령은 `vms.exe --help`에서 확인한다.
 
-아래는 소스에서 Windows 묶음을 만드는 선택 단계다. Python 3.11과 Rust 고지 파일을 사용한다. `fetch_notices.py`는 로컬 의존성에 없는 고지문을 원본 리비전에서 받기 때문에 최초 실행에 네트워크가 필요할 수 있다. 묶음 생성은 기존 출력 경로를 덮어쓰지 않는다.
+소스에서 Windows 묶음을 만들려면 [Simulink 빌드와 검증](simulink/README.md) 후 [같은 실행 파일의 검증 기록](docs/advanced.md)을 준비한다. Python 3.11과 Rust 고지 파일을 사용한다. `fetch_notices.py`는 로컬 의존성에 없는 고지문을 원본 리비전에서 받기 때문에 최초 실행에 네트워크가 필요할 수 있다. 묶음 생성은 기존 출력 경로를 덮어쓰지 않는다.
 
 ```powershell
-python -B tools/package_fmu.py --out target/vms-quarter-0.2.0-win64.fmu
+cargo build --release --locked -p vms-vehicle --examples
+python -B tools/package_fmu.py --out dist/vms-quarter-0.3.0-win64.fmu
 python -B tools/fetch_notices.py
-python -B tools/package_windows.py --out dist/VMS-0.2.0-win64.zip
-python -B tools/check_kit.py dist/VMS-0.2.0-win64.zip --gpu --desktop
+python -B tools/package_windows.py --advanced-report target/advanced-local.json --simulink-report target/simulink-local.json --out dist/VMS-0.3.0-win64.zip
+python -B tools/check_kit.py dist/VMS-0.3.0-win64.zip --gpu
 ```
 
 ## 적용 범위와 라이선스
 
-[전차량 수식과 가정](crates/vms-vehicle/MODEL.md)은 선형 현가, 점 접촉, 단순화한 복합 미끄럼 타이어와 작은 롤각 및 피치각을 사용한다. 가상 세단의 계수는 합성값이다. 실측 검증, 전복 판정, 하드 실시간 제어와 상용 솔버의 직접 호환성은 확인하지 않았다. 상용 프로젝트나 고유 파일을 직접 여는 기능은 없다.
+[기본 모델](crates/vms-vehicle/MODEL.md)과 [확장 모델](crates/vms-vehicle/ADVANCED.md)은 점 접촉과 작은 롤각 및 피치각을 가정한다. 기본 차량 계수는 합성값이다. 공개 시험과의 비교 범위는 [순수 미끄럼](docs/slip.md), [횡력 응답](docs/lateral.md), [댐퍼 단품](docs/components.md)이다. 실차 전차량 정확도, 전복 판정, 하드 실시간 제어와 상용 솔버의 직접 호환성은 확인하지 않았다. 상용 프로젝트나 고유 파일을 직접 여는 기능은 없다.
 
 이 프로젝트의 자체 코드에는 [MIT 라이선스](LICENSE)를 적용한다. [MIT 원문](https://opensource.org/license/mit)을 참조할 수 있다. 의존성, 글꼴과 외부 데이터에는 각 권리자의 조건이 적용된다. Windows 묶음의 `notices/dependencies.txt`에서 버전과 고지 위치를 확인할 수 있다. 상용 매뉴얼과 데이터는 포함하지 않았다.

@@ -1,6 +1,6 @@
 # Windows에서 1/4 차량 시험 실행하기
 
-Vehicle Motion Simulator 0.2.0 | 1/4 차량 수직 운동 | CPU f64 | Windows x64
+Vehicle Motion Simulator 0.3.0 | 1/4 차량 수직 운동 | CPU f64 | Windows x64
 
 이 문서는 `examples/quarter/`의 수직 운동 시험과 외부 데이터 교환에 관한 안내다. PowerShell에서 `vms.exe`를 사용한다. 브라우저, 상용 솔버, MCP 서버와 Python이 없어도 실행된다. 14자유도 전차량은 [데스크톱 앱](workbench.md)과 [CLI](../README.md)에서 지원한다.
 

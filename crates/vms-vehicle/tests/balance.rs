@@ -4,6 +4,37 @@ mod common;
 use common::*;
 use vms_vehicle::{idx::*, *};
 
+/// Transient tires and nonlinear suspensions that differ between the axles.
+fn advanced() -> Params {
+    let mut tires = [Tire::default(); 2];
+    tires[1].peak_y = 1.2;
+    let mut suspensions = [Suspension::default(); 2];
+    // Zero gap so that the stops carry load in this test.
+    suspensions[0].bump_gap_m = 0.0;
+    suspensions[1].rebound_gap_m = 0.0;
+    suspensions[1].anti_roll_n_per_m = 5_000.0;
+    Params {
+        tire: Some(tires),
+        suspension: Some(suspensions),
+        ..Params::default()
+    }
+}
+
+/// Rolling resistance moment on each wheel, written out independently.
+fn rolling(v: &Params, s: &State, load: &[f64; 4], steer: &[f64; 4]) -> [f64; 4] {
+    let lever = v.cg_height_m - v.wheel_radius_m;
+    std::array::from_fn(|i| {
+        let Some(tires) = &v.tire else { return 0.0 };
+        let (x, y) = ([v.a_m, v.a_m, -v.b_m, -v.b_m][i], [0.8, -0.8, 0.8, -0.8][i]);
+        let ux = s[VX] - y * s[R] - lever * s[Q];
+        let uy = s[VY] + x * s[R] + lever * s[P];
+        let speed = ux * steer[i].cos() + uy * steer[i].sin();
+        let t = &tires[i / 2];
+        let c = t.rolling_constant + t.rolling_quartic_s4_per_m4 * speed.powi(4);
+        -c * load[i] * v.wheel_radius_m * s[SPIN + i] / s[SPIN + i].hypot(0.5)
+    })
+}
+
 fn moving_state() -> State {
     let mut s = initial(&Params::default(), &flat(50.0));
     for (i, value) in [
@@ -25,6 +56,11 @@ fn moving_state() -> State {
         (SPIN + 1, 42.0),
         (SPIN + 2, 45.0),
         (SPIN + 3, 43.0),
+        (TIRE_UX, -0.004),
+        (TIRE_UX + 2, 0.003),
+        (TIRE_UY, 0.006),
+        (TIRE_UY + 1, 0.009),
+        (TIRE_UY + 3, -0.002),
     ] {
         s[i] = value;
     }
@@ -33,7 +69,12 @@ fn moving_state() -> State {
 
 #[test]
 fn newton_and_euler_balances_close_for_the_whole_car() {
-    let v = Params::default();
+    for v in [Params::default(), advanced()] {
+        assert_newton_and_euler(v);
+    }
+}
+
+fn assert_newton_and_euler(v: Params) {
     let mut input = flat(50.0);
     input.controls = Controls {
         front_steer_deg: 8.0,
@@ -66,6 +107,7 @@ fn newton_and_euler_balances_close_for_the_whole_car() {
         v.pitch_inertia_kg_m2 * d[Q],
         v.yaw_inertia_kg_m2 * d[R],
     ];
+    let resistance = rolling(&v, &s, &o.tire_fz_n, &o.steer_rad);
     for i in 0..4 {
         let m = v.unsprung_mass_kg;
         let wx = s[VX] - y[i] * s[R] - lever * s[Q];
@@ -86,7 +128,7 @@ fn newton_and_euler_balances_close_for_the_whole_car() {
             *sum += term;
         }
         // Moments about the sprung centre of gravity; levers shift with lean.
-        let spin = v.wheel_spin_inertia_kg_m2 * d[SPIN + i];
+        let spin = v.wheel_spin_inertia_kg_m2 * d[SPIN + i] - resistance[i];
         moment[0] += (y[i] + lever * s[ROLL]) * m * a[2] + lever * m * a[1]
             - spin * sin
             - ((y[i] + h * s[ROLL]) * o.tire_fz_n[i] + h * hy);
@@ -102,7 +144,7 @@ fn newton_and_euler_balances_close_for_the_whole_car() {
     }
 }
 
-/// Total mechanical energy with full, not incremental, spring deflections.
+/// Mechanical energy of the bodies and springs, without the tire contacts, with full, not incremental, spring deflections.
 fn energy(v: &Params, input: &Input, s: &State) -> f64 {
     let o = observe(v, input, 0.0, s);
     let lever = v.cg_height_m - v.wheel_radius_m;
@@ -119,18 +161,29 @@ fn energy(v: &Params, input: &Input, s: &State) -> f64 {
         let wy = s[VY] + x[i] * s[R] + lever * s[P];
         let spring = o.suspension_n[i]
             - v.damper_n_s_per_m * (s[WHEEL_VZ + i] - s[VZ] - y[i] * s[P] + x[i] * s[Q]);
+        let squeeze = o.compression_m[i];
+        e += match &v.suspension {
+            None => 0.5 * spring * spring / v.spring_n_per_m,
+            // The static load does work besides the springs and stops, and half
+            // of the anti-roll bar energy belongs to each wheel.
+            Some(axles) => {
+                let axle = &axles[i / 2];
+                let lever = if i < 2 { v.b_m } else { v.a_m } / (v.a_m + v.b_m);
+                0.5 * v.sprung_mass_kg * GRAVITY * lever * squeeze
+                    + axle.energy_j(squeeze)
+                    + 0.25 * axle.anti_roll_n_per_m * (squeeze - o.compression_m[i ^ 1]).powi(2)
+            }
+        };
         e += 0.5 * v.unsprung_mass_kg * (wx * wx + wy * wy + s[WHEEL_VZ + i].powi(2))
             + v.unsprung_mass_kg * GRAVITY * s[WHEEL_Z + i]
             + 0.5 * v.wheel_spin_inertia_kg_m2 * s[SPIN + i].powi(2)
-            + 0.5 * spring * spring / v.spring_n_per_m
             + 0.5 * o.tire_fz_n[i].powi(2) / v.tire_n_per_m;
     }
     e
 }
 
-/// Energy leaves only through dampers and tire sliding.
-fn assert_dissipation(input: &Input, s: &State) {
-    let v = Params::default();
+/// Energy leaves only through dampers, tire sliding and rolling resistance.
+fn assert_dissipation(v: Params, input: &Input, s: &State) {
     let d = rates(&v, input, 0.0, s);
     let h = 1e-6;
     let ahead: State = std::array::from_fn(|i| s[i] + h * d[i]);
@@ -141,12 +194,22 @@ fn assert_dissipation(input: &Input, s: &State) {
     let x = [v.a_m, v.a_m, -v.b_m, -v.b_m];
     let y = [0.8, -0.8, 0.8, -0.8];
     let mut expected = 0.0;
+    let resistance = rolling(&v, s, &o.tire_fz_n, &o.steer_rad);
     for i in 0..4 {
         let rate = s[WHEEL_VZ + i] - s[VZ] - y[i] * s[P] + x[i] * s[Q];
         let along = s[VX] - y[i] * s[R] - lever * s[Q] - s[SPIN + i] * v.wheel_radius_m;
         let across = s[VY] + x[i] * s[R] + v.cg_height_m * s[P];
-        expected +=
-            -v.damper_n_s_per_m * rate * rate + o.tire_fx_n[i] * along + o.tire_fy_n[i] * across;
+        let damper = match &v.suspension {
+            None => v.damper_n_s_per_m * rate,
+            Some(axles) => {
+                let axle = &axles[i / 2];
+                axle.force_n(o.compression_m[i], rate) - axle.force_n(o.compression_m[i], 0.0)
+            }
+        };
+        expected += -damper * rate
+            + o.tire_fx_n[i] * along
+            + o.tire_fy_n[i] * across
+            + resistance[i] * s[SPIN + i];
     }
     assert!(expected < 0.0);
     close("energy rate", actual, expected, 1e-4 * expected.abs());
@@ -154,7 +217,13 @@ fn assert_dissipation(input: &Input, s: &State) {
 
 #[test]
 fn energy_is_lost_only_to_dampers_and_sliding() {
-    assert_dissipation(&flat(50.0), &moving_state());
+    for v in [Params::default(), advanced()] {
+        assert_energy_balance(v);
+    }
+}
+
+fn assert_energy_balance(v: Params) {
+    assert_dissipation(v, &flat(50.0), &moving_state());
     // On the bump the slope force and the tire spring must exchange energy.
     let mut s = moving_state();
     (s[P], s[Q]) = (0.0, 0.0);
@@ -165,12 +234,12 @@ fn energy_is_lost_only_to_dampers_and_sliding() {
     s[YAW] = 0.3;
     s[X] = 2.5;
     assert!(
-        observe(&Params::default(), &input, 0.0, &s)
+        observe(&v, &input, 0.0, &s)
             .road_m
             .iter()
             .any(|z| *z > 0.01)
     );
-    assert_dissipation(&input, &s);
+    assert_dissipation(v, &input, &s);
 }
 
 #[test]
@@ -180,7 +249,7 @@ fn heading_does_not_change_the_dynamics_on_a_flat_road() {
     let reference = rates(&v, &flat(50.0), 0.0, &s);
     s[YAW] = -1.1;
     let turned = rates(&v, &flat(50.0), 0.0, &s);
-    for i in 2..28 {
+    for i in 2..36 {
         close(
             &format!("rate {i}"),
             turned[i],

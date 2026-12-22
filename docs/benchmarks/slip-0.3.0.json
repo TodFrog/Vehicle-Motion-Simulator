@@ -1,0 +1,515 @@
+{
+  "source": "D. Xia, Q. Liu and D. Lu (2022), Machines 10, 791, Figs A1/A2",
+  "doi": "https://doi.org/10.3390/machines10090791",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "method": "Blue Test pixel-band midlines, fixed grid and equal signed slip-band weights",
+  "image_sha256": [
+    "5ff11aa493b100a9efab3a76ad8f0f5cd96e26b8930ef57f4956cdc7580cb8a5",
+    "b7727f74d25e95657b4de77ee5930e2322ac300bc96fe6732c0482665241691b"
+  ],
+  "bands": [
+    [
+      0.0,
+      0.02,
+      0.08,
+      0.29
+    ],
+    [
+      0.0,
+      0.04,
+      0.12,
+      0.25
+    ]
+  ],
+  "points_per_band_per_sign": 10,
+  "training_n": [
+    1850.0,
+    7360.0
+  ],
+  "comparison_n": 4600.0,
+  "x": {
+    "parameters": {
+      "nominal_load_n": 4600.0,
+      "peak_x": 1.1270489346880077,
+      "peak_load_x": 0.08959549661682092,
+      "stiffness_x": 36.62755537774008,
+      "stiffness_load_x": 1.2987983645845892e-39,
+      "shape_x": 1.6994828102266395,
+      "curvature_x": 0.7751829845057097
+    },
+    "fit": {
+      "active_bounds": [
+        0,
+        0,
+        0,
+        -1,
+        0,
+        0
+      ],
+      "converged_starts": 4,
+      "train_rmse_per_load": 0.07194613743835068
+    },
+    "holdout": {
+      "fitted": {
+        "rmse_n": 335.80242720520334,
+        "bias_n": -237.71361225692374,
+        "max_abs_n": 897.3206056656991,
+        "rmse_over_load": 0.07300052765330507
+      },
+      "standard": {
+        "rmse_n": 871.3464604014938,
+        "bias_n": -237.71361225692374,
+        "max_abs_n": 2005.952027730797,
+        "rmse_over_load": 0.18942314356554213
+      },
+      "interpolated": {
+        "rmse_n": 205.55299440114288,
+        "bias_n": -53.807963451809385,
+        "max_abs_n": 559.6246629005464,
+        "rmse_over_load": 0.044685433565465844
+      },
+      "negative_plot_slip": {
+        "rmse_n": 120.17175981087509,
+        "bias_n": -84.1265807346097,
+        "max_abs_n": 203.15340725699843,
+        "rmse_over_load": 0.026124295611059802
+      },
+      "positive_plot_slip": {
+        "rmse_n": 459.4401902073535,
+        "bias_n": -391.30064377923776,
+        "max_abs_n": 897.3206056656991,
+        "rmse_over_load": 0.0998783022189899
+      },
+      "bands": [
+        {
+          "rmse_n": 319.27650841499826,
+          "bias_n": -192.69298762522075,
+          "max_abs_n": 755.2925236102833,
+          "rmse_over_load": 0.06940793661195614
+        },
+        {
+          "rmse_n": 456.32690940503267,
+          "bias_n": -371.5969357690038,
+          "max_abs_n": 897.3206056656991,
+          "rmse_over_load": 0.09920150204457232
+        },
+        {
+          "rmse_n": 167.68444554548375,
+          "bias_n": -148.8509133765467,
+          "max_abs_n": 288.78094137984044,
+          "rmse_over_load": 0.03645314033597473
+        }
+      ],
+      "odd_model_rmse_floor_n": 274.87953909859
+    },
+    "force_peak_abs_n_by_load": [
+      2192.8171567509185,
+      5183.442130736167,
+      7898.20729243693
+    ],
+    "max_test_band_half_width_n_by_load": [
+      244.54920447849145,
+      1251.6205067766648,
+      2468.6285397001666
+    ],
+    "synthetic_recovery_max_abs_n": 2.7284841053187847e-12,
+    "rust_max_abs_n": 2.7284841053187847e-12,
+    "digitization_sensitivity": {
+      "left": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1277155926937963,
+          "peak_load_x": 0.0887766930399877,
+          "stiffness_x": 36.58905673782058,
+          "stiffness_load_x": 1.296610760171322e-41,
+          "shape_x": 1.697211943227209,
+          "curvature_x": 0.76874562219521
+        },
+        "rmse_to_original_centre_n": 336.0568691334232
+      },
+      "right": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1262768872800033,
+          "peak_load_x": 0.08956361494289192,
+          "stiffness_x": 37.007659737666096,
+          "stiffness_load_x": 6.674350209598823e-38,
+          "shape_x": 1.6625286975304774,
+          "curvature_x": 0.7494919915064072
+        },
+        "rmse_to_original_centre_n": 332.01222948020035
+      },
+      "up": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1270489378753563,
+          "peak_load_x": 0.0895954966667217,
+          "stiffness_x": 36.6275557984512,
+          "stiffness_load_x": 3.0078592294565035e-39,
+          "shape_x": 1.6994826582360316,
+          "curvature_x": 0.7751828433472365
+        },
+        "rmse_to_original_centre_n": 335.8024259757881
+      },
+      "down": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1270489394512362,
+          "peak_load_x": 0.08959549634515795,
+          "stiffness_x": 36.62755574286503,
+          "stiffness_load_x": 1.937508740103393e-39,
+          "shape_x": 1.6994826349285204,
+          "curvature_x": 0.7751828159142962
+        },
+        "rmse_to_original_centre_n": 335.8024270162292
+      },
+      "lower_edge": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1095928032712634,
+          "peak_load_x": 0.1069619390704018,
+          "stiffness_x": 35.7585320986128,
+          "stiffness_load_x": 1.4197080484938316e-27,
+          "shape_x": 1.5241663965996832,
+          "curvature_x": 0.5854149785009134
+        },
+        "rmse_to_original_centre_n": 379.377331758381
+      },
+      "upper_edge": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1452533197814538,
+          "peak_load_x": 0.07335755572322245,
+          "stiffness_x": 37.58119768543297,
+          "stiffness_load_x": 2.409648780382415e-40,
+          "shape_x": 1.794105170797015,
+          "curvature_x": 0.8348082753803899
+        },
+        "rmse_to_original_centre_n": 307.0399919330446
+      }
+    }
+  },
+  "y": {
+    "parameters": {
+      "nominal_load_n": 4600.0,
+      "peak_y": 1.0398219968342142,
+      "peak_load_y": 0.21783080717319392,
+      "stiffness_y": 14.702755878540458,
+      "stiffness_load_y": 0.6150782844448973,
+      "shape_y": 1.2466373721939021,
+      "curvature_y": -1.3124374048525254
+    },
+    "fit": {
+      "active_bounds": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "converged_starts": 4,
+      "train_rmse_per_load": 0.024604284345475996
+    },
+    "holdout": {
+      "fitted": {
+        "rmse_n": 261.532760181501,
+        "bias_n": 49.03694968553468,
+        "max_abs_n": 507.59784845458194,
+        "rmse_over_load": 0.05685494786554369
+      },
+      "standard": {
+        "rmse_n": 156.578834194994,
+        "bias_n": 49.03694968553469,
+        "max_abs_n": 275.05789912445493,
+        "rmse_over_load": 0.034038876998911734
+      },
+      "interpolated": {
+        "rmse_n": 200.59432985231538,
+        "bias_n": -35.71971675901515,
+        "max_abs_n": 363.30842536540604,
+        "rmse_over_load": 0.04360746301137291
+      },
+      "negative_plot_slip": {
+        "rmse_n": 193.81164569940717,
+        "bias_n": -69.60062877144455,
+        "max_abs_n": 378.4746676224204,
+        "rmse_over_load": 0.04213296645639286
+      },
+      "positive_plot_slip": {
+        "rmse_n": 315.0171666554007,
+        "bias_n": 167.67452814251394,
+        "max_abs_n": 507.59784845458194,
+        "rmse_over_load": 0.06848199275117406
+      },
+      "bands": [
+        {
+          "rmse_n": 325.9528105276708,
+          "bias_n": 189.8584905660378,
+          "max_abs_n": 507.59784845458194,
+          "rmse_over_load": 0.07085930663645018
+        },
+        {
+          "rmse_n": 279.6950835357236,
+          "bias_n": -8.549528301886834,
+          "max_abs_n": 477.96734721785015,
+          "rmse_over_load": 0.06080327902950513
+        },
+        {
+          "rmse_n": 143.95686680224912,
+          "bias_n": -34.19811320754693,
+          "max_abs_n": 202.34811254575743,
+          "rmse_over_load": 0.0312949710439672
+        }
+      ],
+      "odd_model_rmse_floor_n": 116.90672204539125
+    },
+    "force_peak_abs_n_by_load": [
+      2153.888218363467,
+      4782.479287007017,
+      6911.336410298202
+    ],
+    "max_test_band_half_width_n_by_load": [
+      156.25,
+      448.11320754716985,
+      471.6981132075472
+    ],
+    "synthetic_recovery_max_abs_n": 9.094947017729282e-13,
+    "rust_max_abs_n": 1.8189894035458565e-12,
+    "digitization_sensitivity": {
+      "left": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_y": 1.0395333886649563,
+          "peak_load_y": 0.2170596140939737,
+          "stiffness_y": 14.693176638374199,
+          "stiffness_load_y": 0.6177839388259209,
+          "shape_y": 1.233968192095395,
+          "curvature_y": -1.3581392397565393
+        },
+        "rmse_to_original_centre_n": 260.62010981624434
+      },
+      "right": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_y": 1.0407065857927094,
+          "peak_load_y": 0.22010110833782315,
+          "stiffness_y": 14.733486036602676,
+          "stiffness_load_y": 0.6048569973832641,
+          "shape_y": 1.2698085835343498,
+          "curvature_y": -1.2235981020887658
+        },
+        "rmse_to_original_centre_n": 262.6880828421643
+      },
+      "up": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_y": 1.039821996844413,
+          "peak_load_y": 0.21783080843723013,
+          "stiffness_y": 14.702755933991243,
+          "stiffness_load_y": 0.6150782781196495,
+          "shape_y": 1.2466373772426116,
+          "curvature_y": -1.3124373503884723
+        },
+        "rmse_to_original_centre_n": 261.53275935735866
+      },
+      "down": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_y": 1.0398219956316217,
+          "peak_load_y": 0.21783080634738178,
+          "stiffness_y": 14.7027556943926,
+          "stiffness_load_y": 0.6150782882922226,
+          "shape_y": 1.2466373445130854,
+          "curvature_y": -1.3124376306401397
+        },
+        "rmse_to_original_centre_n": 261.53276087349997
+      },
+      "lower_edge": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_y": 1.044530360358295,
+          "peak_load_y": 0.227173384522744,
+          "stiffness_y": 14.683945546258364,
+          "stiffness_load_y": 0.581922181356998,
+          "shape_y": 1.2971230666016533,
+          "curvature_y": -1.0856549524422414
+        },
+        "rmse_to_original_centre_n": 274.17144303363636
+      },
+      "upper_edge": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_y": 1.0355861580340957,
+          "peak_load_y": 0.20869494445820794,
+          "stiffness_y": 14.662012933596424,
+          "stiffness_load_y": 0.6508882167069621,
+          "shape_y": 1.1979303426104366,
+          "curvature_y": -1.600535187943541
+        },
+        "rmse_to_original_centre_n": 249.5634869569926
+      }
+    }
+  },
+  "x_if_figure_uses_eq5": {
+    "parameters": {
+      "nominal_load_n": 4600.0,
+      "peak_x": 1.1205597840777848,
+      "peak_load_x": 0.09070345418564184,
+      "stiffness_x": 36.183200819476276,
+      "stiffness_load_x": 1.3953188929990425e-42,
+      "shape_x": 1.3198283536316517,
+      "curvature_x": -0.015023484753764707
+    },
+    "fit": {
+      "active_bounds": [
+        0,
+        0,
+        0,
+        -1,
+        0,
+        0
+      ],
+      "converged_starts": 4,
+      "train_rmse_per_load": 0.06824027536195253
+    },
+    "holdout": {
+      "fitted": {
+        "rmse_n": 324.94550482667444,
+        "bias_n": -229.62033966091732,
+        "max_abs_n": 838.3756100060887,
+        "rmse_over_load": 0.07064032713623357
+      },
+      "standard": {
+        "rmse_n": 877.772040433642,
+        "bias_n": -246.23675276918038,
+        "max_abs_n": 1941.4102570989708,
+        "rmse_over_load": 0.19082000878992217
+      },
+      "interpolated": {
+        "rmse_n": 205.55299440114288,
+        "bias_n": -53.807963451809385,
+        "max_abs_n": 559.6246629005464,
+        "rmse_over_load": 0.044685433565465844
+      },
+      "negative_plot_slip": {
+        "rmse_n": 136.05205220564156,
+        "bias_n": -74.34109701419169,
+        "max_abs_n": 380.2820660015823,
+        "rmse_over_load": 0.02957653308818295
+      },
+      "positive_plot_slip": {
+        "rmse_n": 438.94077197813147,
+        "bias_n": -384.89958230764296,
+        "max_abs_n": 838.3756100060887,
+        "rmse_over_load": 0.09542190695176771
+      },
+      "bands": [
+        {
+          "rmse_n": 315.0019688293799,
+          "bias_n": -175.32039340231515,
+          "max_abs_n": 730.1590082149219,
+          "rmse_over_load": 0.06847868887595215
+        },
+        {
+          "rmse_n": 409.705160589429,
+          "bias_n": -316.0634745225483,
+          "max_abs_n": 838.3756100060887,
+          "rmse_over_load": 0.08906633925857152
+        },
+        {
+          "rmse_n": 222.89949381098063,
+          "bias_n": -197.47715105788856,
+          "max_abs_n": 380.2820660015823,
+          "rmse_over_load": 0.04845641169803927
+        }
+      ]
+    },
+    "force_peak_abs_n_by_load": [
+      2180.5938094930407,
+      5154.517686095715,
+      7854.627039685912
+    ],
+    "max_test_band_half_width_n_by_load": [
+      244.54920447849145,
+      1251.6205067766648,
+      2468.6285397001666
+    ],
+    "synthetic_recovery_max_abs_n": 2.7284841053187847e-12,
+    "rust_max_abs_n": 9.094947017729282e-13,
+    "digitization_sensitivity": {
+      "left": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1208678461740573,
+          "peak_load_x": 0.08980570576512951,
+          "stiffness_x": 36.15873845887215,
+          "stiffness_load_x": 2.2959176308396867e-42,
+          "shape_x": 1.3224348734243325,
+          "curvature_x": -0.013186887840999386
+        },
+        "rmse_to_original_centre_n": 325.17744119795356
+      },
+      "right": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1201205163341212,
+          "peak_load_x": 0.09059574807630595,
+          "stiffness_x": 36.5922046184098,
+          "stiffness_load_x": 4.61893338692342e-42,
+          "shape_x": 1.3221586714837743,
+          "curvature_x": 0.036813380941651555
+        },
+        "rmse_to_original_centre_n": 321.0124905093609
+      },
+      "up": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1198367080703322,
+          "peak_load_x": 0.09074627723111424,
+          "stiffness_x": 36.157422340466596,
+          "stiffness_load_x": 1.3189523092260167e-41,
+          "shape_x": 1.3128405348710985,
+          "curvature_x": -0.0381921885764112
+        },
+        "rmse_to_original_centre_n": 324.80558939142344
+      },
+      "down": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.121296031591118,
+          "peak_load_x": 0.09065906315175333,
+          "stiffness_x": 36.2088928627075,
+          "stiffness_load_x": 2.2896269041914064e-41,
+          "shape_x": 1.3269897301356228,
+          "curvature_x": 0.008444664575138358
+        },
+        "rmse_to_original_centre_n": 325.11561633504823
+      },
+      "lower_edge": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1111299616089867,
+          "peak_load_x": 0.10814346133277794,
+          "stiffness_x": 35.406666698086866,
+          "stiffness_load_x": 2.839326873778013e-35,
+          "shape_x": 1.4288325352452382,
+          "curvature_x": 0.32603012970999634
+        },
+        "rmse_to_original_centre_n": 371.5552288042007
+      },
+      "upper_edge": {
+        "parameters": {
+          "nominal_load_n": 4600.0,
+          "peak_x": 1.1277586195702902,
+          "peak_load_x": 0.07323084398166112,
+          "stiffness_x": 36.304046272848716,
+          "stiffness_load_x": 1.0658233944863627e-35,
+          "shape_x": 1.2231830386861366,
+          "curvature_x": -0.55782102354673
+        },
+        "rmse_to_original_centre_n": 295.8036150176218
+      }
+    }
+  }
+}

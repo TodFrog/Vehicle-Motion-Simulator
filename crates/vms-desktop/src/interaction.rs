@@ -226,6 +226,56 @@ fn cancellation_and_invalid_edits_keep_last_trace() {
 }
 
 #[test]
+fn profile_files_and_history_keep_the_requested_vehicle() {
+    let mut t = Harness::new();
+    let file = t._dir.path().join("advanced.json");
+    let mut source = include_bytes!("../../../examples/full/advanced.json").to_vec();
+    source.resize(1_100_000, b' ');
+    std::fs::write(&file, &source).unwrap();
+    let path = file.to_str().unwrap();
+    assert!(Args::try_parse_from(["VMS-Desktop", path, "--case", path]).is_err());
+    assert!(Args::try_parse_from(["VMS-Desktop", "--case", path, "--run-id", "run-x"]).is_err());
+    for args in [
+        vec!["VMS-Desktop", path],
+        vec!["VMS-Desktop", "--case", path],
+    ] {
+        let mut args = Args::parse_from(args);
+        args.runs_dir = t.work.root.clone();
+        t.work =
+            Workbench::new(&eframe::CreationContext::_new_kittest(t.ctx.clone()), &args).unwrap();
+        t.frame(vec![]);
+        assert_eq!(t.work.draft.model(), full::EXTENDED);
+        assert!(t.work.run.samples.iter().any(|s| s.obs.road_m != [0.; 4]));
+    }
+    let case = t.work.draft.clone();
+    assert!(work::save_case(&case, &file).is_err());
+    assert_eq!(std::fs::read(file).unwrap(), source);
+    let copy = t._dir.path().join("copy.json");
+    work::save_case(&case, &copy).unwrap();
+    assert_eq!(work::read_case(&copy).unwrap(), case);
+    t.work.section = Section::Vehicle;
+    t.frame(vec![]);
+    assert_eq!(t.work.draft, case);
+    t.work.start(&t.ctx, Request::Persist);
+    t.finish();
+    let id = t.work.run.run_id.clone().unwrap();
+    assert_eq!(t.work.history[0], (id.clone(), case.case_id.clone()));
+    t.work.set_draft(&t.ctx, preset(0), Some(0));
+    t.finish();
+    t.work.start(&t.ctx, Request::Load(id));
+    t.finish();
+    assert_eq!(t.work.draft, case);
+    assert_eq!(t.work.initial, case);
+    t.work.section = Section::Batch;
+    t.work.tab = Tab::Batch;
+    t.frame(vec![]);
+    t.key(Key::F5);
+    assert_eq!(t.work.error.as_deref(), Some(work::NO_LINEAR_SWEEP));
+    assert!(!t.work.busy());
+    assert_eq!(t.work.run.case, case);
+}
+
+#[test]
 fn builtins_are_distinct_replayable_inputs() {
     let mut ids = std::collections::BTreeSet::new();
     assert_eq!(preset(0), full::Case::default());

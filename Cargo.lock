@@ -2736,7 +2736,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vms-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "serde",
@@ -2748,7 +2748,7 @@ dependencies = [
 
 [[package]]
 name = "vms-compute"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytemuck",
  "pollster",
@@ -2762,7 +2762,7 @@ dependencies = [
 
 [[package]]
 name = "vms-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytemuck",
  "clap",
@@ -2780,11 +2780,11 @@ dependencies = [
 
 [[package]]
 name = "vms-engine"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "vms-exchange"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2792,14 +2792,14 @@ dependencies = [
 
 [[package]]
 name = "vms-fmi2"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "vms-engine",
 ]
 
 [[package]]
 name = "vms-gpu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytemuck",
  "pollster",
@@ -2809,7 +2809,7 @@ dependencies = [
 
 [[package]]
 name = "vms-runner"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "csv",
  "serde",
@@ -2823,8 +2823,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "vms-simulink"
+version = "0.3.0"
+dependencies = [
+ "vms-runner",
+ "vms-vehicle",
+]
+
+[[package]]
 name = "vms-vehicle"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",

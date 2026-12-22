@@ -25,6 +25,9 @@ struct Args {
     /// Full-car case JSON to preview on startup.
     #[arg(conflicts_with = "run_id")]
     case: Option<PathBuf>,
+    /// Named alternative to the positional case path.
+    #[arg(long = "case", conflicts_with_all = ["case", "run_id"])]
+    case_path: Option<PathBuf>,
     /// Replay an integrity-checked CLI run.
     #[arg(long)]
     run_id: Option<String>,

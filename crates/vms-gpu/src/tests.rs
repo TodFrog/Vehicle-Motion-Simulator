@@ -37,6 +37,7 @@ fn reference((p, u): &(Params, Input), step_us: u32, steps: u32) -> Outcome {
     let dt = f64::from(step_us) * 1e-6;
     let mut out = Outcome {
         state: initial(p, u),
+        intervals_at_limit: 0,
         peak_heave_m: 0.,
         peak_roll_rad: 0.,
         peak_pitch_rad: 0.,
@@ -63,6 +64,7 @@ fn reference((p, u): &(Params, Input), step_us: u32, steps: u32) -> Outcome {
 }
 
 fn compare(actual: &Outcome, expected: &Outcome) {
+    assert_eq!(actual.intervals_at_limit, 0); // Legacy brush cases.
     let near = |a: f64, b: f64, tol: f64, what: &str| {
         assert!(
             (a - b).abs() <= tol + 0.001 * b.abs(),
@@ -90,6 +92,7 @@ fn compare(actual: &Outcome, expected: &Outcome) {
             0 | 1 | 10..=13 => 0.01,
             2..=9 => 1e-4,
             24..=27 => 0.02,
+            28.. => 1e-5,
             _ => 0.002,
         };
         near(a, b, tol, &format!("state {i}"));
@@ -99,15 +102,21 @@ fn compare(actual: &Outcome, expected: &Outcome) {
 #[test]
 fn record_layout_and_failure_detection() {
     use bytemuck::Zeroable;
-    assert_eq!(size_of::<Record>(), 192);
+    assert_eq!(size_of::<Record>(), 240);
     let mut rec = Record::zeroed();
     assert!(rec.decode(1).is_err());
     rec.completed = 1;
+    rec.intervals_at_limit = 2;
+    assert!(rec.decode(1).is_err());
+    rec.intervals_at_limit = 1;
     rec.state[4][0] = 4.0;
     rec.state[7][3] = 17.0;
+    rec.state[9][3] = 0.015625;
     let out = rec.decode(1).unwrap();
+    assert_eq!(out.intervals_at_limit, 1);
     assert_eq!(out.state[14], 4.);
     assert_eq!(out.state[27], 17.);
+    assert_eq!(out.state[35], 0.015625);
     rec.failed = 1;
     assert!(rec.decode(1).is_err());
     rec.failed = 0;

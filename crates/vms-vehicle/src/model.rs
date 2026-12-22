@@ -1,6 +1,8 @@
+use crate::tire::Contact;
 use crate::types::idx::*;
 use crate::{
-    BRAKE_SPIN, GAMMA, GRAVITY, Input, Observations, Params, RK4_MAX_STEP_US, State, Track,
+    BRAKE_SPIN, Environment, GAMMA, GRAVITY, Input, Observations, Params, RK4_MAX_STEP_US, State,
+    Track,
 };
 use std::f64::consts::PI;
 
@@ -10,40 +12,198 @@ struct Evaluation {
     rate: State,
     /// Nonpositive approximation of d(spin rate)/d(spin).
     spin_slope: [f64; 4],
+    /// Approximate d(spin rate)/d(longitudinal deflection); this
+    /// and the fields up to `decay_y` are zero for the brush tire.
+    spin_deflection: [f64; 4],
+    /// d(longitudinal deflection rate)/d(spin).
+    deflection_spin: [f64; 4],
+    decay_x: [f64; 4],
+    decay_y: [f64; 4],
     observations: Observations,
+}
+
+impl Evaluation {
+    /// A frozen stage-one matrix is a poor approximation when a stiff
+    /// tire suddenly loads or unloads. Inspect the *uncommitted* predictor.
+    fn needs_split(&self, predicted: &Self, h: f64) -> bool {
+        let fast_change = |a: f64, b: f64| {
+            let largest = a.max(b);
+            h * largest > 0.5 && (b - a).abs() > 0.10 * largest
+        };
+        (0..4).any(|i| {
+            let a = self.observations.tire_fz_n[i];
+            let b = predicted.observations.tire_fz_n[i];
+            let stiff = h * self.decay_x[i]
+                .max(self.decay_y[i])
+                .max(predicted.decay_x[i])
+                .max(predicted.decay_y[i])
+                > 0.5;
+            fast_change(self.decay_x[i],predicted.decay_x[i])
+                || fast_change(self.decay_y[i],predicted.decay_y[i])
+                // The relaxation load has a floor, but contact and the
+                // force limiter still vary all the way down to zero.
+                || (stiff && ((a-b).abs()>0.1*a.max(b)
+                    || (self.deflection_spin[i]-predicted.deflection_spin[i]).abs()>0.02))
+                || h*(predicted.spin_slope[i]-self.spin_slope[i]).abs()>0.35
+        })
+    }
+    /// Solves (I - g A) k = `rhs` in place. A couples each wheel spin with its
+    /// longitudinal tire deflection and is diagonal elsewhere.
+    fn solve(&self, params: &Params, g: f64, rhs: &mut State) {
+        for i in 0..4 {
+            let m11 = 1.0 - g * self.spin_slope[i];
+            if params.tire.is_none() {
+                rhs[SPIN + i] *= 1.0 / m11;
+                continue;
+            }
+            let m12 = -g * self.spin_deflection[i];
+            let m21 = -g * self.deflection_spin[i];
+            let m22 = 1.0 + g * self.decay_x[i];
+            let det = m11 * m22 - m12 * m21;
+            let (spin, along) = (rhs[SPIN + i], rhs[TIRE_UX + i]);
+            rhs[SPIN + i] = (m22 * spin - m12 * along) / det;
+            rhs[TIRE_UX + i] = (m11 * along - m21 * spin) / det;
+            rhs[TIRE_UY + i] /= 1.0 + g * self.decay_y[i];
+        }
+    }
 }
 
 /// Static equilibrium on the flat road, rolling freely at the input speed.
 pub fn initial(params: &Params, input: &Input) -> State {
     let speed = input.speed_kmh / 3.6;
-    let mut state = [0.0; 28];
+    let mut state = [0.0; 36];
     state[VX] = speed;
     state[SPIN..SPIN + 4].fill(speed / params.wheel_radius_m);
     state
 }
 
 pub fn observe(params: &Params, input: &Input, time_s: f64, state: &State) -> Observations {
-    evaluate(params, input, time_s, state).observations
+    observe_with(params, input, time_s, state, Environment::default())
+}
+
+/// As [`observe`], with road, commands or actuator forces from outside.
+pub fn observe_with(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    state: &State,
+    env: Environment<'_>,
+) -> Observations {
+    evaluate(params, input, env, time_s, state).observations
 }
 
 /// Advances `state` from `time_s` by `dt_s` with the two-stage W-method in
-/// `MODEL.md`: second order, linearly implicit in the four wheel spins only.
+/// `MODEL.md`: second order, linearly implicit in the wheel spins and, with
+/// `Params::tire`, the tire deflections only.
 pub fn step(params: &Params, input: &Input, time_s: f64, dt_s: f64, state: &mut State) {
-    let first = evaluate(params, input, time_s, state);
-    let scale = |i: usize| {
-        if i < SPIN {
-            1.0
-        } else {
-            1.0 / (1.0 - GAMMA * dt_s * first.spin_slope[i - SPIN])
+    step_with(params, input, time_s, dt_s, state, Environment::default());
+}
+
+/// As [`step`], with `env` held constant over the step.
+pub fn step_with(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &mut State,
+    env: Environment<'_>,
+) {
+    step_counted(params, input, time_s, dt_s, state, env);
+}
+
+/// The limit is on accepted subdivisions. The external clock, command hold and
+/// sampling grid are fixed. The legacy brush path always takes one step.
+pub const MAX_SUBDIVISIONS: u32 = 64;
+
+/// As [step_with], returning the number of accepted internal steps.
+pub fn step_counted(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &mut State,
+    env: Environment<'_>,
+) -> u32 {
+    integrate(params, input, time_s, dt_s, state, env, |_| Ok(()))
+        .expect("unrestricted integration has no fallible callback")
+        .accepted
+}
+
+/// Counts internal steps, not extra samples on the external signal grid.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct StepReport {
+    pub accepted: u32,
+    pub finest_divisor: u32,
+    /// A trial at the finest permitted interval still met a split trigger.
+    pub limit_reached: bool,
+}
+
+/// Checked W-method used by the single-run, Simulink and batch drivers.
+/// As with step_with, the caller validates parameters and the initial state.
+/// Also checks accepted internal states and commits only on success.
+pub fn try_step_with(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &mut State,
+    env: Environment<'_>,
+) -> Result<StepReport, String> {
+    let mut next = *state;
+    let report = integrate(params, input, time_s, dt_s, &mut next, env, |s| {
+        crate::check_state(s)?;
+        env.check_step(params, s, dt_s)
+    })?;
+    *state = next;
+    Ok(report)
+}
+
+fn integrate(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &mut State,
+    env: Environment<'_>,
+    mut check: impl FnMut(&State) -> Result<(), String>,
+) -> Result<StepReport, String> {
+    let mut at = 0;
+    let mut span = MAX_SUBDIVISIONS;
+    let mut report = StepReport::default();
+    let slice = dt_s / f64::from(MAX_SUBDIVISIONS);
+    while at < MAX_SUBDIVISIONS {
+        let t = time_s + f64::from(at) * slice;
+        let first = evaluate(params, input, env, t, state);
+        loop {
+            let h = f64::from(span) * slice;
+            let g = GAMMA * h;
+            let mut k1 = first.rate;
+            first.solve(params, g, &mut k1);
+            let stage: State = std::array::from_fn(|i| state[i] + h * k1[i]);
+            let second = evaluate(params, input, env, t + h, &stage);
+            if params.tire.is_some() && first.needs_split(&second, h) {
+                if span > 1 {
+                    span /= 2;
+                    continue;
+                }
+                report.limit_reached = true;
+            }
+            let mut k2: State = std::array::from_fn(|i| second.rate[i] - 2.0 * k1[i]);
+            first.solve(params, g, &mut k2);
+            for i in 0..state.len() {
+                state[i] += h * (1.5 * k1[i] + 0.5 * k2[i]);
+            }
+            check(state)?;
+            report.accepted += 1;
+            report.finest_divisor = report.finest_divisor.max(MAX_SUBDIVISIONS / span);
+            at += span;
+            if at.is_multiple_of(2 * span) {
+                span *= 2;
+            }
+            break;
         }
-    };
-    let k1: State = std::array::from_fn(|i| first.rate[i] * scale(i));
-    let stage: State = std::array::from_fn(|i| state[i] + dt_s * k1[i]);
-    let second = evaluate(params, input, time_s + dt_s, &stage);
-    for i in 0..state.len() {
-        let k2 = (second.rate[i] - 2.0 * k1[i]) * scale(i);
-        state[i] += dt_s * (1.5 * k1[i] + 0.5 * k2);
     }
+    Ok(report)
 }
 
 /// Number of equal internal steps [`step_rk4`] takes for one outer step.
@@ -55,29 +215,109 @@ pub fn rk4_substeps(step_us: u32) -> u32 {
 /// [`rk4_substeps`]. A slow explicit reference for [`step`]: check inputs with
 /// [`crate::validate_rk4`], because wheel spin is stiff at low speed.
 pub fn step_rk4(params: &Params, input: &Input, time_s: f64, dt_s: f64, state: &mut State) {
+    step_rk4_with(params, input, time_s, dt_s, state, Environment::default());
+}
+
+/// Unchecked reference step with `env` held constant. Drivers should use
+/// [`try_step_rk4_with`] to catch changing relaxation rates in flight.
+pub fn step_rk4_with(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &mut State,
+    env: Environment<'_>,
+) {
     let count = rk4_substeps((dt_s * 1e6).round() as u32);
     let h = dt_s / f64::from(count);
     for n in 0..count {
-        rk4(params, input, time_s + f64::from(n) * h, h, state);
+        rk4(params, input, env, time_s + f64::from(n) * h, h, state);
     }
 }
 
-fn rk4(params: &Params, input: &Input, time_s: f64, h: f64, state: &mut State) {
+fn rk4(
+    params: &Params,
+    input: &Input,
+    env: Environment<'_>,
+    time_s: f64,
+    h: f64,
+    state: &mut State,
+) {
+    rk4_interval::<false>(params, input, env, time_s, h, state)
+        .expect("unchecked reference integration cannot fail");
+}
+
+/// As [`step_rk4_with`], checking the actual rates at all four stages of
+/// every internal step. Initial-speed bounds alone can miss a free-spinning
+/// unloaded wheel. As in [`try_step_with`], the caller validates inputs and
+/// the initial state, and gets the original state back on any failure.
+pub fn try_step_rk4_with(
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &mut State,
+    env: Environment<'_>,
+) -> Result<(), String> {
+    let count = rk4_substeps((dt_s * 1e6).round() as u32);
+    let h = dt_s / f64::from(count);
+    let mut next = *state;
+    for n in 0..count {
+        rk4_interval::<true>(params, input, env, time_s + f64::from(n) * h, h, &mut next)?;
+        crate::check_state(&next)?;
+        env.check_step(params, &next, h)?;
+    }
+    *state = next;
+    Ok(())
+}
+
+fn rk4_interval<const CHECK: bool>(
+    params: &Params,
+    input: &Input,
+    env: Environment<'_>,
+    time_s: f64,
+    h: f64,
+    state: &mut State,
+) -> Result<(), String> {
     let start = *state;
-    let rate = |offset: f64, slope: &State| {
+    let rate = |offset: f64, slope: &State| -> Result<State, String> {
         let at: State = std::array::from_fn(|i| start[i] + offset * slope[i]);
-        evaluate(params, input, time_s + offset, &at).rate
+        let e = evaluate(params, input, env, time_s + offset, &at);
+        if CHECK {
+            for i in 0..4 {
+                let x = h * e.decay_x[i];
+                let y = h * e.decay_y[i];
+                let spin = -h * e.spin_slope[i];
+                if !(0.0..=2.5).contains(&x)
+                    || !(0.0..=2.5).contains(&y)
+                    || !(0.0..=2.0).contains(&spin)
+                {
+                    return Err(format!(
+                        "wheel {i} is too stiff for rk4 at t={} s (h*rate x={x}, y={y}, spin={spin}); use a smaller step_us or ros2w",
+                        time_s + offset
+                    ));
+                }
+            }
+        }
+        Ok(e.rate)
     };
-    let k1 = rate(0.0, &[0.0; 28]);
-    let k2 = rate(0.5 * h, &k1);
-    let k3 = rate(0.5 * h, &k2);
-    let k4 = rate(h, &k3);
+    let k1 = rate(0.0, &[0.0; 36])?;
+    let k2 = rate(0.5 * h, &k1)?;
+    let k3 = rate(0.5 * h, &k2)?;
+    let k4 = rate(h, &k3)?;
     for i in 0..state.len() {
         state[i] += h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
     }
+    Ok(())
 }
 
-fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluation {
+fn evaluate(
+    params: &Params,
+    input: &Input,
+    env: Environment<'_>,
+    time_s: f64,
+    s: &State,
+) -> Evaluation {
     let v = params;
     let c = &input.controls;
     let radius = v.wheel_radius_m;
@@ -99,13 +339,17 @@ fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluatio
     let ramp = phase * phase * (3.0 - 2.0 * phase);
     let front = (ramp * c.front_steer_deg).to_radians();
     let rear = (ramp * c.rear_steer_deg).to_radians();
-    let steer = [front, front, rear, rear];
-    let drive = [
-        c.front_drive_nm,
-        c.front_drive_nm,
-        c.rear_drive_nm,
-        c.rear_drive_nm,
-    ];
+    let (steer, drive, brakes) = match env.commands {
+        Some(cmd) => (cmd.steer_rad, cmd.drive_nm, cmd.brake_nm),
+        None => {
+            let (front_nm, rear_nm) = (ramp * c.front_drive_nm, ramp * c.rear_drive_nm);
+            (
+                [front, front, rear, rear],
+                [front_nm, front_nm, rear_nm, rear_nm],
+                [ramp * c.brake_nm; 4],
+            )
+        }
+    };
     let cornering = [
         v.front_cornering_stiffness_per_load,
         v.front_cornering_stiffness_per_load,
@@ -128,8 +372,12 @@ fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluatio
         body_ay_mps2: 0.0,
         body_az_mps2: 0.0,
     };
-    let mut rate = [0.0; 28];
+    let mut rate = [0.0; 36];
     let mut spin_slope = ZERO;
+    let (mut spin_deflection, mut deflection_spin) = (ZERO, ZERO);
+    let (mut decay_x, mut decay_y) = (ZERO, ZERO);
+    let squeeze: [f64; 4] =
+        std::array::from_fn(|i| s[WHEEL_Z + i] - (s[Z] + ys[i] * s[ROLL] - xs[i] * s[PITCH]));
     let (mut fx, mut fy, mut lift) = (0.0, 0.0, 0.0);
     let (mut roll_moment, mut pitch_moment, mut yaw_moment) = (0.0, 0.0, 0.0);
     let (mut suspension_sum, mut load_sum) = (0.0, 0.0);
@@ -143,10 +391,26 @@ fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluatio
         let opposite = if i < 2 { v.b_m } else { v.a_m };
         let static_suspension = 0.5 * v.sprung_mass_kg * GRAVITY * opposite / (v.a_m + v.b_m);
         let static_load = static_suspension + v.unsprung_mass_kg * GRAVITY;
-        let compression = s[WHEEL_Z + i] - (s[Z] + y * s[ROLL] - x * s[PITCH]);
+        let compression = squeeze[i];
         let compression_rate = s[WHEEL_VZ + i] - (vz + y * p - x * q);
-        let d_suspension = v.spring_n_per_m * compression + v.damper_n_s_per_m * compression_rate;
-        let (road, slope) = road(params, input, i, s[X] + x * cos_yaw - y * sin_yaw);
+        let mut d_suspension = match &v.suspension {
+            None => v.spring_n_per_m * compression + v.damper_n_s_per_m * compression_rate,
+            Some(axles) => {
+                let axle = &axles[i / 2];
+                // The other wheel of the axle is i ^ 1, so this is antisymmetric.
+                axle.force_n(compression, compression_rate)
+                    + axle.anti_roll_n(compression, squeeze[i ^ 1])
+            }
+        };
+        if env.actuator_n[i] != 0.0 {
+            d_suspension += env.actuator_n[i];
+        }
+        let global_x = s[X] + x * cos_yaw - y * sin_yaw;
+        let (road, slope) = match (env.road_m, env.profile) {
+            (Some(height), _) => (height[i], 0.0),
+            (None, Some(profile)) => profile.sample(global_x - v.a_m, matches!(i, 0 | 2)),
+            (None, None) => bump(params, input, i, global_x),
+        };
         let d_load = (v.tire_n_per_m * (road - s[WHEEL_Z + i])).max(-static_load);
         let load = static_load + d_load;
 
@@ -159,22 +423,56 @@ fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluatio
         let slip = (spin * radius - along) / reference;
         let tan_angle = -across / reference;
 
-        // Isotropic brush characteristic of the combined normalized slip.
-        let nx = v.longitudinal_stiffness_per_load * slip / v.mu;
-        let ny = cornering[i] * tan_angle / v.mu;
-        let demand = nx.hypot(ny);
-        let secant = if demand < 3.0 {
-            1.0 - demand / 3.0 + demand * demand / 27.0
-        } else {
-            1.0 / demand
-        };
-        let grip = v.mu * load * secant;
-        let (along_n, across_n) = (grip * nx, grip * ny);
-
-        // Drive and brake torque; the brake acts on spin relative to the body.
+        // The brake acts on spin relative to the body.
         let relative = spin - (q * cos - p * sin);
-        let brake = ramp * c.brake_nm / relative.hypot(BRAKE_SPIN);
-        let torque = ramp * drive[i] - brake * relative;
+        let brake = brakes[i] / relative.hypot(BRAKE_SPIN);
+        let torque = drive[i] - brake * relative;
+
+        let (along_n, across_n);
+        if let Some(axles) = &v.tire {
+            let tire = &axles[i / 2];
+            let at = Contact {
+                load_n: load,
+                friction: v.mu,
+                radius_m: radius,
+                spin_rad_s: spin,
+                along_mps: along,
+                across_mps: across,
+                deflection_m: [s[TIRE_UX + i], s[TIRE_UY + i]],
+            };
+            let t = tire.respond(&at);
+            [along_n, across_n] = t.force_n;
+            rate[TIRE_UX + i] = t.deflection_rate_mps[0];
+            rate[TIRE_UY + i] = t.deflection_rate_mps[1];
+            [decay_x[i], decay_y[i]] = t.decay_per_s;
+            // The road applies the rolling moment to the wheel, not the body.
+            rate[SPIN + i] =
+                (torque + t.rolling_nm - radius * along_n) / v.wheel_spin_inertia_kg_m2;
+            let damping = t.damping_n_s_per_m[0];
+            let arm = t.limit * radius;
+            spin_slope[i] =
+                -(arm * arm * damping + brake + t.rolling_slope) / v.wheel_spin_inertia_kg_m2;
+            spin_deflection[i] = -arm * (tire.carcass_x_n_per_m - damping * t.decay_per_s[0])
+                / v.wheel_spin_inertia_kg_m2;
+            deflection_spin[i] = arm;
+        } else {
+            // Isotropic brush characteristic of the combined normalized slip.
+            let nx = v.longitudinal_stiffness_per_load * slip / v.mu;
+            let ny = cornering[i] * tan_angle / v.mu;
+            let demand = nx.hypot(ny);
+            let secant = if demand < 3.0 {
+                1.0 - demand / 3.0 + demand * demand / 27.0
+            } else {
+                1.0 / demand
+            };
+            let grip = v.mu * load * secant;
+            (along_n, across_n) = (grip * nx, grip * ny);
+            rate[SPIN + i] = (torque - radius * along_n) / v.wheel_spin_inertia_kg_m2;
+            spin_slope[i] = -(load * secant * v.longitudinal_stiffness_per_load * radius * radius
+                / reference
+                + brake)
+                / v.wheel_spin_inertia_kg_m2;
+        }
 
         // The contact normal follows the road slope along global x.
         let slope_n = -load * slope;
@@ -192,11 +490,6 @@ fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluatio
         rate[WHEEL_Z + i] = s[WHEEL_VZ + i];
         rate[WHEEL_ANGLE + i] = spin;
         rate[WHEEL_VZ + i] = (d_load - d_suspension) / v.unsprung_mass_kg;
-        rate[SPIN + i] = (torque - radius * along_n) / v.wheel_spin_inertia_kg_m2;
-        spin_slope[i] = -(load * secant * v.longitudinal_stiffness_per_load * radius * radius
-            / reference
-            + brake)
-            / v.wheel_spin_inertia_kg_m2;
 
         o.road_m[i] = road;
         o.tire_fz_n[i] = load;
@@ -260,12 +553,16 @@ fn evaluate(params: &Params, input: &Input, time_s: f64, s: &State) -> Evaluatio
     Evaluation {
         rate,
         spin_slope,
+        spin_deflection,
+        deflection_spin,
+        decay_x,
+        decay_y,
         observations: o,
     }
 }
 
-/// Road height and slope along global x under wheel `i`.
-fn road(params: &Params, input: &Input, i: usize, x: f64) -> (f64, f64) {
+/// Height and slope along global x of the raised-cosine bump under wheel `i`.
+fn bump(params: &Params, input: &Input, i: usize, x: f64) -> (f64, f64) {
     let bump = &input.road;
     let hit = match bump.track {
         Track::Both => true,
@@ -303,14 +600,21 @@ mod tests {
             let mut state = start;
             let h = 0.064 / f64::from(count);
             for n in 0..count {
-                rk4(&params, &input, 1.0 + f64::from(n) * h, h, &mut state);
+                rk4(
+                    &params,
+                    &input,
+                    Environment::default(),
+                    1.0 + f64::from(n) * h,
+                    h,
+                    &mut state,
+                );
             }
             state
         };
         let reference = solve(1024);
         let errors = [32, 64, 128].map(|count| {
             let state = solve(count);
-            (0..28)
+            (0..36)
                 .map(|i| (state[i] - reference[i]).abs())
                 .fold(0.0, f64::max)
         });
