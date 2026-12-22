@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "status": "rejected",
+  "error": {
+    "code": "INVALID_INPUT",
+    "stage": "validate",
+    "path": "/road/length_m",
+    "retryable": false,
+    "message": "length_m must be greater than 0"
+  }
+}

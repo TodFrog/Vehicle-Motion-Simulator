@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "kind": "run",
+  "case_id": "ride-01",
+  "run_id": "demo-001",
+  "status": "succeeded",
+  "backend": "cpu",
+  "precision": "f64",
+  "ticks": 2400,
+  "results": "runs/demo-001/manifest.json"
+}

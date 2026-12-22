@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VMS 1.0 draft – blocking run, success or input rejection",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "case_id",
+        "run_id",
+        "status",
+        "backend",
+        "precision",
+        "ticks",
+        "results"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "kind": {
+          "const": "run"
+        },
+        "case_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "status": {
+          "const": "succeeded"
+        },
+        "backend": {
+          "enum": [
+            "cpu",
+            "gpu"
+          ]
+        },
+        "precision": {
+          "enum": [
+            "f64",
+            "f32"
+          ]
+        },
+        "ticks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "results": {
+          "type": "string",
+          "pattern": "^runs/[a-z][a-z0-9-]{0,47}/manifest\\.json$"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "backend": {
+              "const": "cpu"
+            },
+            "precision": {
+              "const": "f64"
+            }
+          }
+        },
+        {
+          "properties": {
+            "backend": {
+              "const": "gpu"
+            },
+            "precision": {
+              "const": "f32"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "status",
+        "error"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "kind": {
+          "const": "error"
+        },
+        "status": {
+          "const": "rejected"
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "stage",
+            "path",
+            "retryable",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "const": "INVALID_INPUT"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "retryable": {
+              "const": false
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            },
+            "stage": {
+              "const": "validate"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

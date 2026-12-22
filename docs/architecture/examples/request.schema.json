@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VMS 1.0 draft – full-car-14 bump scenario",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "model",
+    "vehicle",
+    "speed_kmh",
+    "road",
+    "solver",
+    "compute",
+    "seed"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "full-car-14"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      }
+    },
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preset",
+        "damper_n_s_per_m"
+      ],
+      "properties": {
+        "preset": {
+          "const": "sedan-demo@1.0.0"
+        },
+        "damper_n_s_per_m": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "speed_kmh": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "road": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "track",
+        "front_distance_m",
+        "height_m",
+        "length_m"
+      ],
+      "properties": {
+        "kind": {
+          "const": "raised_cosine"
+        },
+        "track": {
+          "enum": [
+            "both",
+            "left",
+            "right"
+          ]
+        },
+        "front_distance_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "length_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "step_us",
+        "duration_us"
+      ],
+      "properties": {
+        "method": {
+          "const": "rk4"
+        },
+        "step_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "duration_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "precision"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "cpu",
+            "gpu",
+            "auto"
+          ]
+        },
+        "precision": {
+          "enum": [
+            "f64",
+            "f32",
+            "auto"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "backend": {
+              "const": "cpu"
+            },
+            "precision": {
+              "const": "f64"
+            }
+          }
+        },
+        {
+          "properties": {
+            "backend": {
+              "const": "gpu"
+            },
+            "precision": {
+              "const": "f32"
+            }
+          }
+        },
+        {
+          "properties": {
+            "backend": {
+              "const": "auto"
+            },
+            "precision": {
+              "const": "auto"
+            }
+          }
+        }
+      ]
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  }
+}
