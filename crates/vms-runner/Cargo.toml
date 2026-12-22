@@ -1,0 +1,17 @@
+[package]
+name = "vms-runner"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+csv.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error = "0.1"
+sha2.workspace = true
+vms-engine.workspace = true
+vms-exchange.workspace = true

@@ -1,0 +1,7 @@
+# Synthetic column mapping example. Down-positive road and acceleration.
+elapsed[ms] height[mm] accel[g] force[kN]
+0 0 0 3.334261
+1 -0.1 -0.001 3.354000
+2 -0.3 -0.002 3.393000
+3 -0.1 -0.003 3.350000
+4 0 -0.002 3.332000

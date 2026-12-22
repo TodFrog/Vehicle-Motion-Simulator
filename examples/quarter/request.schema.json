@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VMS quarter-car experiment 0.1.0",
+  "description": "Use vms validate for the time grid, stability, contact inputs, value ranges and runtime checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "model",
+    "vehicle",
+    "road",
+    "solver",
+    "compute"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "quarter-car-2"
+        },
+        "version": {
+          "const": "0.1.0"
+        }
+      }
+    },
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sprung_mass_kg",
+        "unsprung_mass_kg",
+        "spring_n_m",
+        "damper_n_s_m",
+        "tire_n_m"
+      ],
+      "properties": {
+        "sprung_mass_kg": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unsprung_mass_kg": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "spring_n_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "damper_n_s_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tire_n_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "road": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "speed_kmh",
+            "front_distance_m",
+            "length_m",
+            "height_m"
+          ],
+          "properties": {
+            "kind": {
+              "const": "raised_cosine"
+            },
+            "speed_kmh": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "front_distance_m": {
+              "type": "number",
+              "minimum": 0
+            },
+            "length_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "interpolation"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sampled"
+            },
+            "interpolation": {
+              "enum": [
+                "linear",
+                "hold"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "step_us",
+        "duration_us"
+      ],
+      "properties": {
+        "method": {
+          "const": "rk4"
+        },
+        "step_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "duration_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000000
+        }
+      }
+    },
+    "compute": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "backend",
+            "precision"
+          ],
+          "properties": {
+            "backend": {
+              "const": "cpu"
+            },
+            "precision": {
+              "const": "f64"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "backend",
+            "precision"
+          ],
+          "properties": {
+            "backend": {
+              "const": "auto"
+            },
+            "precision": {
+              "const": "auto"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "backend",
+            "precision"
+          ],
+          "properties": {
+            "backend": {
+              "const": "gpu"
+            },
+            "precision": {
+              "const": "f32"
+            }
+          }
+        }
+      ],
+      "description": "Explicit GPU returns BACKEND_UNAVAILABLE in the CPU-only pilot."
+    }
+  }
+}

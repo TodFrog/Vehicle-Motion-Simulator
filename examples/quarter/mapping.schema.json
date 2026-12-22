@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VMS time history mapping v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_tool",
+    "source_version",
+    "delimiter",
+    "skip_rows",
+    "step_us",
+    "time",
+    "road_z"
+  ],
+  "dependentRequired": {
+    "tire_fz": [
+      "force_observation"
+    ],
+    "force_observation": [
+      "tire_fz"
+    ]
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "source_tool": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "source_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "delimiter": {
+      "enum": [
+        "comma",
+        "semicolon",
+        "tab",
+        "whitespace"
+      ]
+    },
+    "units_row": {
+      "type": "boolean",
+      "default": false
+    },
+    "skip_rows": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "step_us": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
+    },
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column",
+        "unit",
+        "reference"
+      ],
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "enum": [
+            "s",
+            "ms"
+          ]
+        },
+        "reference": {
+          "const": "simulation_start"
+        }
+      }
+    },
+    "road_z": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column",
+        "unit",
+        "reference",
+        "direction"
+      ],
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "enum": [
+            "m",
+            "mm"
+          ]
+        },
+        "reference": {
+          "const": "wheel_road_input"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ]
+        }
+      }
+    },
+    "body_az": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column",
+        "unit",
+        "reference",
+        "direction"
+      ],
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "enum": [
+            "m/s2",
+            "m/s²",
+            "m/s^2",
+            "g"
+          ]
+        },
+        "reference": {
+          "const": "sprung_mass_inertial"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ]
+        }
+      }
+    },
+    "tire_fz": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "column",
+        "unit",
+        "reference",
+        "direction"
+      ],
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "enum": [
+            "N",
+            "kN"
+          ]
+        },
+        "reference": {
+          "const": "road_on_tire_total"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ]
+        }
+      }
+    },
+    "force_observation": {
+      "enum": [
+        "at_grid_time",
+        "before_input_change"
+      ]
+    }
+  }
+}

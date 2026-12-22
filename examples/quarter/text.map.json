@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "force_observation": "at_grid_time",
+  "source_tool": "Synthetic ASCII",
+  "source_version": "1.0",
+  "delimiter": "whitespace",
+  "skip_rows": 1,
+  "step_us": 1000,
+  "time": {
+    "column": "elapsed[ms]",
+    "unit": "ms",
+    "reference": "simulation_start"
+  },
+  "road_z": {
+    "column": "height[mm]",
+    "unit": "mm",
+    "direction": "down",
+    "reference": "wheel_road_input"
+  },
+  "body_az": {
+    "column": "accel[g]",
+    "unit": "g",
+    "direction": "down",
+    "reference": "sprung_mass_inertial"
+  },
+  "tire_fz": {
+    "column": "force[kN]",
+    "unit": "kN",
+    "direction": "up",
+    "reference": "road_on_tire_total"
+  }
+}

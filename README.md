@@ -1,12 +1,27 @@
 # Vehicle Motion Simulator
 
-**Rust 네이티브 차량 동역학 시뮬레이터 설계안** | 2026-12-22 | 첫 대상 Windows
+**Rust 네이티브 차량 동역학 시뮬레이터** | 0.1.0 | Windows x64
 
-[전체 설계](docs/architecture/architecture.md)  /  [AI용 CLI 명세](docs/architecture/cli.md)  /  [예시 입력](docs/architecture/examples/bump.json)  /  [프로젝트 저장소](https://github.com/TodFrog/Vehicle-Motion-Simulator)
+[Windows 실행 방법](docs/pilot.md) / [CarMaker와 CarSim 연동](docs/interop.md) / [검증 기록](docs/validation.md) / [전체 설계](docs/architecture/architecture.md) / [프로젝트 저장소](https://github.com/TodFrog/Vehicle-Motion-Simulator)
 
 차량 한 대의 현가장치를 앱에서 조정하고, 같은 시험 파일로 AI가 수백 가지 조건을 탐색한 뒤, 선택한 조건을 앱에서 다시 확인하는 도구를 목표로 한다. **데스크톱 앱과 명령줄 프로그램이 하나의 Rust 물리 엔진과 실행 기록을 공유한다.**
 
-현재 단계는 설계 검토다. 아래 장면, 파형, 터미널 응답은 사용 흐름을 설명하는 시안이다. 실행 파일, 차량 성능 측정값, 상용 제품과의 일치 시험은 아직 없다.
+## 지금 실행할 수 있는 범위
+
+**1/4 차량 CPU 계산과 파일 교환을 구현했다.** 현가질량과 바퀴의 수직 운동을 풀고 원본 시계열을 저장한다. CSV와 ASCII 표의 단위와 기준을 검사하고, 같은 노면으로 다시 계산해 가속도와 하중의 차이를 구할 수 있다. 아래 명령은 저장소 루트에서 사용한다.
+
+```powershell
+cargo run --locked --release -p vms-cli -- run examples/quarter/bump.json --json
+```
+
+| 원하는 작업 | 먼저 볼 곳 |
+|---|---|
+| 설정을 바꿔 첫 시험 실행 | [1/4 차량 예시](examples/quarter/bump.json), [지원 명령과 오류 처리](docs/pilot.md) |
+| 외부 신호 표 읽기 | [열 매핑 예시](examples/quarter/text.map.json), [매핑 스키마](examples/quarter/mapping.schema.json) |
+| OpenDRIVE 노면 전달, 자체 FMU로 공동 시뮬레이션 | [제품별 지원 방향과 제한](docs/interop.md), [독립 실행기로 검증한 범위](docs/validation.md) |
+| 전체 제품과 AI 자동화 설계 | [아키텍처](docs/architecture/architecture.md), [확장 CLI 초안](docs/architecture/cli.md) |
+
+아래 데스크톱, 14자유도 차량, 배치 실행과 GPU 물리는 **제품 목표와 시안**이다. 현재 실행 파일은 CPU f64를 지원한다. 상용 제품 자체에서 파일을 열거나 두 솔버를 비교한 결과는 없다.
 
 ## 1. 운전자가 보고 연구자가 확인하는 화면
 
@@ -45,10 +60,10 @@ vms result demo-001 --metric peak_abs --signal body.az_mps2 --at-peak wheel.fz_n
 | 작업마다 확정한 설정, 장치와 원본 신호를 보존 | 사람이 앱에서 연 기록과 AI가 읽은 결과를 같은 실행 ID로 추적한다. |
 | MATLAB과 Simulink를 위한 외부 제어 경계 | 파일 기반 반복 시험부터 시작해 C 인터페이스와 FMU 방식의 공동 시뮬레이션으로 확장한다. |
 
-## 4. 구현을 시작할 지점
+## 4. 다음 개발 단계
 
-첫 목표는 **1/4 차량의 수직 운동을 CPU에서 계산하고, 같은 입력으로 GPU 배치의 정확도와 처리 시간을 검증하는 것**이다. 이후 7자유도 조종과 구동, 화면에 보인 14자유도 전차량 승차감과 조종 통합, 외부 제어와 실측 대조 순서로 확장한다. GPU 자동 선택은 모델과 장치별로 전송과 대기를 포함해 병렬 CPU보다 빠르고 정확도와 응답성 기준도 충족할 때 허용한다.
+다음 목표는 **같은 1/4 차량 입력으로 GPU 배치의 정확도와 처리 시간을 검증하는 것**이다. 이후 7자유도 조종과 구동, 화면에 보인 14자유도 전차량 승차감과 조종 통합, 외부 제어와 실측 대조 순서로 확장한다. GPU 자동 선택은 모델과 장치별로 전송과 대기를 포함해 병렬 CPU보다 빠르고 정확도와 응답성 기준도 충족할 때 허용한다.
 
-이번에 확인할 수 있는 범위는 [요청 형식](docs/architecture/examples/request.schema.json)과 [동기 실행 응답 형식](docs/architecture/examples/run.schema.json), [정상 응답](docs/architecture/examples/success.json)과 [입력 오류](docs/architecture/examples/rejected.json) 예시다. 물리적 타당성, 장치별 성능, 실측과의 일치는 [단계별 시험](docs/architecture/architecture.md)에서 검증할 대상이다.
+[14자유도 입력](docs/architecture/examples/bump.json)과 [응답 초안](docs/architecture/examples/run.schema.json)은 설계 검토 전용이다. 실행 시에는 [현행 요청 형식](examples/quarter/request.schema.json)을 사용한다.
 
 자체 코드의 라이선스는 MIT를 우선 검토한다. 제3자 코드, 차량 데이터, 가중치와 그래픽 자산은 출처와 사용 권한을 따로 관리한다.

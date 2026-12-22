@@ -1,0 +1,306 @@
+//! Local synchronous store. A keyed run has an exclusive writer until completion.
+//! Only a complete manifest, renamed last, marks a successful run.
+use super::{
+    simulate::{differences, simulate},
+    *,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const SIGNALS_LIMIT: u64 = 64 * 1024 * 1024;
+const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    schema_version: String,
+    status: String,
+    run_id: String,
+    case_id: String,
+    app_version: String,
+    model: String,
+    plan_hash: String,
+    backend: String,
+    precision: String,
+    target_os: String,
+    target_arch: String,
+    step_us: u64,
+    ticks: u64,
+    samples: u64,
+    plan: Value,
+    signals_sha256: String,
+    summary: Value,
+}
+impl Manifest {
+    fn response(&self, root: &Path, existing: bool) -> Value {
+        json!({"schema_version":"1.0","kind":"run","status":"succeeded",
+            "case_id":self.case_id,"run_id":self.run_id,"ticks":self.ticks,"samples":self.samples,
+            "results":root.join(&self.run_id).join("manifest.json").to_string_lossy().replace('\\',"/"),
+            "observation":self.plan["observation"],
+            "plan_hash":self.plan_hash,"backend":self.backend,"precision":self.precision,"reused":existing,"summary":self.summary})
+    }
+}
+
+fn good_name(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id.as_bytes()[0].is_ascii_lowercase()
+        && id
+            .bytes()
+            .all(|v| v.is_ascii_lowercase() || v.is_ascii_digit() || v == b'-')
+}
+
+fn path_for(root: &Path, id: &str) -> Result<PathBuf> {
+    if !good_name(id) || !(id.starts_with("run-") || id.starts_with("req-")) {
+        return Err(Error::invalid("/run_id", "expected a run ID, not a path"));
+    }
+    Ok(root.join(id))
+}
+
+fn read_checked(root: &Path, id: &str) -> Result<(Manifest, Vec<u8>)> {
+    let dir = path_for(root, id)?;
+    let path = dir.join("manifest.json");
+    if !path.try_exists().map_err(Error::io)? {
+        return Err(Error::new(
+            3,
+            "NO_COMPLETE_RUN",
+            "verify",
+            "missing run or incomplete result",
+        )
+        .at(id));
+    }
+    let checked = |path: &Path, limit| read_file(path, limit).map_err(Error::integrity);
+    let manifest = checked(&path, MANIFEST_LIMIT)?;
+    // Detect accidental edits or truncated files. A local checksum is not an
+    // authenticity guarantee against an author who rewrites all of the files.
+    if checked(&dir.join("manifest.sha256"), 128)? != digest(&manifest).as_bytes() {
+        return Err(Error::integrity("manifest checksum mismatch"));
+    }
+    let m: Manifest = serde_json::from_slice(&manifest).map_err(Error::integrity)?;
+    if checked(&dir.join("plan.json"), MANIFEST_LIMIT)?
+        != serde_json::to_vec_pretty(&m.plan).map_err(Error::integrity)?
+    {
+        return Err(Error::integrity("plan.json differs from manifest"));
+    }
+    if m.run_id != id
+        || m.schema_version != "1.0"
+        || m.status != "succeeded"
+        || m.backend != "cpu"
+        || m.precision != "f64"
+        || !(1..=10000).contains(&m.step_us)
+        || !(1..=200000).contains(&m.ticks)
+        || m.samples != m.ticks + 1
+        || m.plan["plan_hash"] != m.plan_hash
+        || m.plan["case_id"] != m.case_id
+        || m.plan["ticks"] != m.ticks
+        || m.plan["input"]["solver"]["step_us"] != m.step_us
+    {
+        return Err(Error::integrity(
+            "invalid manifest identity, grid, backend or status",
+        ));
+    }
+    let signals = checked(&dir.join("signals.csv"), SIGNALS_LIMIT)?;
+    if digest(&signals) != m.signals_sha256 {
+        return Err(Error::integrity("signals.csv does not match manifest"));
+    }
+    Ok((m, signals))
+}
+
+fn commit(dir: &Path, plan: &Plan, id: &str) -> Result<Manifest> {
+    write_new(
+        &dir.join("plan.tmp"),
+        &serde_json::to_vec_pretty(&plan.describe()).map_err(Error::io)?,
+    )?;
+    fs::rename(dir.join("plan.tmp"), dir.join("plan.json")).map_err(Error::io)?;
+    let (signals, summary) = simulate(plan)?;
+    let m = Manifest {
+        schema_version: "1.0".into(),
+        status: "succeeded".into(),
+        run_id: id.into(),
+        case_id: plan.case_id().into(),
+        app_version: APP_VERSION.into(),
+        model: MODEL.into(),
+        plan_hash: plan.hash().to_owned(),
+        backend: "cpu".into(),
+        precision: "f64".into(),
+        target_os: std::env::consts::OS.into(),
+        target_arch: std::env::consts::ARCH.into(),
+        step_us: plan.case.solver.step_us,
+        ticks: plan.ticks(),
+        samples: plan.ticks() + 1,
+        plan: plan.describe(),
+        signals_sha256: digest(&signals),
+        summary,
+    };
+    write_new(&dir.join("signals.csv"), &signals)?;
+    let tmp = dir.join("manifest.tmp");
+    let bytes = serde_json::to_vec_pretty(&m).map_err(Error::io)?;
+    write_new(&tmp, &bytes)?;
+    write_new(&dir.join("manifest.sha256"), digest(&bytes).as_bytes())?;
+    fs::rename(tmp, dir.join("manifest.json")).map_err(Error::io)?;
+    Ok(m)
+}
+
+pub fn run(
+    root: &Path,
+    plan: &Plan,
+    expected_hash: Option<&str>,
+    request_id: Option<&str>,
+) -> Result<Value> {
+    if expected_hash.is_some_and(|h| h != plan.hash()) {
+        return Err(Error::new(
+            3,
+            "PLAN_CHANGED",
+            "plan",
+            "validated input differs from --plan-hash",
+        ));
+    }
+    let id = if let Some(key) = request_id {
+        if key.trim().is_empty() || key.len() > 128 || key.chars().any(char::is_control) {
+            return Err(Error::invalid(
+                "/request_id",
+                "expected nonblank, printable key up to 128 bytes",
+            ));
+        }
+        format!("req-{}", &digest(key.as_bytes())[..40])
+    } else {
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(Error::io)?
+            .as_nanos();
+        format!("run-{time:x}-{:x}", std::process::id())
+    };
+    fs::create_dir_all(root).map_err(Error::io)?;
+    let dir = path_for(root, &id)?;
+    if request_id.is_some() {
+        fs::create_dir_all(&dir).map_err(Error::io)?;
+    } else {
+        fs::create_dir(&dir).map_err(Error::io)?;
+    }
+    // Lock lifetime also covers result publication. If a process dies, its OS
+    // lock goes away, while the input and any partial artifacts stay intact.
+    let owner = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join("writer.lock"))
+        .map_err(Error::io)?;
+    let busy = match owner.try_lock() {
+        Ok(()) => false,
+        Err(fs::TryLockError::WouldBlock) => true,
+        Err(fs::TryLockError::Error(e)) => return Err(Error::io(e)),
+    };
+    let conflict = || {
+        Error::new(
+            3,
+            "REQUEST_CONFLICT",
+            "register",
+            "the request key belongs to another plan",
+        )
+        .at(&id)
+    };
+    if !busy && dir.join("manifest.json").try_exists().map_err(Error::io)? {
+        let (m, _) = read_checked(root, &id)?;
+        if m.plan_hash != plan.hash() {
+            return Err(conflict());
+        }
+        return Ok(m.response(root, true));
+    }
+    let registered = dir.join("plan.json");
+    let started = registered.try_exists().map_err(Error::io)?;
+    if started {
+        let prev: Value = serde_json::from_slice(&read_file(&registered, MANIFEST_LIMIT)?)
+            .map_err(Error::integrity)?;
+        if prev["plan_hash"] != plan.hash() {
+            return Err(conflict());
+        }
+    }
+    if busy {
+        let mut err = Error::new(
+            3,
+            "RUN_IN_PROGRESS",
+            "register",
+            "request is being processed; retry with the same key",
+        )
+        .at(id);
+        err.retryable = true;
+        return Err(err);
+    }
+    if dir.join("failure.json").try_exists().map_err(Error::io)? {
+        return Err(Error::new(
+            3,
+            "PRIOR_FAILURE",
+            "register",
+            "inspect failure.json before using a new request key",
+        )
+        .at(id));
+    }
+    if started || dir.join("plan.tmp").try_exists().map_err(Error::io)? {
+        return Err(Error::new(
+            3,
+            "RUN_INTERRUPTED",
+            "register",
+            "incomplete artifacts preserved; use a new request key for a fresh run",
+        )
+        .at(id));
+    }
+    match commit(&dir, plan, &id) {
+        Ok(m) => Ok(m.response(root, false)),
+        Err(e) => {
+            let failure = json!({"schema_version":"1.0","run_id":id,"status":"failed","error":e});
+            let _ = write_new(&dir.join("failure.json"), failure.to_string().as_bytes());
+            Err(e.at(id))
+        }
+    }
+}
+
+pub fn result(root: &Path, id: &str) -> Result<Value> {
+    let (m, _) = read_checked(root, id)?;
+    Ok(
+        json!({"schema_version":"1.0","kind":"result","run_id":id,"status":"succeeded",
+        "case_id":m.case_id,"samples":m.samples,"step_us":m.step_us,"summary":m.summary,"observation":m.plan["observation"],
+        "model":m.model,"backend":m.backend,"precision":m.precision,"signals_sha256":m.signals_sha256,"plan_hash":m.plan_hash}),
+    )
+}
+
+pub fn export(root: &Path, id: &str, out: &Path) -> Result<Value> {
+    let (m, signals) = read_checked(root, id)?;
+    write_new(out, &signals)?;
+    Ok(
+        json!({"schema_version":"1.0","kind":"export","run_id":id,"status":"exported","path":out.to_string_lossy(),
+        "signals_sha256":m.signals_sha256,"samples":m.samples,"observation":m.plan["observation"]}),
+    )
+}
+
+pub fn compare(root: &Path, id: &str, reference: &Import) -> Result<Value> {
+    let (m, signals) = read_checked(root, id)?;
+    let t = reference.trace()?;
+    if m.step_us != t.step_us || m.samples != t.samples.len() as u64 {
+        return Err(Error::new(
+            2,
+            "TIME_GRID_MISMATCH",
+            "compare",
+            "sample count and step must match exactly",
+        ));
+    }
+    if t.force_observation
+        .as_ref()
+        .is_some_and(|when| m.plan["observation"] != *when)
+    {
+        return Err(Error::new(
+            2,
+            "OBSERVATION_MISMATCH",
+            "compare",
+            "tire force was observed at a different input update phase",
+        ));
+    }
+    let diff = differences(&signals, &t)?;
+    Ok(
+        json!({"schema_version":"1.0","kind":"compare","run_id":id,"status":"compared",
+        "source":describe_trace(reference,&t),"signals_sha256":m.signals_sha256,
+        "observation":m.plan["observation"],"alignment":"same_grid_no_shift","road_tolerance_m":1e-8,"difference":diff,
+        "accuracy_verdict":"not_assessed"}),
+    )
+}

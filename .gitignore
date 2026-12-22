@@ -1,0 +1,8 @@
+/target/
+/runs/
+/.local/
+/dist/
+/vendor-data/
+*.tmp
+__pycache__/
+*.pyc

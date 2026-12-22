@@ -1,0 +1,247 @@
+//! Thin, local, non-interactive command adapter for vms-runner.
+#![forbid(unsafe_code)]
+
+use clap::{Args, Parser, Subcommand, error::ErrorKind};
+use serde_json::{Value, json};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use vms_runner::{self as vms, Error, Import, Result};
+
+/// Vehicle Motion Simulator. Offline JSON commands for 1/4-car experiments.
+#[derive(Parser)]
+#[command(name = "vms", version, disable_help_subcommand = true)]
+struct Cli {
+    /// Emit UTF-8 JSON. Already the default for all data commands.
+    #[arg(long, global = true)]
+    json: bool,
+    /// Root for local experiment directories.
+    #[arg(long, global = true, default_value = "runs")]
+    runs_dir: PathBuf,
+    #[command(subcommand)]
+    command: Cmd,
+}
+#[derive(Subcommand)]
+enum Cmd {
+    /// Print the program and contract version.
+    Version,
+    /// List qualified compute backends.
+    Devices,
+    /// List installed model profiles.
+    Models {
+        #[command(subcommand)]
+        command: Models,
+    },
+    /// Print a machine-readable schema.
+    Schema {
+        #[command(subcommand)]
+        command: Schema,
+    },
+    /// Check a case and any supplied source files, without running it.
+    Validate(Case),
+    /// Resolve a plan with content hashes, without reserving resources.
+    Plan(Case),
+    /// Run one complete CPU f64 experiment.
+    Run {
+        #[command(flatten)]
+        case: Case,
+        #[arg(long)]
+        plan_hash: Option<String>,
+        #[arg(long)]
+        request_id: Option<String>,
+    },
+    /// Read a successful experiment after verifying the raw signal file.
+    Result { run_id: String },
+    /// Read names and optional units without inferring any channel meanings.
+    Columns {
+        source: PathBuf,
+        #[arg(long, default_value="comma",value_parser=["comma","semicolon","tab","whitespace"])]
+        delimiter: String,
+        #[arg(long, default_value_t = 0)]
+        skip_rows: usize,
+        #[arg(long)]
+        units_row: bool,
+    },
+    /// Normalize a CSV or ASCII table using an explicit mapping.
+    Import {
+        source: PathBuf,
+        #[arg(long)]
+        map: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Check an external trace's grid and report its identity, without writing it.
+    Inspect {
+        source: PathBuf,
+        #[arg(long)]
+        map: PathBuf,
+    },
+    /// Copy the checked time history to a new file.
+    Export {
+        run_id: String,
+        #[arg(long,default_value="csv",value_parser=["csv"])]
+        format: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Write a straight, two-sided bump as an OpenDRIVE elevation profile.
+    ExportRoad {
+        #[command(flatten)]
+        case: Case,
+        #[arg(long,default_value="1.6",value_parser=["1.4","1.6"])]
+        revision: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Report trace differences on an identical grid and road. Never fits a time shift.
+    Compare {
+        run_id: String,
+        #[arg(long)]
+        source: PathBuf,
+        #[arg(long)]
+        map: PathBuf,
+    },
+}
+#[derive(Subcommand)]
+enum Models {
+    List,
+}
+#[derive(Subcommand)]
+enum Schema {
+    /// Column mapping format for text tables.
+    Mapping,
+    Request {
+        #[arg(long,default_value=vms::MODEL)]
+        model: String,
+    },
+}
+#[derive(Args)]
+struct Case {
+    /// JSON case file, or - for one JSON document on stdin.
+    input: PathBuf,
+    /// Measured or exported table for a sampled road.
+    #[arg(long, requires = "map")]
+    source: Option<PathBuf>,
+    /// User-authored mapping with units, reference points and signs.
+    #[arg(long, requires = "source")]
+    map: Option<PathBuf>,
+}
+impl Case {
+    fn plan(self) -> Result<vms::Plan> {
+        let bytes = if self.input == Path::new("-") {
+            vms::read_bounded(io::stdin().lock(), vms::INPUT_LIMIT)?
+        } else {
+            vms::read_file(&self.input, vms::INPUT_LIMIT)?
+        };
+        let data = self
+            .source
+            .zip(self.map)
+            .map(|(s, m)| Import::load(&s, &m))
+            .transpose()?;
+        vms::plan(&bytes, data.as_ref())
+    }
+}
+
+fn execute(cli: Cli) -> Result<Value> {
+    let root = &cli.runs_dir;
+    match cli.command {
+        Cmd::Columns {
+            source,
+            delimiter,
+            skip_rows,
+            units_row,
+        } => vms::columns(&source, &delimiter, skip_rows, units_row),
+        Cmd::Schema {
+            command: Schema::Mapping,
+        } => serde_json::from_str(vms::MAPPING_SCHEMA)
+            .map_err(|e| Error::new(6, "INTERNAL_ERROR", "schema", e)),
+        Cmd::ExportRoad {
+            case,
+            revision,
+            out,
+        } => vms::export_road(&case.plan()?, &revision, &out),
+        Cmd::Version => {
+            Ok(json!({"kind":"version","schema_version":"1.0","app_version":vms::APP_VERSION}))
+        }
+        Cmd::Models {
+            command: Models::List,
+        } => Ok(json!({"schema_version":"1.0","kind":"models","models":[
+            {"id":"quarter-car-2","version":"0.1.0","backends":["cpu/f64"],"road":["raised_cosine","sampled"],
+             "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]}]})),
+        Cmd::Devices => Ok(
+            json!({"schema_version":"1.0","kind":"devices","qualified":["cpu/f64"],"gpu":"not_qualified","hardware_probe":false}),
+        ),
+        Cmd::Schema {
+            command: Schema::Request { model },
+        } => {
+            if model != vms::MODEL {
+                return Err(Error::new(2, "UNSUPPORTED_MODEL", "schema", vms::MODEL));
+            }
+            serde_json::from_str(vms::SCHEMA)
+                .map_err(|e| Error::new(6, "INTERNAL_ERROR", "schema", e))
+        }
+        Cmd::Validate(c) => Ok(
+            json!({"schema_version":"1.0","kind":"validate","status":"valid","case_id":c.plan()?.case_id()}),
+        ),
+        Cmd::Plan(c) => Ok(c.plan()?.describe()),
+        Cmd::Run {
+            case,
+            plan_hash,
+            request_id,
+        } => vms::run(
+            root,
+            &case.plan()?,
+            plan_hash.as_deref(),
+            request_id.as_deref(),
+        ),
+        Cmd::Result { run_id } => vms::result(root, &run_id),
+        Cmd::Export {
+            run_id,
+            format: _,
+            out,
+        } => vms::export(root, &run_id, &out),
+        Cmd::Import { source, map, out } => vms::normalize(&Import::load(&source, &map)?, &out),
+        Cmd::Inspect { source, map } => {
+            let data = Import::load(&source, &map)?;
+            Ok(
+                json!({"schema_version":"1.0","kind":"inspect","status":"valid","source":vms::describe_trace(&data,&data.trace()?)}),
+            )
+        }
+        Cmd::Compare {
+            run_id,
+            source,
+            map,
+        } => vms::compare(root, &run_id, &Import::load(&source, &map)?),
+    }
+}
+fn main() -> ExitCode {
+    let response = match Cli::try_parse() {
+        Ok(cli) => execute(cli),
+        Err(e) if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) => {
+            return if e.print().is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(6)
+            };
+        }
+        Err(e) => Err(Error::new(2, "INVALID_ARGUMENT", "parse", e)),
+    };
+    let (code, body) = match response {
+        Ok(body) => (0u8, body),
+        Err(e) => {
+            let status = if e.stage == "run" || e.stage == "storage" || e.stage == "verify" {
+                "failed"
+            } else {
+                "rejected"
+            };
+            (
+                e.exit,
+                json!({"schema_version":"1.0","kind":"error","status":status,"error":e}),
+            )
+        }
+    };
+    if writeln!(io::stdout().lock(), "{body}").is_err() {
+        return ExitCode::from(6);
+    }
+    ExitCode::from(code)
+}

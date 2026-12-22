@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmiModelDescription
+  fmiVersion="2.0"
+  modelName="VMS quarter car (synthetic)"
+  guid="{9790dfa4-bf90-4a8e-8b56-e1f96cc7d80b}"
+  description="Quarter-car vertical dynamics with fixed synthetic coefficients. z is positive upwards and measured from static equilibrium on a flat road. The road input is held constant over each 1 ms communication step."
+  version="0.1.0"
+  generationTool="vms-fmi2"
+  variableNamingConvention="flat"
+  numberOfEventIndicators="0">
+  <CoSimulation
+    modelIdentifier="vms_fmi2"
+    needsExecutionTool="false"
+    canHandleVariableCommunicationStepSize="false"
+    canInterpolateInputs="false"
+    maxOutputDerivativeOrder="0"
+    canRunAsynchronuously="false"
+    canBeInstantiatedOnlyOncePerProcess="false"
+    canNotUseMemoryManagementFunctions="true"
+    canGetAndSetFMUstate="false"
+    canSerializeFMUstate="false"
+    providesDirectionalDerivative="false"/>
+  <UnitDefinitions>
+    <Unit name="m"><BaseUnit m="1"/></Unit>
+    <Unit name="m/s2"><BaseUnit m="1" s="-2"/></Unit>
+    <Unit name="N"><BaseUnit kg="1" m="1" s="-2"/></Unit>
+  </UnitDefinitions>
+  <LogCategories>
+    <Category name="logStatusError" description="Messages for calls that return fmi2Error"/>
+    <Category name="logStatusDiscard" description="Messages for calls that return fmi2Discard"/>
+  </LogCategories>
+  <DefaultExperiment startTime="0" stopTime="1" stepSize="0.001"/>
+  <ModelVariables>
+    <!-- index 1 -->
+    <ScalarVariable name="road_z_m" valueReference="0" causality="input" variability="continuous" description="Road height, positive upwards, held over the communication step">
+      <Real unit="m" start="0"/>
+    </ScalarVariable>
+    <!-- index 2 -->
+    <ScalarVariable name="body_az_mps2" valueReference="1" causality="output" variability="continuous" initial="calculated" description="Body coordinate acceleration, zero at rest">
+      <Real unit="m/s2"/>
+    </ScalarVariable>
+    <!-- index 3 -->
+    <ScalarVariable name="tire_fz_n" valueReference="2" causality="output" variability="continuous" initial="calculated" description="Total vertical tire load including the static part, never negative">
+      <Real unit="N"/>
+    </ScalarVariable>
+    <!-- index 4 -->
+    <ScalarVariable name="body_z_m" valueReference="3" causality="output" variability="continuous" initial="calculated" description="Body displacement from static equilibrium">
+      <Real unit="m"/>
+    </ScalarVariable>
+    <!-- index 5 -->
+    <ScalarVariable name="wheel_z_m" valueReference="4" causality="output" variability="continuous" initial="calculated" description="Wheel displacement from static equilibrium">
+      <Real unit="m"/>
+    </ScalarVariable>
+  </ModelVariables>
+  <ModelStructure>
+    <Outputs>
+      <Unknown index="2" dependencies=""/>
+      <Unknown index="3" dependencies="1"/>
+      <Unknown index="4" dependencies=""/>
+      <Unknown index="5" dependencies=""/>
+    </Outputs>
+    <InitialUnknowns>
+      <Unknown index="2" dependencies=""/>
+      <Unknown index="3" dependencies="1"/>
+      <Unknown index="4" dependencies=""/>
+      <Unknown index="5" dependencies=""/>
+    </InitialUnknowns>
+  </ModelStructure>
+</fmiModelDescription>

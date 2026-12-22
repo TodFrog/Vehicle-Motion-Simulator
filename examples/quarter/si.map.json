@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "force_observation": "at_grid_time",
+  "source_tool": "VMS",
+  "source_version": "0.1.0",
+  "delimiter": "comma",
+  "skip_rows": 0,
+  "step_us": 1000,
+  "time": {
+    "column": "time_s",
+    "unit": "s",
+    "reference": "simulation_start"
+  },
+  "road_z": {
+    "column": "road_z_m",
+    "unit": "m",
+    "direction": "up",
+    "reference": "wheel_road_input"
+  },
+  "body_az": {
+    "column": "body_az_mps2",
+    "unit": "m/s2",
+    "direction": "up",
+    "reference": "sprung_mass_inertial"
+  },
+  "tire_fz": {
+    "column": "tire_fz_n",
+    "unit": "N",
+    "direction": "up",
+    "reference": "road_on_tire_total"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "case_id": "quarter-bump",
+  "model": {
+    "id": "quarter-car-2",
+    "version": "0.1.0"
+  },
+  "vehicle": {
+    "sprung_mass_kg": 300,
+    "unsprung_mass_kg": 40,
+    "spring_n_m": 20000,
+    "damper_n_s_m": 1500,
+    "tire_n_m": 200000
+  },
+  "road": {
+    "kind": "raised_cosine",
+    "speed_kmh": 30,
+    "front_distance_m": 5,
+    "height_m": 0.02,
+    "length_m": 1.5
+  },
+  "solver": {
+    "method": "rk4",
+    "step_us": 1000,
+    "duration_us": 2400000
+  },
+  "compute": {
+    "backend": "cpu",
+    "precision": "f64"
+  }
+}
