@@ -1,0 +1,216 @@
+{
+  "status": "passed",
+  "version": "0.2.0",
+  "exe_sha256": "431708d6263e326cd92947da9f6002f07ea408ad23e04cfcba06faec58bb086c",
+  "repeat_after_cold": 2,
+  "scope": "synthetic full-car mixed maneuvers, CPU f64 vs GPU f32 summaries",
+  "results": [
+    {
+      "case": "examples/full/left.json",
+      "axis": [
+        "/speed_kmh=20,35,50",
+        "/road/height_m=-0.03,0.02,0.05",
+        "/controls/front_steer_deg=-3,0,3",
+        "/controls/rear_steer_deg=-0.6,0.6",
+        "/vehicle/mu=0.55,0.95",
+        "/controls/rear_drive_nm=0,80"
+      ],
+      "grid_hash": "d225a1fce55e092ede0a13487d3ef2a3bd1e294e2a1ed97a29e28020591c0a4d",
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 216,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 208.5708,
+        "cpu_median_ms": 206.23555,
+        "cpu_ms": [
+          200.70270000000002,
+          211.76839999999999
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 434.0001,
+        "gpu_cold_ms": 506.85439999999994,
+        "gpu_first_dispatch_ms": 72.8543,
+        "gpu_median_ms": 12.991299999999999,
+        "gpu_ms": [
+          9.249699999999999,
+          16.732899999999997
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.7184760278397e-05,
+          "final_yaw_rate_radps": 3.542763733765941e-07,
+          "max_compression_m": 6.949283054558109e-08,
+          "max_scaled_error": 0.0019958713488911826,
+          "min_fz_n": 0.019429937719905865,
+          "peak_az_mps2": 2.1072174227754203e-06,
+          "peak_heave_m": 1.1582129704965083e-08,
+          "peak_pitch_rad": 5.663690961534018e-09,
+          "peak_roll_rad": 9.272767644008528e-08
+        },
+        "max_interval_ms": 59.556900000000006,
+        "outside_indices": [],
+        "speedup_cold": 0.4115004230011617,
+        "speedup_warm": 15.874897046484955,
+        "step_us": 1000,
+        "steps_per_case": 2400,
+        "submissions": 57,
+        "within_tolerance": true
+      }
+    },
+    {
+      "case": "examples/full/right.json",
+      "axis": [
+        "/speed_kmh=20,35,50",
+        "/road/height_m=-0.03,0.02,0.05",
+        "/controls/front_steer_deg=-3,0,3",
+        "/controls/rear_steer_deg=-0.6,0.6",
+        "/vehicle/mu=0.55,0.95",
+        "/controls/rear_drive_nm=0,80"
+      ],
+      "grid_hash": "1a3aee87cef2b8b55b6c93a76df0513bd8975ade7297f7c165fd2de7088f025f",
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 216,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 193.5827,
+        "cpu_median_ms": 215.66879999999998,
+        "cpu_ms": [
+          208.6768,
+          222.6608
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 411.5162,
+        "gpu_cold_ms": 461.7991,
+        "gpu_first_dispatch_ms": 50.2829,
+        "gpu_median_ms": 12.288699999999999,
+        "gpu_ms": [
+          10.383099999999999,
+          14.1943
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.804010696663706e-05,
+          "final_yaw_rate_radps": 3.542763733765941e-07,
+          "max_compression_m": 6.576754024711917e-08,
+          "max_scaled_error": 0.001995871349031321,
+          "min_fz_n": 0.019429937721270107,
+          "peak_az_mps2": 2.8410065251449623e-06,
+          "peak_heave_m": 1.2513452277845838e-08,
+          "peak_pitch_rad": 6.685701545335043e-09,
+          "peak_roll_rad": 8.900238614162337e-08
+        },
+        "max_interval_ms": 43.747,
+        "outside_indices": [],
+        "speedup_cold": 0.4191924583655533,
+        "speedup_warm": 17.55017210933622,
+        "step_us": 1000,
+        "steps_per_case": 2400,
+        "submissions": 57,
+        "within_tolerance": true
+      }
+    },
+    {
+      "case": "examples/full/steer.json",
+      "axis": [
+        "/speed_kmh=15,30,55",
+        "/controls/front_steer_deg=-4,2,4",
+        "/controls/rear_steer_deg=-1,0,1",
+        "/controls/front_drive_nm=0,100",
+        "/controls/rear_drive_nm=0,120",
+        "/vehicle/damper_n_s_per_m=1200,2800"
+      ],
+      "grid_hash": "af7701bdddf7bc9fb9b9e31db7b1df687bcb2fe531ebb255ee6982dc29d620d3",
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 216,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 230.5007,
+        "cpu_median_ms": 211.6288,
+        "cpu_ms": [
+          219.9608,
+          203.2968
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 441.09209999999996,
+        "gpu_cold_ms": 473.5182,
+        "gpu_first_dispatch_ms": 32.4261,
+        "gpu_median_ms": 12.7448,
+        "gpu_ms": [
+          7.187200000000001,
+          18.3024
+        ],
+        "max_abs_error": {
+          "final_position_m": 5.104493824338975e-05,
+          "final_yaw_rate_radps": 1.9470945912813953e-06,
+          "max_compression_m": 2.2864186487170368e-07,
+          "max_scaled_error": 0.0051044938243389746,
+          "min_fz_n": 0.006865985361173443,
+          "peak_az_mps2": 2.8517830893796947e-07,
+          "peak_heave_m": 1.566101751266421e-09,
+          "peak_pitch_rad": 4.587144051106454e-09,
+          "peak_roll_rad": 3.2878581263107165e-07
+        },
+        "max_interval_ms": 22.8735,
+        "outside_indices": [],
+        "speedup_cold": 0.48678319017093746,
+        "speedup_warm": 16.605109534869126,
+        "step_us": 1000,
+        "steps_per_case": 2400,
+        "submissions": 57,
+        "within_tolerance": true
+      }
+    },
+    {
+      "case": "examples/full/brake.json",
+      "axis": [
+        "/speed_kmh=5,30,60",
+        "/controls/brake_nm=100,480,1200,2200",
+        "/controls/front_steer_deg=-1.5,0,1.5",
+        "/vehicle/mu=0.6,0.95",
+        "/controls/ramp_s=0.1,0.25,0.5"
+      ],
+      "grid_hash": "805e6520aa607c5a6d2b985452e717fa79059cd21e544349b1cecdd80877d6ad",
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 216,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 197.6957,
+        "cpu_median_ms": 190.1016,
+        "cpu_ms": [
+          188.7722,
+          191.43099999999998
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 430.8917,
+        "gpu_cold_ms": 462.0692,
+        "gpu_first_dispatch_ms": 31.177500000000002,
+        "gpu_median_ms": 12.796949999999999,
+        "gpu_ms": [
+          10.5087,
+          15.0852
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.4197079210149294e-05,
+          "final_yaw_rate_radps": 2.595703756602674e-06,
+          "max_compression_m": 1.264528649846941e-07,
+          "max_scaled_error": 0.0014197079210149293,
+          "min_fz_n": 0.0042749746125991805,
+          "peak_az_mps2": 1.1274156080931519e-06,
+          "peak_heave_m": 9.214898743364897e-09,
+          "peak_pitch_rad": 2.9012077740198094e-08,
+          "peak_roll_rad": 2.393754943430526e-07
+        },
+        "max_interval_ms": 17.003999999999998,
+        "outside_indices": [],
+        "speedup_cold": 0.427848685867831,
+        "speedup_warm": 14.85522722211152,
+        "step_us": 1000,
+        "steps_per_case": 2400,
+        "submissions": 57,
+        "within_tolerance": true
+      }
+    }
+  ]
+}

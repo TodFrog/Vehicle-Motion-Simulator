@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "case_id": "steer-01",
+  "model": {
+    "id": "full-car-14",
+    "version": "1.0.0"
+  },
+  "vehicle": {
+    "preset": "sedan-demo@1.0.0",
+    "damper_n_s_per_m": 1800
+  },
+  "speed_kmh": 30,
+  "road": {
+    "kind": "raised_cosine",
+    "track": "both",
+    "front_distance_m": 5,
+    "height_m": 0,
+    "length_m": 1
+  },
+  "solver": {
+    "method": "ros2w",
+    "step_us": 1000,
+    "duration_us": 2400000
+  },
+  "compute": {
+    "backend": "cpu",
+    "precision": "f64"
+  },
+  "seed": 42,
+  "controls": {
+    "front_steer_deg": 3,
+    "rear_steer_deg": -0.5,
+    "front_drive_nm": 50,
+    "rear_drive_nm": 30,
+    "start_s": 0.3,
+    "ramp_s": 0.5
+  }
+}

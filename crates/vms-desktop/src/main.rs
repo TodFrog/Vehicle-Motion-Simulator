@@ -1,0 +1,191 @@
+//! Native Windows workbench. All motion and data come from the same local
+//! runner used by the CLI. Capture mode uses the application's own viewport.
+#![forbid(unsafe_code)]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod app;
+mod charts;
+mod controls;
+#[cfg(test)]
+mod interaction;
+mod scene;
+mod theme;
+mod work;
+use app::Workbench;
+use clap::Parser;
+use eframe::egui::{self, ColorImage, ViewportBuilder};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+#[derive(Parser, Debug)]
+#[command(name = "VMS-Desktop", version)]
+struct Args {
+    /// Full-car case JSON to preview on startup.
+    #[arg(conflicts_with = "run_id")]
+    case: Option<PathBuf>,
+    /// Replay an integrity-checked CLI run.
+    #[arg(long)]
+    run_id: Option<String>,
+    #[arg(long, default_value = "runs")]
+    runs_dir: PathBuf,
+    /// Open at this simulation time in seconds.
+    #[arg(long, default_value_t = 0.48)]
+    time: f64,
+    /// Save a PNG from this native viewport only and exit.
+    #[arg(long)]
+    capture: Option<PathBuf>,
+    #[arg(long, default_value_t = 1500)]
+    width: u32,
+    #[arg(long, default_value_t = 900)]
+    height: u32,
+    #[arg(long,default_value="signals",value_parser=["signals","wheels","batch","log"])]
+    tab: String,
+    #[arg(long,default_value="orbit",value_parser=["orbit","side","top","chase"])]
+    view: String,
+    /// Exercise a real UI job before capturing the finished view.
+    #[arg(long,requires="capture",value_parser=["run","cpu","gpu"])]
+    exercise: Option<String>,
+}
+
+fn main() {
+    let args = Args::parse();
+    if let Err(error) = native(args) {
+        eprintln!("{error}");
+        #[cfg(windows)]
+        if !std::env::args_os().any(|s| s == "--capture") {
+            rfd::MessageDialog::new()
+                .set_title("Vehicle Motion Simulator")
+                .set_description(&error)
+                .set_level(rfd::MessageLevel::Error)
+                .show();
+        }
+        std::process::exit(1);
+    }
+}
+
+fn native(args: Args) -> Result<(), String> {
+    let mut viewport = ViewportBuilder::default()
+        .with_icon(theme::app_icon())
+        .with_inner_size([
+            args.width.clamp(1060, 3840) as f32,
+            args.height.clamp(680, 2160) as f32,
+        ])
+        .with_min_inner_size([1060., 680.]);
+    let capture = args.capture.clone();
+    if let Some(p) = &capture {
+        if p.exists() {
+            return Err(format!("Capture file already exists: {}", p.display()));
+        }
+        viewport = viewport
+            .with_active(false)
+            .with_taskbar(false)
+            .with_decorations(false);
+    }
+    let options = eframe::NativeOptions {
+        viewport,
+        renderer: eframe::Renderer::Wgpu,
+        vsync: true,
+        centered: true,
+        ..Default::default()
+    };
+    let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let result = outcome.clone();
+    eframe::run_native(
+        "Vehicle Motion Simulator",
+        options,
+        Box::new(move |cc| {
+            theme::install(&cc.egui_ctx);
+            let workbench = Workbench::new(cc, &args)?;
+            Ok(Box::new(Native {
+                workbench,
+                options: args,
+                start: Instant::now(),
+                ready: 0,
+                requested: false,
+                outcome: result,
+            }))
+        }),
+    )
+    .map_err(|e| e.to_string())?;
+    if let Some(p) = capture {
+        return outcome
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap_or_else(|| Err(format!("No native frame captured at {}", p.display())));
+    }
+    Ok(())
+}
+
+struct Native {
+    workbench: Workbench,
+    options: Args,
+    start: Instant,
+    ready: usize,
+    requested: bool,
+    outcome: std::sync::Arc<std::sync::Mutex<Option<Result<(), String>>>>,
+}
+impl Native {
+    fn finish(&self, ctx: &egui::Context, result: Result<(), String>) {
+        *self.outcome.lock().unwrap() = Some(result);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}
+impl eframe::App for Native {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.workbench.show(ctx);
+        if let Some(out) = &self.options.capture {
+            if let Some(msg) = self.workbench.error.as_ref() {
+                self.finish(ctx, Err(msg.clone()));
+                return;
+            }
+            if self.start.elapsed() > Duration::from_secs(90) {
+                self.finish(ctx, Err("Viewport capture timed out".into()));
+                return;
+            }
+            if !self.workbench.busy() && !self.requested {
+                self.ready += 1;
+                if self.ready >= 5 {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+                    self.requested = true;
+                }
+            }
+            if self.requested
+                && let Some(image) = ctx.input(|i| {
+                    i.events.iter().find_map(|e| match e {
+                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                        _ => None,
+                    })
+                })
+            {
+                let result = encode_png(out, &image).map_err(|e| e.to_string());
+                self.finish(ctx, result);
+            }
+            ctx.request_repaint_after(Duration::from_millis(25));
+        }
+    }
+}
+fn encode_png(
+    path: &std::path::Path,
+    image: &ColorImage,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let file = std::fs::File::create_new(path)?;
+    let mut encoder = png::Encoder::new(
+        std::io::BufWriter::new(file),
+        image.width() as u32,
+        image.height() as u32,
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header()?;
+    let rgba: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|x| x.to_srgba_unmultiplied())
+        .collect();
+    writer.write_image_data(&rgba)?;
+    writer.finish()?;
+    Ok(())
+}

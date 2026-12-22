@@ -92,6 +92,7 @@ fn read_checked(root: &Path, id: &str) -> Result<(Manifest, Vec<u8>)> {
         || !(1..=200000).contains(&m.ticks)
         || m.samples != m.ticks + 1
         || m.plan["plan_hash"] != m.plan_hash
+        || m.plan["model"] != m.model
         || m.plan["case_id"] != m.case_id
         || m.plan["ticks"] != m.ticks
         || m.plan["input"]["solver"]["step_us"] != m.step_us
@@ -107,29 +108,46 @@ fn read_checked(root: &Path, id: &str) -> Result<(Manifest, Vec<u8>)> {
     Ok((m, signals))
 }
 
-fn commit(dir: &Path, plan: &Plan, id: &str) -> Result<Manifest> {
+pub(super) struct RunSpec<'a> {
+    pub model: &'static str,
+    pub case_id: &'a str,
+    pub hash: &'a str,
+    pub step_us: u64,
+    pub ticks: u64,
+    pub description: Value,
+}
+
+fn commit(
+    dir: &Path,
+    plan: RunSpec<'_>,
+    id: &str,
+    generate: impl FnOnce() -> Result<(Vec<u8>, Value)>,
+) -> Result<Manifest> {
     write_new(
         &dir.join("plan.tmp"),
-        &serde_json::to_vec_pretty(&plan.describe()).map_err(Error::io)?,
+        &serde_json::to_vec_pretty(&plan.description).map_err(Error::io)?,
     )?;
     fs::rename(dir.join("plan.tmp"), dir.join("plan.json")).map_err(Error::io)?;
-    let (signals, summary) = simulate(plan)?;
+    let (signals, summary) = generate()?;
+    if signals.len() as u64 > SIGNALS_LIMIT {
+        return Err(Error::io("signals exceed store limit"));
+    }
     let m = Manifest {
         schema_version: "1.0".into(),
         status: "succeeded".into(),
         run_id: id.into(),
-        case_id: plan.case_id().into(),
+        case_id: plan.case_id.into(),
         app_version: APP_VERSION.into(),
-        model: MODEL.into(),
-        plan_hash: plan.hash().to_owned(),
+        model: plan.model.into(),
+        plan_hash: plan.hash.to_owned(),
         backend: "cpu".into(),
         precision: "f64".into(),
         target_os: std::env::consts::OS.into(),
         target_arch: std::env::consts::ARCH.into(),
-        step_us: plan.case.solver.step_us,
-        ticks: plan.ticks(),
-        samples: plan.ticks() + 1,
-        plan: plan.describe(),
+        step_us: plan.step_us,
+        ticks: plan.ticks,
+        samples: plan.ticks + 1,
+        plan: plan.description,
         signals_sha256: digest(&signals),
         summary,
     };
@@ -148,7 +166,30 @@ pub fn run(
     expected_hash: Option<&str>,
     request_id: Option<&str>,
 ) -> Result<Value> {
-    if expected_hash.is_some_and(|h| h != plan.hash()) {
+    execute(
+        root,
+        RunSpec {
+            model: MODEL,
+            case_id: plan.case_id(),
+            hash: plan.hash(),
+            step_us: plan.case.solver.step_us,
+            ticks: plan.ticks(),
+            description: plan.describe(),
+        },
+        expected_hash,
+        request_id,
+        || simulate(plan),
+    )
+}
+
+pub(super) fn execute(
+    root: &Path,
+    plan: RunSpec<'_>,
+    expected_hash: Option<&str>,
+    request_id: Option<&str>,
+    generate: impl FnOnce() -> Result<(Vec<u8>, Value)>,
+) -> Result<Value> {
+    if expected_hash.is_some_and(|h| h != plan.hash) {
         return Err(Error::new(
             3,
             "PLAN_CHANGED",
@@ -203,7 +244,7 @@ pub fn run(
     };
     if !busy && dir.join("manifest.json").try_exists().map_err(Error::io)? {
         let (m, _) = read_checked(root, &id)?;
-        if m.plan_hash != plan.hash() {
+        if m.plan_hash != plan.hash || m.model != plan.model {
             return Err(conflict());
         }
         return Ok(m.response(root, true));
@@ -213,7 +254,7 @@ pub fn run(
     if started {
         let prev: Value = serde_json::from_slice(&read_file(&registered, MANIFEST_LIMIT)?)
             .map_err(Error::integrity)?;
-        if prev["plan_hash"] != plan.hash() {
+        if prev["plan_hash"] != plan.hash || prev["model"] != plan.model {
             return Err(conflict());
         }
     }
@@ -246,7 +287,7 @@ pub fn run(
         )
         .at(id));
     }
-    match commit(&dir, plan, &id) {
+    match commit(&dir, plan, &id, generate) {
         Ok(m) => Ok(m.response(root, false)),
         Err(e) => {
             let failure = json!({"schema_version":"1.0","run_id":id,"status":"failed","error":e});
@@ -254,6 +295,19 @@ pub fn run(
             Err(e.at(id))
         }
     }
+}
+
+pub(super) fn full_data(root: &Path, id: &str) -> Result<(Value, Vec<u8>)> {
+    let (m, signals) = read_checked(root, id)?;
+    if m.model != full::MODEL {
+        return Err(Error::new(
+            2,
+            "MODEL_MISMATCH",
+            "load",
+            "expected full-car-14",
+        ));
+    }
+    Ok((m.plan, signals))
 }
 
 pub fn result(root: &Path, id: &str) -> Result<Value> {
@@ -276,6 +330,14 @@ pub fn export(root: &Path, id: &str, out: &Path) -> Result<Value> {
 
 pub fn compare(root: &Path, id: &str, reference: &Import) -> Result<Value> {
     let (m, signals) = read_checked(root, id)?;
+    if m.model != MODEL {
+        return Err(Error::new(
+            2,
+            "MODEL_MISMATCH",
+            "compare",
+            "reference mapping supports quarter-car-2 only",
+        ));
+    }
     let t = reference.trace()?;
     if m.step_us != t.step_us || m.samples != t.samples.len() as u64 {
         return Err(Error::new(

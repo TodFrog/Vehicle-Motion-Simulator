@@ -1,0 +1,240 @@
+//! Drive real egui controls with an isolated event stream. The native viewport
+//! and its renderer are exercised separately by --capture on the target machine.
+use super::*;
+use crate::app::{PRESETS, Section, Tab, preset};
+use crate::work::Request;
+use eframe::egui::{
+    Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2,
+};
+use vms_compute::Backend;
+use vms_runner::full;
+use vms_vehicle::Track;
+
+struct Harness {
+    ctx: Context,
+    work: Workbench,
+    _dir: tempfile::TempDir,
+}
+
+impl Harness {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let mut args = Args::parse_from(["VMS-Desktop"]);
+        args.runs_dir = dir.path().join("runs");
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let work = Workbench::new(&cc, &args).unwrap();
+        let mut t = Self {
+            ctx,
+            work,
+            _dir: dir,
+        };
+        t.frame(vec![]);
+        t.frame(vec![]);
+        t
+    }
+    fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1500., 900.))),
+            events,
+            ..Default::default()
+        };
+        self.ctx.run(input, |ctx| self.work.show(ctx))
+    }
+    fn click(&mut self, x: f32, y: f32) -> egui::FullOutput {
+        let pos = pos2(x, y);
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![Event::PointerMoved(pos), button(true)]);
+        self.frame(vec![button(false)])
+    }
+    fn key(&mut self, key: Key) {
+        for pressed in [true, false] {
+            self.frame(vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+    }
+    fn finish(&mut self) {
+        let t = Instant::now();
+        while self.work.busy() {
+            assert!(t.elapsed() < Duration::from_secs(20), "UI job timed out");
+            std::thread::sleep(Duration::from_millis(3));
+            self.frame(vec![]);
+        }
+        assert!(self.work.error.is_none(), "{:?}", self.work.error);
+        self.frame(vec![]);
+    }
+}
+
+#[test]
+fn rendered_inputs_start_replay_and_share_cli_artifacts() {
+    let mut t = Harness::new();
+    assert_eq!(t.work.tick(), 480);
+    t.click(100., 200.);
+    t.finish();
+    assert_eq!(t.work.run.case.input.road.track, Track::Left);
+    t.click(380., 605.);
+    assert_eq!(t.work.tab, Tab::Wheels);
+    t.click(710., 561.);
+    assert!((t.work.time - 1.18).abs() < 0.06);
+    t.key(Key::Home);
+    t.key(Key::ArrowRight);
+    assert_eq!(t.work.tick(), 1);
+    t.key(Key::End);
+    assert_eq!(t.work.tick(), 2400);
+    t.key(Key::Space);
+    assert!(t.work.playing);
+    t.key(Key::Space);
+    assert!(!t.work.playing);
+    // Choose a different road in the inspector and persist via the toolbar.
+    t.click(1432., 341.);
+    assert_eq!(t.work.draft.input.road.track, Track::Right);
+    t.click(1414., 28.);
+    t.finish();
+    let id = t
+        .work
+        .run
+        .run_id
+        .clone()
+        .expect("the toolbar must materialize the trace");
+    let receipt = vms_runner::result(&t.work.root, &id).unwrap();
+    assert_eq!(receipt["model"], full::MODEL);
+    let (case, replayed) = full::load_trace(&t.work.root, &id).unwrap();
+    assert_eq!(case, t.work.draft);
+    assert_eq!(case.input.road.track, Track::Right);
+    assert_eq!(replayed[680].state, t.work.run.samples[680].state);
+    assert_eq!(t.work.history[0].0, id);
+    let command = t.click(1270., 28.);
+    assert!(command.platform_output.commands.iter().any(|c|matches!(c,egui::OutputCommand::CopyText(s) if s.contains("vms.exe") && s.contains("full-car-14") && s.contains("right"))));
+}
+
+#[test]
+fn batch_ranking_drills_into_a_real_cpu_trace() {
+    let mut t = Harness::new();
+    t.click(121., 522.);
+    assert_eq!(t.work.section, Section::Batch);
+    t.work.config.options.backend = Backend::Cpu;
+    t.work.config.samples = [3, 2];
+    t.click(1420., 30.);
+    t.finish();
+    assert_eq!(t.work.tab, Tab::Batch);
+    let results = t.work.results.as_ref().unwrap();
+    assert_eq!(results.report.results.len(), 6);
+    let best = results.case(results.order[0]).unwrap();
+    let peak = results.report.results[results.order[0]].peak_az_mps2;
+    t.click(1110., 704.);
+    t.finish();
+    assert_eq!(t.work.tab, Tab::Signals);
+    assert_eq!(t.work.run.case, best);
+    assert_eq!(
+        peak,
+        t.work
+            .run
+            .samples
+            .iter()
+            .map(|s| s.obs.body_az_mps2.abs())
+            .fold(0., f64::max)
+    );
+}
+
+#[test]
+fn bad_capture_input_never_starts_or_records_a_fallback_experiment() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    for source in [vec!["missing-input.json"], vec!["--run-id", "missing-id"]] {
+        let mut args = Args::parse_from(
+            [
+                "VMS-Desktop",
+                "--capture",
+                "unused.png",
+                "--exercise",
+                "run",
+            ]
+            .into_iter()
+            .chain(source),
+        );
+        args.runs_dir = dir.path().join("runs");
+        assert!(Workbench::new(&cc, &args).is_err());
+        assert!(!args.runs_dir.exists());
+    }
+}
+
+#[test]
+fn batch_results_are_bound_to_case_axes_and_device_selection() {
+    let mut t = Harness::new();
+    t.work.config.options.backend = Backend::Cpu;
+    t.work.config.samples = [2, 2];
+    let original = t.work.config.clone();
+    t.work.start(&t.ctx, Request::Sweep(original.clone()));
+    t.work.export(); // No dialog during a job, even when an earlier run exists.
+    assert!(t.work.log.front().unwrap().contains("계산이 끝나면"));
+    t.finish();
+    assert!(t.work.current_search().is_some());
+    t.work.config.speed[0] += 1.;
+    assert!(t.work.current_search().is_none());
+    t.work.export();
+    assert!(
+        t.work
+            .log
+            .front()
+            .unwrap()
+            .contains("현재 조건의 배치 결과가 없습니다")
+    );
+    t.work.config = original.clone();
+    t.work.config.options.backend = Backend::Auto;
+    assert!(t.work.current_search().is_none());
+    t.work.config = original.clone();
+    t.work.set_draft(&t.ctx, preset(1), Some(1));
+    t.finish();
+    assert!(t.work.current_search().is_none());
+    t.work.restore_search(&t.ctx);
+    t.finish();
+    let search = t.work.current_search().unwrap();
+    assert_eq!(search.report.results.len(), 4);
+    assert_eq!(t.work.run.case, preset(0));
+    assert_eq!(t.work.tab, Tab::Batch);
+    assert_eq!(t.work.section, Section::Batch);
+    assert_eq!(t.work.config, original);
+}
+
+#[test]
+fn cancellation_and_invalid_edits_keep_last_trace() {
+    let mut t = Harness::new();
+    t.work.config.options.backend = Backend::Cpu;
+    t.work.config.samples = [64, 64];
+    t.work.start(&t.ctx, Request::Sweep(t.work.config.clone()));
+    t.work.job.as_ref().unwrap().stop();
+    t.finish();
+    assert!(t.work.results.is_none());
+    assert!(t.work.log.front().unwrap().contains("취소"));
+    t.work.draft.input.road.length_m = 0.;
+    t.work.start(&t.ctx, Request::Persist);
+    assert!(t.work.error.is_some());
+    assert_eq!(t.work.run.case, full::Case::default());
+    assert!(!t.work.root.exists());
+}
+
+#[test]
+fn builtins_are_distinct_replayable_inputs() {
+    let mut ids = std::collections::BTreeSet::new();
+    assert_eq!(preset(0), full::Case::default());
+    assert_eq!(preset(4).input.controls.brake_nm, 480.);
+    for i in 0..PRESETS.len() {
+        let c = preset(i);
+        assert!(ids.insert(c.case_id.clone()));
+        let points = full::preview(&c).unwrap();
+        assert_eq!(points.len(), 2401);
+        assert_eq!(full::parse(c.to_json().to_string().as_bytes()).unwrap(), c);
+    }
+}

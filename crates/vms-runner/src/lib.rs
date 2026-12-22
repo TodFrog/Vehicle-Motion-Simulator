@@ -1,7 +1,9 @@
 //! Reproducible experiments shared by the native UI and CLI. No graphics or vendor runtime.
 #![forbid(unsafe_code)]
 
+pub mod batch;
 mod contract;
+pub mod full;
 mod road;
 pub use road::export_road;
 mod simulate;

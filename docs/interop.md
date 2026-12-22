@@ -1,6 +1,8 @@
 # CarMaker와 CarSim 연동 범위
 
-2026-12-22 | VMS 0.1.0 | [실행 방법](pilot.md) / [검증 기록](validation.md) / [전체 설계](architecture/architecture.md)
+2026-12-22 | VMS 0.2.0 | [실행 방법](pilot.md) / [검증 기록](validation.md) / [전차량](workbench.md)
+
+0.2.0의 전차량은 자체 JSON과 72열 CSV를 지원한다. 아래의 신호 매핑, 비교, OpenDRIVE 생성과 FMI 공동 시뮬레이션은 1/4 차량에 적용된다. Windows 압축본의 자체 FMU는 `exchange/vms-quarter-0.2.0-win64.fmu`다.
 
 **권장 순서는 결과 표 교환 → 시험 노면 전달 → 독립 호스트에서 공동 시뮬레이션 → 필요시 정식 SDK 연동이다.** 첫 구현에는 텍스트 파일을 읽고 쓰는 기능, 직선 방지턱을 OpenDRIVE로 내보내는 기능, 자체 차량 모델을 FMU로 제공하는 기능이 있다. 파일 확장자나 제품 이름만으로 결과의 물리적 의미를 추정하지 않는다.
 

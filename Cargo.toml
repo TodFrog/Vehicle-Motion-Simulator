@@ -1,12 +1,17 @@
 [workspace]
-members = ["crates/vms-engine", "crates/vms-exchange", "crates/vms-runner", "crates/vms-cli", "crates/vms-fmi2"]
+members = [
+    "crates/vms-engine", "crates/vms-exchange", "crates/vms-runner", "crates/vms-cli",
+    "crates/vms-fmi2", "crates/vms-vehicle", "crates/vms-gpu", "crates/vms-compute",
+    "crates/vms-desktop",
+]
 default-members = ["crates/vms-cli"]
 resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "0.2.0"
 publish = false
+license = "MIT"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -16,6 +21,13 @@ sha2 = "0.10"
 vms-engine = { path = "crates/vms-engine" }
 vms-exchange = { path = "crates/vms-exchange" }
 vms-runner = { path = "crates/vms-runner" }
+vms-vehicle = { path = "crates/vms-vehicle" }
+vms-gpu = { path = "crates/vms-gpu" }
+vms-compute = { path = "crates/vms-compute" }
+wgpu = { version = "=24.0.5", default-features = false, features = ["wgsl", "dx12"] }
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+rayon = "1.10"
 
 [profile.release]
-lto = "thin"
+lto = false

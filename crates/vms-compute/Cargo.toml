@@ -1,0 +1,16 @@
+[package]
+name = "vms-compute"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+vms-vehicle.workspace = true
+vms-engine.workspace = true
+vms-gpu.workspace = true
+serde.workspace = true
+rayon.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+pollster.workspace = true

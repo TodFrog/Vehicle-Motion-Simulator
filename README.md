@@ -1,69 +1,88 @@
 # Vehicle Motion Simulator
 
-**Rust 네이티브 차량 동역학 시뮬레이터** | 0.1.0 | Windows x64
+**Rust 차량 동역학 시뮬레이터 0.2.0** | Windows x64 | [데스크톱 안내](docs/workbench.md) / [성능과 검증](docs/compute.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU 연동](docs/interop.md)
 
-[Windows 실행 방법](docs/pilot.md) / [CarMaker와 CarSim 연동](docs/interop.md) / [검증 기록](docs/validation.md) / [전체 설계](docs/architecture/architecture.md) / [프로젝트 저장소](https://github.com/TodFrog/Vehicle-Motion-Simulator)
+14자유도 전차량의 방지턱 통과, 4륜 조향과 제동을 3D로 재생하고, 같은 입력을 명령줄에서 실행한다. 단일 시험에는 CPU f64를 사용한다. 여러 조건을 동시에 시험할 때는 CPU 병렬 처리 또는 GPU f32 물리 계산을 선택한다. 브라우저, 서버, MCP, 상용 차량 솔버 없이 동작한다.
 
-차량 한 대의 현가장치를 앱에서 조정하고, 같은 시험 파일로 AI가 수백 가지 조건을 탐색한 뒤, 선택한 조건을 앱에서 다시 확인하는 도구를 목표로 한다. **데스크톱 앱과 명령줄 프로그램이 하나의 Rust 물리 엔진과 실행 기록을 공유한다.**
+[![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench.png)](docs/preview/workbench.png)
 
-## 지금 실행할 수 있는 범위
+## 바로 사용하기
 
-**1/4 차량 CPU 계산과 파일 교환을 구현했다.** 현가질량과 바퀴의 수직 운동을 풀고 원본 시계열을 저장한다. CSV와 ASCII 표의 단위와 기준을 검사하고, 같은 노면으로 다시 계산해 가속도와 하중의 차이를 구할 수 있다. 아래 명령은 저장소 루트에서 사용한다.
+Windows 묶음의 압축을 모두 풀고 **VMS-Desktop.exe**를 연다. 스페이스바로 재생하고 오른쪽에서 속도나 현가 감쇠계수를 바꾼다. **F5**로 실행 기록을 만든다. **배치 시험**에서는 속도와 감쇠계수를 탐색한 뒤 한 행을 CPU로 열 수 있다. [GPU 배치 화면](docs/preview/gpu-sweep.png)과 [조향 중 바퀴 상태](docs/preview/steer.png)는 앱에서 캡처했다.
 
-```powershell
-cargo run --locked --release -p vms-cli -- run examples/quarter/bump.json --json
-```
+| 작업 | 실행 경로 | 결과 |
+|---|---|---|
+| 전차량 단일 시험 | 앱 또는 CLI, CPU f64 ROS2-W 또는 세분한 RK4 | 28개 상태, 43개 관측값과 시간으로 구성된 72열 CSV |
+| 전차량 배치 | 앱 또는 CLI, CPU f64 또는 GPU f32 ROS2-W | 조건별 요약, 순위와 선택한 입력 |
+| 1/4 차량 | CLI, CPU f64 RK4 단일 시험, CPU 또는 GPU 배치 | 단일 실행은 10열 CSV, 해석식 방지턱의 배치는 조건별 요약 |
+| 외부 데이터 교환 | 1/4 차량 CLI와 자체 FMI 2.0 Co-Simulation FMU | 명시적 매핑을 거친 신호 비교, 직선 방지턱 OpenDRIVE 1.4와 1.6 출력 |
 
-| 원하는 작업 | 먼저 볼 곳 |
-|---|---|
-| 설정을 바꿔 첫 시험 실행 | [1/4 차량 예시](examples/quarter/bump.json), [지원 명령과 오류 처리](docs/pilot.md) |
-| 외부 신호 표 읽기 | [열 매핑 예시](examples/quarter/text.map.json), [매핑 스키마](examples/quarter/mapping.schema.json) |
-| OpenDRIVE 노면 전달, 자체 FMU로 공동 시뮬레이션 | [제품별 지원 방향과 제한](docs/interop.md), [독립 실행기로 검증한 범위](docs/validation.md) |
-| 전체 제품과 AI 자동화 설계 | [아키텍처](docs/architecture/architecture.md), [확장 CLI 초안](docs/architecture/cli.md) |
+## AI 또는 PowerShell에서 한 대 실행
 
-아래 데스크톱, 14자유도 차량, 배치 실행과 GPU 물리는 **제품 목표와 시안**이다. 현재 실행 파일은 CPU f64를 지원한다. 상용 제품 자체에서 파일을 열거나 두 솔버를 비교한 결과는 없다.
-
-## 1. 운전자가 보고 연구자가 확인하는 화면
-
-[![데스크톱에서 세단의 양쪽 방지턱 통과 시험을 설정하고 재생하는 예상 화면](docs/architecture/preview/workbench.png)](docs/architecture/preview/workbench.png)
-
-왼쪽에서 차량 구성과 시험을 고르고 오른쪽에서 제원을 편집한다. 가운데 장면에서 선택한 시각에 맞춰 아래의 차체 수직가속도 a_z [m/s²]와 피치각 θ [°]을 읽는다. **CLI 명령 복사**를 누르면 화면에서 저장한 시험을 터미널에서 다시 실행할 수 있게 한다.
-
-시안의 가상 세단은 양쪽 바퀴로 높이 h = 50 mm, 길이 L = 1 m 방지턱에 초기 속도 v₀ = 30 km/h(8.33 m/s)로 접근한다. 계산 간격 Δt = 1 ms, 총시간 T = 2.40 s를 적용하면 적분 횟수 N = T/Δt = 2,400회다. 오른쪽 설정과 [bump.json](docs/architecture/examples/bump.json)은 같은 시험을 가리킨다.
-
-## 2. AI가 터미널만으로 시험하는 방법
-
-예를 들어 “방지턱을 통과할 때 차체 수직가속도의 절댓값이 가장 큰 순간과 그때 바퀴별 수직하중을 알려 줘”라는 요청을 받으면 AI가 아래 순서로 명령을 호출한다. 입력 파일이 있는 폴더에서 실행하는 **제안 문법**이다.
+압축을 푼 폴더에서 아래 명령을 실행한다. 소스 빌드에서는 첫 줄의 경로를 `.\target\release\vms.exe`로 바꾼다. [전차량 입력 예제](examples/full/bump.json)와 [요청 스키마](examples/full/request.schema.json)를 볼 수 있다.
 
 ```powershell
-vms validate bump.json --json
-vms plan bump.json --json
-vms run bump.json --json
-vms result demo-001 --metric peak_abs --signal body.az_mps2 --at-peak wheel.fz_n --json
+$vms = ".\vms.exe"
+& $vms devices --json
+& $vms models list --json
+& $vms schema request --model full-car-14@1.0.0 --json
+$case = "examples/full/bump.json"
+$plan = & $vms plan $case --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw ($plan | ConvertTo-Json -Depth 8) }
+$key = [guid]::NewGuid().ToString("N")
+$run = & $vms run $case --plan-hash $plan.plan_hash --request-id $key --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw ($run | ConvertTo-Json -Depth 8) }
+$run.summary | ConvertTo-Json
+& $vms result $run.run_id --json
+& $vms export $run.run_id --out "$($run.run_id).csv" --json
 ```
 
-마지막 명령에는 직전 실행에서 반환한 ID를 쓴다. `demo-001`은 예시다. AI는 정상 결과에서 최대 절댓값 max|a_z|, 시각 t*와 네 바퀴의 수직하중 F_z,i(t*)를 읽는다. 잘못된 길이를 넣으면 오류 경로를 읽고 해당 입력을 수정한다. 계산이 중단되면 완료 결과와 구분한다.
+`summary`는 차체 수직가속도 최대 절댓값 max|a_z|인 `peak_az_mps2`, 그 시각 t★인 `peak_az_time_s`와 네 바퀴 수직하중 F_z,i(t★)인 `tire_fz_n_at_peak`를 제공한다. 바퀴 순서는 앞 왼쪽, 앞 오른쪽, 뒤 왼쪽, 뒤 오른쪽이다. 현가 최대 이동량 `max_compression_m`은 압축과 늘어남을 모두 포함한 max|dᵢ|다. CSV의 `compression_m`은 압축을 양수로 기록한다. 배포본의 `sample/full-bump.csv`와 `sample/full-summary.json`에는 같은 예제의 CPU 결과가 있다.
 
-[![터미널 정상 실행과 유효하지 않은 방지턱 길이의 거부 응답](docs/architecture/preview/terminal.png)](docs/architecture/preview/terminal.png)
+## 여러 입력을 탐색하고 한 조건을 다시 계산
 
-모델 목록과 입력 형식을 명령으로 조회하고, 표준 출력으로 JSON 한 건 또는 진행 이벤트를 한 줄씩 받는다. 화면 조작, MCP 연결, 전용 AI 계정이 필요 없는 경로다. [CLI 명세](docs/architecture/cli.md)에는 중복 요청, 장시간 실행, 취소, 재개, 오류 코드와 실제 JSON 예제가 있다.
+진입 속도 30 km/h(8.33 m/s)를 고정하고 감쇠계수를 1,200~3,000 N·s/m 범위에서 16개로 나눈다. 자동 선택은 이 작은 배치를 CPU로 실행한다. 실제 GPU 경로를 확인하려면 `auto`를 `gpu`로 바꾼다. 실행 전후 입력이 일치하는지 해시로 검사하고 가장 작은 max|a_z|를 보인 조건을 CPU로 다시 계산한다.
 
-## 3. 기능이 늘어날 때 유지할 구조
+```powershell
+$grid = @("sweep", "examples/full/bump.json", "--axis", "/speed_kmh=30",
+          "--axis", "/vehicle/damper_n_s_per_m=1200:3000:16",
+          "--backend", "auto", "--budget", "balanced", "--json")
+$p = & $vms @grid --dry-run | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw ($p | ConvertTo-Json -Depth 8) }
+$s = & $vms @grid --grid-hash $p.grid_hash --top 5 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw ($s | ConvertTo-Json -Depth 8) }
+$s.compute | Select-Object backend, precision, reason, rechecks_passed
+$s.selected_input | ConvertTo-Json -Compress -Depth 10 | & $vms run - --json
+```
 
-[![공통 시험 정의, 계산 코어, CPU와 GPU, 결과 저장과 외부 제어의 관계](docs/architecture/preview/architecture.png)](docs/architecture/preview/architecture.png)
+- `--axis`는 쉼표 목록이나 양 끝을 포함한 `시작:끝:개수`를 받는다. 최대 8개 축이고 마지막 축부터 변한다. 기본 상한은 4,096개다. `--max-cases`로 최대 65,536개까지 허용하되 전체 5억 스텝 이내로 제한한다.
+- `--top`은 화면에 표시할 개수다. `--out`에는 전체 결과를 새 파일로 쓴다. `--progress`는 진행률을 stderr로 한 줄에 JSON 하나씩 보낸다. stdout에서 최종 JSON 한 건을 읽고 종료 코드를 확인한다.
+- `--grid-hash`는 버전, 모델, 입력과 축을 고정한다. 장치를 예약하지 않는다. `--request-id`는 단일 실행의 재시도에 같은 키를 사용한다. 같은 계획의 성공 기록은 다시 쓰지 않는다. 결과는 기본적으로 `runs/<run_id>/`에 둔다.
+- GPU 탐색은 일부 조건과 후보를 CPU에서 확인한다. 전체 조건을 대조하려면 `benchmark`를 쓴다. GPU 오류 시 직접 지정은 오류를 반환하고 자동 모드는 CPU로 재계산할 수 있다. 선택된 입력은 탐색 지표 한 가지를 기준으로 하므로 접지와 현가 이동량도 따로 확인한다.
 
-| 설계 결정 | 사용자에게 미치는 영향 |
-|---|---|
-| 차량 데이터, 물리 모델, 계산 장치, 화면을 분리 | 차종은 프리셋으로, 타이어와 후륜 조향은 교체 가능한 모델로 추가한다. |
-| CPU f64로 단일 차량과 제어기 실행 | 화면 주사율과 독립적으로 계산한다. GPU가 없는 컴퓨터에서도 기준 시험을 수행한다. |
-| 남는 GPU로 독립적인 물리 시험을 병렬 실행 | 여러 속도와 감쇠계수를 탐색한다. 화면 지연과 제어 부하가 커지면 배치를 줄인다. GPU f32 후보는 CPU f64로 다시 확인한다. |
-| 작업마다 확정한 설정, 장치와 원본 신호를 보존 | 사람이 앱에서 연 기록과 AI가 읽은 결과를 같은 실행 ID로 추적한다. |
-| MATLAB과 Simulink를 위한 외부 제어 경계 | 파일 기반 반복 시험부터 시작해 C 인터페이스와 FMU 방식의 공동 시뮬레이션으로 확장한다. |
+## 개발자용 빌드
 
-## 4. 다음 개발 단계
+Windows x64 Rust MSVC 도구와 Windows SDK가 있는 환경에서 저장소 루트를 작업 폴더로 쓴다. 이 버전은 Rust 1.100.1에서 확인했다.
 
-다음 목표는 **같은 1/4 차량 입력으로 GPU 배치의 정확도와 처리 시간을 검증하는 것**이다. 이후 7자유도 조종과 구동, 화면에 보인 14자유도 전차량 승차감과 조종 통합, 외부 제어와 실측 대조 순서로 확장한다. GPU 자동 선택은 모델과 장치별로 전송과 대기를 포함해 병렬 CPU보다 빠르고 정확도와 응답성 기준도 충족할 때 허용한다.
+```powershell
+cargo build --release --locked -p vms-cli -p vms-desktop -p vms-fmi2
+cargo test --release --workspace --locked
+.\target\release\VMS-Desktop.exe examples/full/bump.json
+```
 
-[14자유도 입력](docs/architecture/examples/bump.json)과 [응답 초안](docs/architecture/examples/run.schema.json)은 설계 검토 전용이다. 실행 시에는 [현행 요청 형식](examples/quarter/request.schema.json)을 사용한다.
+`vms-vehicle`과 `vms-engine`이 각각 전차량과 1/4 차량의 물리식을 제공한다. `vms-gpu`와 `vms-compute`가 병렬 계산, 장치 선택과 CPU 대조를 담당한다. `vms-runner`에서 입력, 계획, 시계열과 결과 저장을 관리한다. `vms-cli`와 `vms-desktop`은 이 실행기를 공유한다. `vms-exchange`와 `vms-fmi2`는 외부 연동 경계다. 소스의 `docs/architecture/`에는 초기 설계와 당시 시안이 있다. 현재 명령은 `vms.exe --help`에서 확인한다.
 
-자체 코드의 라이선스는 MIT를 우선 검토한다. 제3자 코드, 차량 데이터, 가중치와 그래픽 자산은 출처와 사용 권한을 따로 관리한다.
+아래는 소스에서 Windows 묶음을 만드는 선택 단계다. Python 3.11과 Rust 고지 파일을 사용한다. `fetch_notices.py`는 로컬 의존성에 없는 고지문을 원본 리비전에서 받기 때문에 최초 실행에 네트워크가 필요할 수 있다. 묶음 생성은 기존 출력 경로를 덮어쓰지 않는다.
+
+```powershell
+python -B tools/package_fmu.py --out target/vms-quarter-0.2.0-win64.fmu
+python -B tools/fetch_notices.py
+python -B tools/package_windows.py --out dist/VMS-0.2.0-win64.zip
+python -B tools/check_kit.py dist/VMS-0.2.0-win64.zip --gpu --desktop
+```
+
+## 적용 범위와 라이선스
+
+[전차량 수식과 가정](crates/vms-vehicle/MODEL.md)은 선형 현가, 점 접촉, 단순화한 복합 미끄럼 타이어와 작은 롤각 및 피치각을 사용한다. 가상 세단의 계수는 합성값이다. 실측 검증, 전복 판정, 하드 실시간 제어와 상용 솔버의 직접 호환성은 확인하지 않았다. 상용 프로젝트나 고유 파일을 직접 여는 기능은 없다.
+
+이 프로젝트의 자체 코드에는 [MIT 라이선스](LICENSE)를 적용한다. [MIT 원문](https://opensource.org/license/mit)을 참조할 수 있다. 의존성, 글꼴과 외부 데이터에는 각 권리자의 조건이 적용된다. Windows 묶음의 `notices/dependencies.txt`에서 버전과 고지 위치를 확인할 수 있다. 상용 매뉴얼과 데이터는 포함하지 않았다.

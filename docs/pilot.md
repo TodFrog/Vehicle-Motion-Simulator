@@ -1,8 +1,8 @@
-# Windows에서 첫 시험 실행하기
+# Windows에서 1/4 차량 시험 실행하기
 
-Vehicle Motion Simulator 0.1.0 | 1/4 차량 수직 운동 | CPU f64 | Windows x64
+Vehicle Motion Simulator 0.2.0 | 1/4 차량 수직 운동 | CPU f64 | Windows x64
 
-이 버전은 독립 실행형 명령줄 프로그램이다. 브라우저, 상용 솔버, MCP 서버와 Python이 없어도 기본 시험이 실행된다. **14자유도 화면 시안은 향후 목표다.** 현재 버전의 입력은 `examples/quarter/`에 있다. 프로그램을 더블 클릭하면 실행이 끝난 후 창이 닫힐 수 있으므로 PowerShell에서 사용한다.
+이 문서는 `examples/quarter/`의 수직 운동 시험과 외부 데이터 교환에 관한 안내다. PowerShell에서 `vms.exe`를 사용한다. 브라우저, 상용 솔버, MCP 서버와 Python이 없어도 실행된다. 14자유도 전차량은 [데스크톱 앱](workbench.md)과 [CLI](../README.md)에서 지원한다.
 
 ## 1. 시작 위치 선택
 
@@ -101,8 +101,16 @@ if ($LASTEXITCODE -ne 0) { throw $again.error.message }
 | 0 | 명령의 `status`와 실행 ID를 확인한다. |
 | 2 | 입력, 신호, 단위 또는 격자 오류를 고친다. |
 | 3 | 계획 변경, 요청 키 충돌, 기존 출력, 완료되지 않은 실행을 확인한다. |
-| 4 | 자원 요청이 지원되지 않는다. 현재 `gpu/f32`는 거부하고 `auto/auto`는 CPU 선택 이유를 남긴다. |
+| 4 | 계산 장치 요청을 확인한다. 1/4 차량의 단일 `run`은 `gpu/f32`를 거부하고 `auto/auto`는 CPU 선택 이유를 남긴다. GPU 배치에는 `sweep`을 쓴다. |
 | 5 | 수치 실패 지점을 확인한다. 같은 입력으로 무한 재시도하지 않는다. |
 | 6 | 저장 경로와 파일 손상 여부를 확인한다. |
 
-`run --request-id <키>`는 같은 결과 폴더 안에서 같은 계획의 중복 실행을 막는다. 성공했다면 기존 ID를 돌려준다. 실행 중이면 `RUN_IN_PROGRESS`일 때만 같은 키로 대기 후 재조회한다. 다른 입력은 `REQUEST_CONFLICT`다. `RUN_INTERRUPTED`와 `PRIOR_FAILURE`는 이전 폴더를 보존한다. 새 시험은 원인 확인 후 새 키를 사용한다. 이 버전은 동기 실행만 지원한다. 작업 서버, 중단점 재개, GPU 계산, 전차량 모델과 데스크톱 편집기는 이후 단계다.
+`run --request-id <키>`는 같은 결과 폴더 안에서 같은 계획의 중복 실행을 막는다. 성공했다면 기존 ID를 돌려준다. 실행 중이면 `RUN_IN_PROGRESS`일 때만 같은 키로 대기 후 재조회한다. 다른 입력은 `REQUEST_CONFLICT`다. `RUN_INTERRUPTED`와 `PRIOR_FAILURE`는 이전 폴더를 보존한다. 새 시험은 원인 확인 후 새 키를 사용한다. CLI는 동기 실행 방식이다. 작업 서버와 중단점 재개는 제공하지 않는다.
+
+## 1/4 차량의 배치 시험
+
+해석식 방지턱에서 속도와 감쇠계수를 바꿔 계산한다. 표본 노면 재생은 단일 시험으로 실행한다. `--backend auto`는 아래 64개 조건을 CPU에서 처리한다. GPU를 직접 비교하려면 `--backend gpu`를 지정한다.
+
+```powershell
+& $vms sweep examples/quarter/bump.json --axis /road/speed_kmh=20:60:8 --axis /vehicle/damper_n_s_m=1200:3000:8 --backend auto --top 5 --json
+```

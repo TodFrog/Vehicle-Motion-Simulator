@@ -1,0 +1,23 @@
+//! 14-degree-of-freedom full-car physics kernel (CPU, `f64`).
+//!
+//! Six sprung-body coordinates, four wheel heave and four wheel spin
+//! coordinates. `MODEL.md` holds the equations, the state layout and the
+//! limits, and is the contract that other backends implement. The hot path
+//! ([`step`], [`step_rk4`], [`observe`]) neither allocates nor keeps hidden state.
+
+mod check;
+mod model;
+mod types;
+
+pub use check::{check_state, validate, validate_rk4};
+pub use model::{initial, observe, rk4_substeps, step, step_rk4};
+pub use types::{Controls, Input, Observations, Params, Road, State, Track, idx};
+
+/// Gravitational acceleration, m/s².
+pub const GRAVITY: f64 = 9.80665;
+/// Spin speed over which the brake torque changes sign, rad/s.
+pub const BRAKE_SPIN: f64 = 0.5;
+/// Longest internal step of the explicit reference path, µs.
+pub const RK4_MAX_STEP_US: u32 = 50;
+/// Integrator coefficient, 1 - 1/sqrt(2).
+pub const GAMMA: f64 = 1.0 - std::f64::consts::FRAC_1_SQRT_2;

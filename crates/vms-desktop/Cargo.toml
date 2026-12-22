@@ -1,0 +1,28 @@
+[package]
+name = "vms-desktop"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "VMS-Desktop"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+vms-vehicle.workspace = true
+vms-compute.workspace = true
+vms-runner.workspace = true
+eframe = { version = "=0.31.1", default-features = false, features = ["wgpu", "default_fonts", "x11"] }
+wgpu.workspace = true
+bytemuck.workspace = true
+glam = "0.30"
+serde_json.workspace = true
+png = "0.17"
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "=0.15.4", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

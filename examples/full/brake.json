@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "case_id": "brake-01",
+  "model": {
+    "id": "full-car-14",
+    "version": "1.0.0"
+  },
+  "vehicle": {
+    "preset": "sedan-demo@1.0.0",
+    "damper_n_s_per_m": 1800
+  },
+  "speed_kmh": 60,
+  "road": {
+    "kind": "raised_cosine",
+    "track": "both",
+    "front_distance_m": 5,
+    "height_m": 0,
+    "length_m": 1
+  },
+  "solver": {
+    "method": "ros2w",
+    "step_us": 1000,
+    "duration_us": 2400000
+  },
+  "compute": {
+    "backend": "cpu",
+    "precision": "f64"
+  },
+  "seed": 42,
+  "controls": {
+    "brake_nm": 480,
+    "start_s": 0.35,
+    "ramp_s": 0.25
+  }
+}

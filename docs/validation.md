@@ -1,6 +1,8 @@
-# 실행 범위와 검증 기록
+# 1/4 차량의 실행 범위와 검증 기록
 
 2026-12-22 | Windows x64 | VMS 0.1.0 | [실행 방법](pilot.md) / [연동 검토](interop.md)
+
+이 문서는 0.1.0 기준의 기록이다. 0.2.0에서 1/4 차량의 SciPy, OpenDRIVE, FMPy 시험을 다시 실행했다. 전차량과 GPU 측정은 [새 검증 기록](compute.md), 현재 빌드 방법은 [저장소 안내](../README.md)를 따른다. 아래 소스 파일 링크는 소스 저장소에서 열 수 있다.
 
 ## 1. 검증한 모델
 
@@ -19,7 +21,7 @@
 
 압축량 d = zᵤ − zₛ, 현가장치가 차체에 주는 동적 힘 Fₛ = kₛd + cₛ(vᵤ − vₛ)이다. 정적 하중 F₀ = (mₛ + mᵤ)g = 3,334.261 N이다. 타이어가 도로를 잡아당기지 않도록 F_z = max(0, F₀ + kₜ(zᵣ − zᵤ))로 계산한다. 운동방정식은 mₛaₛ = Fₛ, mᵤaᵤ = F_z − F₀ − Fₛ다.
 
-[엔진의 힘 계산](../crates/vms-engine/src/lib.rs#L177)과 [RK4 단계](../crates/vms-engine/src/lib.rs#L237)는 같은 수식을 사용한다.
+[엔진의 힘 계산](../crates/vms-engine/src/lib.rs#L177)과 [RK4 단계](../crates/vms-engine/src/lib.rs#L279)는 같은 수식을 사용한다.
 
 ```rust
 let compression = s.wheel_z_m - s.body_z_m;
@@ -55,23 +57,23 @@ let static_load_n = p.static_tire_load_n();
 - **실행 관리**에서 입력 지문 변경, 중복 키, 저장 도중 중단, 결과 변조, 시간과 기준면 오류, 장치 미지원과 기존 파일 덮어쓰기 거부를 시험했다. 체크섬은 로컬 파일의 손상 감지를 위한 것으로 작성자 인증 수단은 아니다.
 - **Windows 묶음**을 별도 한글 경로에 풀고 내부 파일별 SHA-256을 대조했다. 같은 요청 키로 실행 파일 8개를 동시에 호출한 시험에서 새 계산 1건, 실행 중 응답 7건, 생성된 실행 폴더 1개를 확인했다. 완료 후 같은 요청은 저장된 결과를 다시 읽었다. 호출 시점에 따라 일부 응답이 완료된 결과일 수 있다.
 
-## 4. 다시 검사하기
+## 4. 0.1.0 시험의 재실행과 0.2.0 확인
 
-Windows x64, Rust 1.100.1 MSVC, Python 3.11에서 확인했다. 개발용 Python 패키지는 각각 독립 환경에 설치할 수 있다. 기본 실행기에는 Python이 필요 없다. 아래 명령은 저장소 루트에서 사용한다. `package_fmu.py`는 기존 파일을 변경하지 않으므로 두 번째 빌드에서는 `--out`으로 새 이름을 지정하고 `check_fmu.py --fmu`에도 같은 경로를 준다.
+Windows x64, Rust 1.100.1 MSVC, Python 3.11에서 확인했다. 개발용 Python 패키지는 각각 독립 환경에 설치할 수 있다. 기본 실행기에는 Python이 필요 없다. 아래 명령은 0.2.0 소스의 저장소 루트에서 사용한다. `package_fmu.py`는 기존 파일을 변경하지 않으므로 두 번째 빌드에서는 `--out`으로 새 이름을 지정하고 `check_fmu.py --fmu`에도 같은 경로를 준다.
 
 ```powershell
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo build --locked --release -p vms-cli -p vms-fmi2
-python tools/package_fmu.py
+python tools/package_fmu.py --out target/vms-quarter-0.2.0-win64.fmu
 python tools/check_dynamics.py target/release/vms.exe
-python tools/check_fmu.py
+python tools/check_fmu.py --fmu target/vms-quarter-0.2.0-win64.fmu
 python tools/check_road.py
-python tools/package_windows.py
 ```
 
-- Rust 검사 55개가 통과했다. 엔진 11개, 텍스트 교환 12개, CLI 12개, FMU 19개와 노면 1개다.
+- 0.1.0에서 Rust 검사 55개가 통과했다. 엔진 11개, 텍스트 교환 12개, CLI 12개, FMU 19개와 노면 1개다.
 - [수치 검증](../tools/check_dynamics.py)은 NumPy 1.26.4와 SciPy 1.16.3에서 실행했다. [FMU 검사](../tools/check_fmu.py)와 [OpenDRIVE 검사](../tools/check_road.py)는 위에 적은 별도 도구 버전을 사용했다.
-- FMU는 실행 코드를 포함한다. 검증 스크립트는 이 작업 공간의 자체 빌드와 내용이 동일한 패키지만 불러온다. 두 상용 제품의 파일과 솔버, 실차 인증, 실시간 보장, GPU 가속률은 시험하지 않았다.
-- 마지막 명령은 로컬 점검용 ZIP을 만든다. 기본 경로인 `dist/vms-quarter-win64.fmu`와 빌드한 DLL 및 XML이 동일해야 한다. `cargo`와 `rustc`가 설치된 Windows x64 환경에서 실행하며 Rust 표준 라이브러리의 고지 파일도 필요하다. 묶음에는 시작 안내, 명령줄 실행 파일, 합성 자료, 도로 두 개, 자체 FMU, CSV와 의존성 고지가 포함된다. 외부 배포 허가를 의미하지 않는다.
+- FMU는 실행 코드를 포함한다. 검증 스크립트는 이 작업 공간의 자체 빌드와 내용이 동일한 패키지만 불러온다. 두 상용 제품의 파일과 솔버, 실차 인증, 실시간 보장은 시험하지 않았다.
+- 0.2.0에서는 1/4 차량의 독립 수치 대조가 통과했다. FMPy에서 평지, 방지턱과 접촉 상실 각각 2,401표본의 E(aₛ), E(F_z), E(zₛ), E(zᵤ)가 모두 0이었다. OpenDRIVE 1.4와 1.6은 버전별로 검사 10개가 완료되고 13개가 건너뛰어졌다. 높이의 최대 차이 E(zᵣ)는 각각 3.85 × 10⁻⁸ m 이하였다.
+- 현재 Windows 묶음의 조립과 압축 해제 후 검사는 [빌드 안내](../README.md)에서 확인한다. 0.2.0의 전차량과 1/4 차량 CPU 및 GPU 비교는 [연산 검증 기록](compute.md)에 있다.

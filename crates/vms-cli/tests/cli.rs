@@ -130,8 +130,10 @@ fn discovery_schema_and_stdin_are_non_mutating() {
     assert_eq!(s.ok(&["version"])["schema_version"], "1.0");
     let devices = s.ok(&["devices"]);
     assert_eq!(devices["qualified"], json!(["cpu/f64"]));
-    assert_eq!(devices["hardware_probe"], false);
+    assert_eq!(devices["hardware_probe"], true);
+    assert!(devices["gpu"]["available"].is_boolean());
     let profiles = s.ok(&["models", "list"]);
+    assert_eq!(profiles["models"][1]["id"], "full-car-14");
     assert_eq!(
         profiles["models"][0]["signals"],
         json!(HEADER.split(',').collect::<Vec<_>>())
@@ -163,9 +165,11 @@ fn discovery_schema_and_stdin_are_non_mutating() {
 #[test]
 fn rejects_malformed_or_unsupported_requests_before_run() {
     let s = Sandbox::new();
-    // The architecture draft must never silently run as the quarter-car profile.
-    let full_car = include_str!("../../../docs/architecture/examples/bump.json");
-    s.invoke(&["run", "-"], full_car, 2);
+    let mut incompatible = parse(include_str!(
+        "../../../docs/architecture/examples/bump.json"
+    ));
+    incompatible["model"]["version"] = json!("99.0.0");
+    s.invoke(&["run", "-"], &incompatible.to_string(), 2);
     for text in [
         format!("{BUMP}{{}}"),
         "{".to_string(),
@@ -235,6 +239,107 @@ fn rejects_malformed_or_unsupported_requests_before_run() {
     s.write("large.json", vec![b' '; 1024 * 1024 + 1]);
     s.fail(&["run", "large.json"], 2, "INPUT_TOO_LARGE");
     assert!(!s.path("결과 폴더").exists());
+}
+
+#[test]
+fn architecture_example_executes_as_full_car_not_quarter() {
+    let s = Sandbox::new();
+    let data = include_str!("../../../docs/architecture/examples/bump.json");
+    let p = s.invoke(&["plan", "-"], data, 0);
+    assert_eq!(p["model"], "full-car-14@1.0.0");
+    assert_eq!(p["method"], "rk4");
+    assert_eq!(p["substeps"], 20);
+    let r = s.invoke(
+        &[
+            "run",
+            "-",
+            "--request-id",
+            "full",
+            "--plan-hash",
+            p["plan_hash"].as_str().unwrap(),
+        ],
+        data,
+        0,
+    );
+    assert_eq!(r["samples"], 2401);
+    assert!(r["summary"]["peak_pitch_rad"].as_f64().unwrap() > 0.);
+    let id = r["run_id"].as_str().unwrap();
+    assert_eq!(s.ok(&["result", id])["model"], p["model"]);
+    s.ok(&["export", id, "--out", "full.csv"]);
+    let csv = s.read("full.csv");
+    assert_eq!(csv.lines().count(), 2402);
+    assert_eq!(csv.lines().next().unwrap().split(',').count(), 72);
+}
+
+#[test]
+fn scripted_sweeps_bind_the_input_and_preserve_outputs() {
+    let s = Sandbox::new();
+    let full = include_str!("../../../examples/full/bump.json");
+    s.write("car.json", full);
+    let cmd = [
+        "sweep",
+        "car.json",
+        "--axis",
+        "/speed_kmh=20:40:3",
+        "--axis",
+        "/vehicle/damper_n_s_per_m=1500,2000",
+    ];
+    let append = |args: &[&'static str]| [cmd.as_slice(), args].concat();
+    let p = s.ok(&append(&["--dry-run"]));
+    assert_eq!(p["count"], 6);
+    s.fail(&append(&["--grid-hash", "invalid"]), 3, "PLAN_CHANGED");
+    s.fail(&append(&["--max-cases", "5"]), 2, "WORK_LIMIT");
+    let mut args = append(&["--backend", "cpu", "--top", "2", "--out", "grid.json"]);
+    args.extend(["--grid-hash", p["grid_hash"].as_str().unwrap()]);
+    let body = s.ok(&args);
+    assert_eq!(body["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(body["rows"][0]["index"], body["compute"]["selected_index"]);
+    let original = s.read("grid.json");
+    assert_eq!(parse(&original)["rows"].as_array().unwrap().len(), 6);
+    s.fail(&args, 3, "ALREADY_EXISTS");
+    assert_eq!(s.read("grid.json"), original);
+    let best = s.invoke(&["run", "-"], &body["selected_input"].to_string(), 0);
+    assert_eq!(
+        best["summary"]["peak_az_mps2"],
+        body["rows"][0]["metrics"]["peak_az_mps2"]
+    );
+    let q = s.ok(&["sweep", "bump.json", "--axis", "/road/speed_kmh=20,30"]);
+    assert_eq!(q["compute"]["backend"], "cpu");
+    assert_eq!(q["compute"]["reason"], "small_batch");
+}
+
+#[test]
+fn rebound_dominated_sweep_replays_with_identical_summary() {
+    let s = Sandbox::new();
+    let mut case = parse(include_str!("../../../examples/full/bump.json"));
+    case["solver"]["duration_us"] = json!(700000);
+    let sweep = s.invoke(
+        &[
+            "sweep",
+            "-",
+            "--axis",
+            "/road/height_m=-0.05",
+            "--backend",
+            "cpu",
+        ],
+        &case.to_string(),
+        0,
+    );
+    let run = s.invoke(&["run", "-"], &sweep["selected_input"].to_string(), 0);
+    let metrics = &sweep["rows"][0]["metrics"];
+    // At 700 ms the wheels are in rebound. The positive peak is nearly zero.
+    assert!(run["summary"]["max_compression_m"].as_f64().unwrap() > 0.04);
+    for key in [
+        "max_compression_m",
+        "min_fz_n",
+        "peak_az_mps2",
+        "peak_heave_m",
+        "peak_roll_rad",
+        "peak_pitch_rad",
+    ] {
+        assert!(metrics[key].is_number());
+        assert_eq!(run["summary"][key], metrics[key], "{key}");
+    }
 }
 
 #[test]

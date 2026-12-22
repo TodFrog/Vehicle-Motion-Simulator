@@ -1,0 +1,288 @@
+//! The render loop only exchanges immutable work items and completed results.
+use eframe::egui;
+use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+use vms_compute::{Backend, Budget, Decision, Options, Progress, Report};
+use vms_runner::{
+    self as runner,
+    batch::{self, Axis, Grid},
+    full::{self, Case, Sample},
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SweepConfig {
+    pub speed: [f64; 2],
+    pub damping: [f64; 2],
+    pub samples: [u32; 2],
+    pub options: Options,
+}
+
+impl Default for SweepConfig {
+    fn default() -> Self {
+        Self {
+            speed: [20., 60.],
+            damping: [1200., 3000.],
+            samples: [8, 8],
+            options: Options::default(),
+        }
+    }
+}
+impl SweepConfig {
+    pub fn specs(&self) -> [String; 2] {
+        [
+            format!(
+                "/speed_kmh={}:{}:{}",
+                self.speed[0], self.speed[1], self.samples[0]
+            ),
+            format!(
+                "/vehicle/damper_n_s_per_m={}:{}:{}",
+                self.damping[0], self.damping[1], self.samples[1]
+            ),
+        ]
+    }
+    pub fn cli(&self) -> String {
+        let [a, b] = self.specs();
+        let bkend = match self.options.backend {
+            Backend::Cpu => "cpu",
+            Backend::Gpu => "gpu",
+            Backend::Auto => "auto",
+        };
+        let budget = match self.options.budget {
+            Budget::Background => "background",
+            Budget::Balanced => "balanced",
+            Budget::Throughput => "throughput",
+        };
+        format!(
+            "sweep - --axis {a} --axis {b} --max-cases 65536 --backend {bkend} --budget {budget} --top 10"
+        )
+    }
+}
+
+pub struct Run {
+    pub case: Case,
+    pub samples: Vec<Sample>,
+    pub run_id: Option<String>,
+}
+pub struct Search {
+    pub case_input: Case,
+    pub config: SweepConfig,
+    pub grid: Grid,
+    pub report: Report,
+    pub order: Vec<usize>,
+}
+impl Search {
+    pub fn case(&self, i: usize) -> runner::Result<Case> {
+        let json = self.grid.input_at(i)?;
+        full::parse(json.to_string().as_bytes())
+    }
+}
+pub enum Request {
+    Preview,
+    Persist,
+    Load(String),
+    Sweep(SweepConfig),
+}
+pub enum Output {
+    Simulation(Box<Run>),
+    Search(Box<Search>),
+}
+
+pub struct Job {
+    rx: mpsc::Receiver<Result<Output, String>>,
+    cancel: Arc<AtomicBool>,
+    pub pressure: Arc<AtomicBool>,
+    pub progress: Arc<Mutex<Progress>>,
+    pub batch: bool,
+}
+
+impl Job {
+    pub fn start(
+        ctx: &egui::Context,
+        root: &Path,
+        case: Case,
+        job: Request,
+    ) -> Result<Self, String> {
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let pressure = Arc::new(AtomicBool::new(false));
+        let batch = matches!(job, Request::Sweep(_));
+        let phase = match &job {
+            Request::Preview => "preview",
+            Request::Persist => "save",
+            Request::Load(_) => "load",
+            Request::Sweep(_) => "grid",
+        };
+        let progress = Arc::new(Mutex::new(Progress {
+            phase,
+            done: 0,
+            total: 1,
+        }));
+        let task = Self {
+            rx,
+            cancel: cancel.clone(),
+            pressure: pressure.clone(),
+            progress: progress.clone(),
+            batch,
+        };
+        let root = root.to_owned();
+        let ctx = ctx.clone();
+        std::thread::Builder::new()
+            .name("vms-experiment".into())
+            .spawn(move || {
+                let result = run(root, case, job, &mut |p| {
+                    if let Ok(mut guard) = progress.lock() {
+                        *guard = p;
+                    }
+                    if cancel.load(Ordering::Relaxed) {
+                        Decision::Cancel
+                    } else if pressure.load(Ordering::Relaxed) {
+                        Decision::Yield
+                    } else {
+                        Decision::Proceed
+                    }
+                });
+                let _ = tx.send(result.map_err(|e| e.to_string()));
+                ctx.request_repaint();
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(task)
+    }
+    pub fn poll(&self) -> Option<Result<Output, String>> {
+        match self.rx.try_recv() {
+            Ok(data) => Some(data),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Some(Err("작업 스레드와 연결이 끊겼습니다.".into()))
+            }
+        }
+    }
+    pub fn stop(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+fn run(
+    root: PathBuf,
+    case: Case,
+    job: Request,
+    notify: &mut dyn FnMut(Progress) -> Decision,
+) -> runner::Result<Output> {
+    let result = match job {
+        Request::Preview => Run {
+            samples: full::preview(&case)?,
+            case,
+            run_id: None,
+        },
+        Request::Persist => {
+            let (receipt, samples) = full::run_with_trace(&root, &case)?;
+            let run_id = receipt["run_id"].as_str().map(str::to_owned);
+            Run {
+                case,
+                samples,
+                run_id,
+            }
+        }
+        Request::Load(id) => {
+            let (case, samples) = full::load_trace(&root, &id)?;
+            Run {
+                case,
+                samples,
+                run_id: Some(id),
+            }
+        }
+        Request::Sweep(spec) => {
+            let axes = spec
+                .specs()
+                .iter()
+                .map(|s| Axis::parse(s))
+                .collect::<runner::Result<Vec<_>>>()?;
+            let grid = Grid::build_with_progress(
+                case.to_json().to_string().as_bytes(),
+                axes,
+                65_536,
+                notify,
+            )?;
+            let report =
+                vms_compute::execute(&grid.batch, spec.options, notify).map_err(batch::failure)?;
+            let mut order = (0..grid.batch.count()).collect::<Vec<_>>();
+            order.sort_by(|&i, &j| {
+                report.results[i]
+                    .peak_az_mps2
+                    .total_cmp(&report.results[j].peak_az_mps2)
+            });
+            return Ok(Output::Search(Box::new(Search {
+                case_input: case,
+                config: spec,
+                grid,
+                report,
+                order,
+            })));
+        }
+    };
+    Ok(Output::Simulation(Box::new(result)))
+}
+
+/// Discover names only. The runner checks the manifest, plan and entire CSV on load.
+pub fn recent(root: &Path) -> Vec<(String, String)> {
+    let Ok(dirs) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut candidates: Vec<_> = dirs
+        .flatten()
+        .filter_map(|d| {
+            if !d.file_type().ok()?.is_dir() {
+                return None;
+            }
+            let id = d.file_name().into_string().ok()?;
+            if !id.starts_with("run-") && !id.starts_with("req-") {
+                return None;
+            }
+            let path = d.path().join("manifest.json");
+            Some((path.metadata().ok()?.modified().ok()?, id, path))
+        })
+        .collect();
+    candidates.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
+    candidates
+        .into_iter()
+        .take(100)
+        .filter_map(|(_, id, path)| {
+            let doc: serde_json::Value =
+                serde_json::from_slice(&runner::read_file(&path, 4 * 1024 * 1024).ok()?).ok()?;
+            if doc["model"] != full::MODEL || doc["status"] != "succeeded" {
+                return None;
+            }
+            Some((id, doc["case_id"].as_str()?.to_owned()))
+        })
+        .take(12)
+        .collect()
+}
+
+#[cfg(windows)]
+pub fn pick_case() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("VMS JSON", &["json"])
+        .pick_file()
+}
+#[cfg(windows)]
+pub fn pick_output(name: &str, ext: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_file_name(name)
+        .add_filter(ext, &[ext])
+        .save_file()
+}
+#[cfg(not(windows))]
+pub fn pick_case() -> Option<PathBuf> {
+    None
+}
+#[cfg(not(windows))]
+pub fn pick_output(_name: &str, _ext: &str) -> Option<PathBuf> {
+    None
+}

@@ -6,9 +6,11 @@ use serde_json::{Value, json};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use vms_runner::{self as vms, Error, Import, Result};
+use vms_runner::{self as vms, Error, Import, Result, batch, full};
 
-/// Vehicle Motion Simulator. Offline JSON commands for 1/4-car experiments.
+mod sweep;
+
+/// Vehicle Motion Simulator. Offline experiments and hardware-accelerated sweeps.
 #[derive(Parser)]
 #[command(name = "vms", version, disable_help_subcommand = true)]
 struct Cli {
@@ -25,7 +27,7 @@ struct Cli {
 enum Cmd {
     /// Print the program and contract version.
     Version,
-    /// List qualified compute backends.
+    /// Probe the native adapter. A detected GPU still needs a per-case check.
     Devices,
     /// List installed model profiles.
     Models {
@@ -50,6 +52,10 @@ enum Cmd {
         #[arg(long)]
         request_id: Option<String>,
     },
+    /// Run an ordered grid of independent cases on CPU or GPU.
+    Sweep(sweep::Sweep),
+    /// Compare end-to-end timings and errors on the same grid.
+    Benchmark(sweep::Benchmark),
     /// Read a successful experiment after verifying the raw signal file.
     Result { run_id: String },
     /// Read names and optional units without inferring any channel meanings.
@@ -126,19 +132,58 @@ struct Case {
     #[arg(long, requires = "source")]
     map: Option<PathBuf>,
 }
+fn input_bytes(path: &Path) -> Result<Vec<u8>> {
+    if path == Path::new("-") {
+        vms::read_bounded(io::stdin().lock(), vms::INPUT_LIMIT)
+    } else {
+        vms::read_file(path, vms::INPUT_LIMIT)
+    }
+}
+enum Resolved {
+    Quarter(Box<vms::Plan>),
+    Full(Box<full::Case>),
+}
+impl Resolved {
+    fn describe(&self) -> Value {
+        match self {
+            Self::Quarter(p) => p.describe(),
+            Self::Full(c) => c.describe(),
+        }
+    }
+    fn quarter(self) -> Result<Box<vms::Plan>> {
+        match self {
+            Self::Quarter(p) => Ok(p),
+            Self::Full(_) => Err(Error::new(
+                2,
+                "UNSUPPORTED_MODEL",
+                "export-road",
+                "use the quarter-car two-sided road contract for this exporter",
+            )),
+        }
+    }
+}
 impl Case {
-    fn plan(self) -> Result<vms::Plan> {
-        let bytes = if self.input == Path::new("-") {
-            vms::read_bounded(io::stdin().lock(), vms::INPUT_LIMIT)?
-        } else {
-            vms::read_file(&self.input, vms::INPUT_LIMIT)?
-        };
+    fn plan(self) -> Result<Resolved> {
+        let bytes = input_bytes(&self.input)?;
+        if batch::is_full(&bytes) {
+            if self.source.is_some() || self.map.is_some() {
+                return Err(Error::new(
+                    2,
+                    "INVALID_INPUT",
+                    "validate",
+                    "full-car uses a built-in road, remove --source and --map",
+                ));
+            }
+            return full::parse(&bytes).map(Box::new).map(Resolved::Full);
+        }
         let data = self
             .source
             .zip(self.map)
             .map(|(s, m)| Import::load(&s, &m))
             .transpose()?;
         vms::plan(&bytes, data.as_ref())
+            .map(Box::new)
+            .map(Resolved::Quarter)
     }
 }
 
@@ -159,7 +204,9 @@ fn execute(cli: Cli) -> Result<Value> {
             case,
             revision,
             out,
-        } => vms::export_road(&case.plan()?, &revision, &out),
+        } => vms::export_road(case.plan()?.quarter()?.as_ref(), &revision, &out),
+        Cmd::Sweep(s) => s.execute(),
+        Cmd::Benchmark(b) => b.execute(),
         Cmd::Version => {
             Ok(json!({"kind":"version","schema_version":"1.0","app_version":vms::APP_VERSION}))
         }
@@ -167,33 +214,49 @@ fn execute(cli: Cli) -> Result<Value> {
             command: Models::List,
         } => Ok(json!({"schema_version":"1.0","kind":"models","models":[
             {"id":"quarter-car-2","version":"0.1.0","backends":["cpu/f64"],"road":["raised_cosine","sampled"],
-             "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]}]})),
-        Cmd::Devices => Ok(
-            json!({"schema_version":"1.0","kind":"devices","qualified":["cpu/f64"],"gpu":"not_qualified","hardware_probe":false}),
-        ),
+             "sweep":{"road":["raised_cosine"],"methods":["rk4"],"backends":["cpu/f64","gpu/f32","auto"]},
+             "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]},
+            {"id":"full-car-14","version":"1.0.0","backends":["cpu/f64"],"road":["raised_cosine"],"methods":["ros2w","rk4"],
+             "sweep":{"road":["raised_cosine"],"methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
+             "signals":full::columns()}]})),
+        Cmd::Devices => {
+            let adapter = vms_compute::adapter_info();
+            Ok(
+                json!({"schema_version":"1.0","kind":"devices","qualified":["cpu/f64"],
+               "hardware_probe":true,"cpu_logical_threads":std::thread::available_parallelism().ok().map(usize::from),
+               "gpu":{"available":adapter.is_ok(),"adapter":adapter.as_ref().ok(),"diagnostic":adapter.as_ref().err(),
+               "precision":"f32","scope":"sweep_and_benchmark","qualification":"use_benchmark"}}),
+            )
+        }
         Cmd::Schema {
             command: Schema::Request { model },
         } => {
-            if model != vms::MODEL {
-                return Err(Error::new(2, "UNSUPPORTED_MODEL", "schema", vms::MODEL));
-            }
-            serde_json::from_str(vms::SCHEMA)
-                .map_err(|e| Error::new(6, "INTERNAL_ERROR", "schema", e))
+            let schema = match model.as_str() {
+                vms::MODEL => vms::SCHEMA,
+                full::MODEL => full::SCHEMA,
+                _ => {
+                    return Err(Error::new(
+                        2,
+                        "UNSUPPORTED_MODEL",
+                        "schema",
+                        format!("expected {} or {}", vms::MODEL, full::MODEL),
+                    ));
+                }
+            };
+            serde_json::from_str(schema).map_err(|e| Error::new(6, "INTERNAL_ERROR", "schema", e))
         }
         Cmd::Validate(c) => Ok(
-            json!({"schema_version":"1.0","kind":"validate","status":"valid","case_id":c.plan()?.case_id()}),
+            json!({"schema_version":"1.0","kind":"validate","status":"valid","case_id":c.plan()?.describe()["case_id"]}),
         ),
         Cmd::Plan(c) => Ok(c.plan()?.describe()),
         Cmd::Run {
             case,
             plan_hash,
             request_id,
-        } => vms::run(
-            root,
-            &case.plan()?,
-            plan_hash.as_deref(),
-            request_id.as_deref(),
-        ),
+        } => match case.plan()? {
+            Resolved::Quarter(p) => vms::run(root, &p, plan_hash.as_deref(), request_id.as_deref()),
+            Resolved::Full(c) => full::run(root, &c, plan_hash.as_deref(), request_id.as_deref()),
+        },
         Cmd::Result { run_id } => vms::result(root, &run_id),
         Cmd::Export {
             run_id,

@@ -1,0 +1,347 @@
+//! The CLI and the desktop share axis expansion, input validation and ranking.
+//! Only independent, open-loop trajectories enter the GPU path.
+use crate::{APP_VERSION, Error, Result, contract, digest, full, plan};
+use serde::Serialize;
+use serde_json::{Value, json};
+use vms_compute::{Batch, Cases, Failure, Report, quarter};
+
+const MAX_CASES: usize = 65_536;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Axis {
+    pub path: String,
+    pub values: Vec<f64>,
+}
+
+impl Axis {
+    /// /speed_kmh=20,30,40 or /speed_kmh=20:40:21 (inclusive endpoints).
+    pub fn parse(s: &str) -> Result<Self> {
+        let invalid = || {
+            Error::invalid(
+                "/axis",
+                "expected /path=1,2,3 or /path=start:end:count with 2..65536 finite samples",
+            )
+        };
+        let (path, list) = s.split_once('=').ok_or_else(invalid)?;
+        let number = |s: &str| {
+            s.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .ok_or_else(invalid)
+        };
+        let values = if list.contains(':') {
+            let v = list.split(':').collect::<Vec<_>>();
+            if v.len() != 3 {
+                return Err(invalid());
+            }
+            let n = v[2].parse::<usize>().map_err(|_| invalid())?;
+            if !(2..=MAX_CASES).contains(&n) {
+                return Err(invalid());
+            }
+            let (a, b) = (number(v[0])?, number(v[1])?);
+            let mut xs = (0..n)
+                .map(|i| a + (b - a) * (i as f64 / (n - 1) as f64))
+                .collect::<Vec<_>>();
+            xs[n - 1] = b;
+            xs
+        } else {
+            list.split(',').map(number).collect::<Result<Vec<_>>>()?
+        };
+        Ok(Self {
+            path: path.into(),
+            values,
+        })
+    }
+}
+
+pub struct Grid {
+    pub batch: Batch,
+    pub model: &'static str,
+    pub axes: Vec<Axis>,
+    pub input: Value,
+    pub grid_hash: String,
+}
+pub fn is_full(bytes: &[u8]) -> bool {
+    let input = bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes);
+    serde_json::from_slice::<Value>(input).is_ok_and(|v| v["model"]["id"] == "full-car-14")
+}
+fn position(axes: &[Axis], index: usize) -> Vec<f64> {
+    let mut remaining = index;
+    let mut coords = Vec::with_capacity(axes.len());
+    for axis in axes.iter().rev() {
+        coords.push(axis.values[remaining % axis.values.len()]);
+        remaining /= axis.values.len();
+    }
+    coords.reverse();
+    coords
+}
+fn materialize(input: &Value, axes: &[Axis], index: usize) -> Value {
+    let mut next = input.clone();
+    for (axis, x) in axes.iter().zip(position(axes, index)) {
+        // Axis existence and numeric type were checked once during expansion.
+        *next.pointer_mut(&axis.path).expect("validated axis") = json!(x);
+    }
+    next
+}
+fn dimension(input: &Value, axes: &[Axis], max_cases: usize) -> Result<usize> {
+    if !(1..=MAX_CASES).contains(&max_cases) || axes.is_empty() || axes.len() > 8 {
+        return Err(Error::invalid(
+            "/axis",
+            "use 1..8 axes and a case limit of 1..65536",
+        ));
+    }
+    let mut n = 1usize;
+    for (i, a) in axes.iter().enumerate() {
+        let allowed = a.path == "/speed_kmh"
+            || ["/vehicle/", "/controls/", "/road/"]
+                .iter()
+                .any(|prefix| a.path.starts_with(prefix));
+        if !allowed
+            || !input.pointer(&a.path).is_some_and(Value::is_number)
+            || axes[..i].iter().any(|p| p.path == a.path)
+        {
+            return Err(Error::invalid(
+                "/axis",
+                "expected a unique numeric road, vehicle, speed or control field",
+            )
+            .at(&a.path));
+        }
+        if a.values.is_empty() || a.values.iter().any(|x| !x.is_finite()) {
+            return Err(Error::invalid("/axis", "expected finite values").at(&a.path));
+        }
+        n = n
+            .checked_mul(a.values.len())
+            .filter(|&x| x <= max_cases)
+            .ok_or_else(|| {
+                Error::new(
+                    2,
+                    "WORK_LIMIT",
+                    "validate",
+                    format!("grid exceeds --max-cases {max_cases}"),
+                )
+            })?;
+    }
+    Ok(n)
+}
+impl Grid {
+    pub fn build(bytes: &[u8], axes: Vec<Axis>, max_cases: usize) -> Result<Self> {
+        Self::build_with_progress(bytes, axes, max_cases, &mut |_| {
+            vms_compute::Decision::Proceed
+        })
+    }
+
+    pub fn build_with_progress(
+        bytes: &[u8],
+        axes: Vec<Axis>,
+        max_cases: usize,
+        notify: &mut dyn FnMut(vms_compute::Progress) -> vms_compute::Decision,
+    ) -> Result<Self> {
+        let full = is_full(bytes);
+        let (input, model, step_us, steps) = if full {
+            let c = full::parse(bytes)?;
+            if c.method != "ros2w" {
+                return Err(Error::invalid(
+                    "/solver/method",
+                    "full-car sweeps use ros2w on both devices; use run for reference rk4",
+                ));
+            }
+            (c.to_json(), full::MODEL, c.step_us, c.ticks())
+        } else {
+            let c = plan(bytes, None)?;
+            (
+                c.describe()["input"].take(),
+                contract::MODEL,
+                c.case.solver.step_us as u32,
+                c.ticks() as u32,
+            )
+        };
+        let count = dimension(&input, &axes, max_cases)?;
+        if count as u64 * u64::from(steps) > 500_000_000 {
+            return Err(Error::new(
+                2,
+                "WORK_LIMIT",
+                "validate",
+                "limit is 500000000 case-steps per grid",
+            ));
+        }
+        let mut q = Vec::new();
+        let mut f = Vec::new();
+        for i in 0..count {
+            if i.is_multiple_of(128)
+                && notify(vms_compute::Progress {
+                    phase: "grid",
+                    done: i as u64,
+                    total: count as u64,
+                }) == vms_compute::Decision::Cancel
+            {
+                return Err(Error::new(
+                    3,
+                    "CANCELLED",
+                    "plan",
+                    "stopped during grid validation",
+                ));
+            }
+            let json = materialize(&input, &axes, i);
+            let buf = serde_json::to_vec(&json).map_err(Error::io)?;
+            let row_error = |mut e: Error| {
+                e.message = format!("case {i}: {}", e.message);
+                e
+            };
+            if full {
+                let case = full::parse(&buf).map_err(row_error)?;
+                f.push((case.params, case.input));
+            } else {
+                let case = plan(&buf, None).map_err(row_error)?;
+                let contract::Road::RaisedCosine {
+                    speed_kmh,
+                    front_distance_m,
+                    length_m,
+                    height_m,
+                } = case.case.road
+                else {
+                    return Err(Error::invalid("/road", "sweeps require raised_cosine"));
+                };
+                q.push(quarter::Case {
+                    params: case.case.vehicle.params(),
+                    speed_kmh,
+                    front_distance_m,
+                    height_m,
+                    length_m,
+                });
+            }
+        }
+        let grid_hash =
+            digest(&serde_json::to_vec(&(APP_VERSION, model, &input, &axes)).map_err(Error::io)?);
+        let cases = if full {
+            Cases::Full(f)
+        } else {
+            Cases::Quarter(q)
+        };
+        Ok(Self {
+            batch: Batch {
+                step_us,
+                steps,
+                cases,
+            },
+            model,
+            axes,
+            input,
+            grid_hash,
+        })
+    }
+
+    pub fn input_at(&self, index: usize) -> Result<Value> {
+        if index >= self.batch.count() {
+            return Err(Error::invalid("/index", "case index outside grid"));
+        }
+        Ok(materialize(&self.input, &self.axes, index))
+    }
+
+    pub fn describe(&self) -> Value {
+        json!({"schema_version":"1.0","app_version":APP_VERSION,"model":self.model,
+            "grid_hash":self.grid_hash,"case_id":self.input["case_id"],"base_input":self.input,
+            "axes":self.axes,"order":"last_axis_fastest","count":self.batch.count(),
+            "steps_per_case":self.batch.steps,"step_us":self.batch.step_us})
+    }
+
+    pub fn response(&self, report: &Report, top: Option<usize>) -> Result<Value> {
+        let mut body = self.describe();
+        let mut order = (0..report.results.len()).collect::<Vec<_>>();
+        if let Some(n) = top {
+            if n == 0 {
+                return Err(Error::invalid("/top", "expected at least one result"));
+            }
+            order.sort_by(|&a, &b| {
+                report.results[a]
+                    .peak_az_mps2
+                    .total_cmp(&report.results[b].peak_az_mps2)
+            });
+            order.truncate(n);
+        }
+        let rows = order
+            .into_iter()
+            .map(|i| {
+                json!({"index":i,"values":position(&self.axes,i),
+            "metrics":report.results[i]})
+            })
+            .collect::<Vec<_>>();
+        body["kind"] = json!("sweep");
+        body["status"] = json!("succeeded");
+        body["compute"] = serde_json::to_value(report).map_err(Error::io)?;
+        body["objective"] = json!("minimize_peak_abs_body_az");
+        body["selection_scope"] = json!(if report.backend == vms_compute::Backend::Gpu {
+            "gpu_candidate_nominal_cpu_recheck"
+        } else {
+            "cpu_grid_minimum"
+        });
+        body["selected_input"] = self.input_at(report.selected_index)?;
+        body["rows"] = Value::Array(rows);
+        body["row_order"] = json!(if top.is_some() {
+            "ascending_peak_az"
+        } else {
+            "grid"
+        });
+        Ok(body)
+    }
+}
+
+pub fn failure(error: Failure) -> Error {
+    let exit = match error.code {
+        "WORK_LIMIT" | "INVALID_INPUT" => 2,
+        "CANCELLED" => 3,
+        "NUMERICAL_FAILURE" => 5,
+        _ => 4,
+    };
+    let mut out = Error::new(exit, error.code, "run", error.message);
+    out.retryable = matches!(error.code, "GPU_BUSY" | "GPU_LOCK_ERROR");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FULL: &[u8] = include_bytes!("../../../examples/full/bump.json");
+    const Q: &[u8] = include_bytes!("../../../examples/quarter/bump.json");
+    fn axes(rows: &[&str]) -> Vec<Axis> {
+        rows.iter().map(|s| Axis::parse(s).unwrap()).collect()
+    }
+    #[test]
+    fn cartesian_grid_preserves_order() {
+        let g = Grid::build(
+            FULL,
+            axes(&["/speed_kmh=20:40:3", "/vehicle/damper_n_s_per_m=1400,1800"]),
+            6,
+        )
+        .unwrap();
+        assert_eq!(g.batch.count(), 6);
+        assert_eq!(g.input_at(2).unwrap()["speed_kmh"], 30.);
+        assert_eq!(g.input_at(3).unwrap()["vehicle"]["damper_n_s_per_m"], 1800.);
+        assert_eq!(g.input_at(5).unwrap()["speed_kmh"], 40.);
+        assert!(g.input_at(6).is_err());
+        let q = Grid::build(Q, axes(&["/road/speed_kmh=25,35"]), 2).unwrap();
+        assert_eq!(q.batch.count(), 2);
+    }
+    #[test]
+    fn reject_malformed_stale_or_oversize_grid() {
+        for a in [
+            "/speed_kmh=NaN",
+            "/speed_kmh=0:1:1",
+            "/foo=1,",
+            "/foo=0:1:70000",
+            "bad",
+        ] {
+            assert!(Axis::parse(a).is_err(), "{a}");
+        }
+        for a in [
+            "/model/id=1",
+            "/solver/step_us=0",
+            "/speed_kmh=5,900",
+            "/vehicle/invalid=42",
+        ] {
+            assert!(Grid::build(FULL, axes(&[a]), 16).is_err(), "{a}");
+        }
+        assert!(Grid::build(FULL, axes(&["/speed_kmh=10", "/speed_kmh=15"]), 2).is_err());
+        assert!(Grid::build(FULL, axes(&["/speed_kmh=10:20:3"]), 2).is_err());
+    }
+}
