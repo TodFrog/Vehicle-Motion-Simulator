@@ -50,15 +50,23 @@ impl Powertrain {
 
     /// Eight scalars in the order of `CATALOG.md`, two four-wide vectors.
     pub fn packed(&self) -> [f64; 8] {
+        let Self {
+            torque_nm,
+            power_w,
+            total_power_w,
+            fade_start_rad_s,
+            fade_end_rad_s,
+            front_share,
+        } = *self;
         [
-            self.torque_nm[0],
-            self.power_w[0],
-            self.torque_nm[1],
-            self.power_w[1],
-            self.total_power_w,
-            self.fade_start_rad_s,
-            self.fade_end_rad_s,
-            self.front_share,
+            torque_nm[0],
+            power_w[0],
+            torque_nm[1],
+            power_w[1],
+            total_power_w,
+            fade_start_rad_s,
+            fade_end_rad_s,
+            front_share,
         ]
     }
 }

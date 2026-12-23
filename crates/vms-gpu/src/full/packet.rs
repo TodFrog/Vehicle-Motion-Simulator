@@ -1,4 +1,7 @@
-use vms_vehicle::{BRAKE_SPIN, GAMMA, GRAVITY, Input, Params, Track, tire::Model};
+use vms_vehicle::tire::{LOAD_FLOOR, Model, ROLLING_SPIN};
+use vms_vehicle::{
+    Aero, BRAKE_SPIN, Controls, GAMMA, GRAVITY, Input, Params, Road, Suspension, Tire, Track,
+};
 
 /// Bound cancellation in the coupled solves in evaluate(). With ms >= m4/15
 /// the factor 1 - m4 / M retains at least 1/16. This also bounds the loss
@@ -15,92 +18,154 @@ pub(super) fn check_mass(p: &Params) -> Result<(), String> {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(super) struct Packet([[f32; 4]; 29]);
 
+/// One row per pair of coefficients: x,y hold the first one for the front and
+/// the rear, z,w the second. Every field needs a place, also one that is not
+/// part of a pair, see [`Packet::new`].
+macro_rules! pairs {
+    ($axles:expr, $type:ident { $([$x:ident, $y:ident]),+ $(; alone $other:ident)? }) => {{
+        let [front, rear] = $axles;
+        let $type { $($x: _, $y: _,)+ $($other: _)? } = front;
+        [$([front.$x, rear.$x, front.$y, rear.$y]),+]
+    }};
+}
+
 impl Packet {
+    /// Takes every structure apart without `..`. A new parameter does not
+    /// compile until it has a slot here, or a reason why the shader can do
+    /// without it.
     pub fn new(p: &Params, u: &Input, spacing: f32) -> Result<Self, String> {
-        let r = &u.road;
-        let c = &u.controls;
-        let (left, right) = match r.track {
+        let Params {
+            // Only the pedal needs it, see `ProgramPacket`.
+            design: _,
+            aero,
+            a_m,
+            b_m,
+            track_m,
+            cg_height_m,
+            sprung_mass_kg,
+            unsprung_mass_kg,
+            roll_inertia_kg_m2,
+            pitch_inertia_kg_m2,
+            yaw_inertia_kg_m2,
+            wheel_spin_inertia_kg_m2,
+            wheel_radius_m,
+            spring_n_per_m,
+            damper_n_s_per_m,
+            tire_n_per_m,
+            mu,
+            longitudinal_stiffness_per_load,
+            front_cornering_stiffness_per_load,
+            rear_cornering_stiffness_per_load,
+            slip_speed_mps,
+            // Part of `tire_model`.
+            tire: _,
+            suspension,
+        } = *p;
+        let Input {
+            speed_kmh,
+            road:
+                Road {
+                    track,
+                    front_distance_m,
+                    height_m,
+                    length_m,
+                },
+            controls:
+                Controls {
+                    program,
+                    front_steer_deg,
+                    rear_steer_deg,
+                    front_drive_nm,
+                    rear_drive_nm,
+                    brake_nm,
+                    start_s,
+                    ramp_s,
+                },
+        } = *u;
+        let (left, right) = match track {
             Track::Left => (1., 0.),
             Track::Right => (0., 1.),
             Track::Both => (1., 1.),
         };
+        let drag = aero.map_or(0., |aero| {
+            let Aero {
+                cd: _,
+                front_area_m2: _,
+                density_kg_m3: _,
+            } = aero;
+            aero.factor_kg_per_m()
+        });
         let mut rows = [[0.; 4]; 29];
         rows[..9].copy_from_slice(&[
+            [a_m, b_m, track_m * 0.5, cg_height_m - wheel_radius_m],
             [
-                p.a_m,
-                p.b_m,
-                p.track_m * 0.5,
-                p.cg_height_m - p.wheel_radius_m,
+                sprung_mass_kg,
+                unsprung_mass_kg,
+                wheel_radius_m,
+                wheel_spin_inertia_kg_m2,
             ],
             [
-                p.sprung_mass_kg,
-                p.unsprung_mass_kg,
-                p.wheel_radius_m,
-                p.wheel_spin_inertia_kg_m2,
+                roll_inertia_kg_m2,
+                pitch_inertia_kg_m2,
+                yaw_inertia_kg_m2,
+                slip_speed_mps,
+            ],
+            [spring_n_per_m, damper_n_s_per_m, tire_n_per_m, mu],
+            [
+                longitudinal_stiffness_per_load,
+                front_cornering_stiffness_per_load,
+                rear_cornering_stiffness_per_load,
+                speed_kmh / 3.6,
             ],
             [
-                p.roll_inertia_kg_m2,
-                p.pitch_inertia_kg_m2,
-                p.yaw_inertia_kg_m2,
-                p.slip_speed_mps,
-            ],
-            [p.spring_n_per_m, p.damper_n_s_per_m, p.tire_n_per_m, p.mu],
-            [
-                p.longitudinal_stiffness_per_load,
-                p.front_cornering_stiffness_per_load,
-                p.rear_cornering_stiffness_per_load,
-                u.speed_kmh / 3.6,
+                front_distance_m,
+                length_m,
+                left * height_m * 0.5,
+                right * height_m * 0.5,
             ],
             [
-                r.front_distance_m,
-                r.length_m,
-                left * r.height_m * 0.5,
-                right * r.height_m * 0.5,
+                start_s,
+                ramp_s,
+                front_steer_deg.to_radians(),
+                rear_steer_deg.to_radians(),
             ],
-            [
-                c.start_s,
-                c.ramp_s,
-                c.front_steer_deg.to_radians(),
-                c.rear_steer_deg.to_radians(),
-            ],
-            [c.front_drive_nm, c.rear_drive_nm, c.brake_nm, BRAKE_SPIN],
+            [front_drive_nm, rear_drive_nm, brake_nm, BRAKE_SPIN],
             [
                 GRAVITY,
                 GAMMA,
-                std::f64::consts::TAU / r.length_m,
+                std::f64::consts::TAU / length_m,
                 f64::from(spacing),
             ],
         ]);
-        // One pair of coefficients per row. x,y are front/rear for the
-        // first coefficient and z,w are front/rear for the second.
-        macro_rules! pair {
-            ($axles:ident, $x:ident, $y:ident) => {
-                [$axles[0].$x, $axles[1].$x, $axles[0].$y, $axles[1].$y]
-            };
-        }
         // The tire switch of the shader, `None` for a model without a kernel.
         let tire = match p.tire_model() {
             Model::Brush(_) => Some(0.),
             Model::Transient(t) => {
-                rows[28] = pair!(t, relaxation_speed_y_s_per_m, relaxation_cap_mps);
-                rows[9..20].copy_from_slice(&[
-                    pair!(t, nominal_load_n, low_speed_mps),
-                    pair!(t, peak_x, peak_y),
-                    pair!(t, peak_load_x, peak_load_y),
-                    pair!(t, stiffness_x, stiffness_y),
-                    pair!(t, stiffness_load_x, stiffness_load_y),
-                    pair!(t, shape_x, shape_y),
-                    pair!(t, curvature_x, curvature_y),
-                    pair!(t, carcass_x_n_per_m, carcass_y_n_per_m),
-                    pair!(t, damping_x_n_s_per_m, damping_y_n_s_per_m),
-                    pair!(t, rolling_constant, rolling_linear_s_per_m),
-                    [
-                        t[0].rolling_quartic_s4_per_m4,
-                        t[1].rolling_quartic_s4_per_m4,
-                        vms_vehicle::tire::ROLLING_SPIN,
-                        vms_vehicle::tire::LOAD_FLOOR,
-                    ],
-                ]);
+                let [relaxation, others @ ..] = pairs!(
+                    t,
+                    Tire {
+                        [relaxation_speed_y_s_per_m, relaxation_cap_mps],
+                        [nominal_load_n, low_speed_mps],
+                        [peak_x, peak_y],
+                        [peak_load_x, peak_load_y],
+                        [stiffness_x, stiffness_y],
+                        [stiffness_load_x, stiffness_load_y],
+                        [shape_x, shape_y],
+                        [curvature_x, curvature_y],
+                        [carcass_x_n_per_m, carcass_y_n_per_m],
+                        [damping_x_n_s_per_m, damping_y_n_s_per_m],
+                        [rolling_constant, rolling_linear_s_per_m];
+                        alone rolling_quartic_s4_per_m4
+                    }
+                );
+                rows[9..19].copy_from_slice(&others);
+                rows[19] = [
+                    t[0].rolling_quartic_s4_per_m4,
+                    t[1].rolling_quartic_s4_per_m4,
+                    ROLLING_SPIN,
+                    LOAD_FLOOR,
+                ];
+                rows[28] = relaxation;
                 Some(1.)
             }
         };
@@ -108,22 +173,25 @@ impl Packet {
             let id = p.tire_model().id();
             format!("GPU has no kernel for the tire model {id}. Use CPU f64.")
         })?;
-        if let Some(s) = p.suspension {
-            rows[20..27].copy_from_slice(&[
-                pair!(s, spring_n_per_m, anti_roll_n_per_m),
-                pair!(s, compression_low_n_s_per_m, rebound_low_n_s_per_m),
-                pair!(s, compression_high_n_s_per_m, rebound_high_n_s_per_m),
-                pair!(s, compression_knee_mps, rebound_knee_mps),
-                pair!(s, bump_gap_m, rebound_gap_m),
-                pair!(s, bump_stop_n_per_m, rebound_stop_n_per_m),
-                pair!(s, stop_blend_m, stop_damping_s_per_m),
-            ]);
+        if let Some(s) = &suspension {
+            rows[20..27].copy_from_slice(&pairs!(
+                s,
+                Suspension {
+                    [spring_n_per_m, anti_roll_n_per_m],
+                    [compression_low_n_s_per_m, rebound_low_n_s_per_m],
+                    [compression_high_n_s_per_m, rebound_high_n_s_per_m],
+                    [compression_knee_mps, rebound_knee_mps],
+                    [bump_gap_m, rebound_gap_m],
+                    [bump_stop_n_per_m, rebound_stop_n_per_m],
+                    [stop_blend_m, stop_damping_s_per_m]
+                }
+            ));
         }
         rows[27] = [
             tire,
-            f64::from(p.suspension.is_some()),
-            f64::from(c.program.is_some()),
-            p.aero.map_or(0., vms_vehicle::Aero::factor_kg_per_m),
+            f64::from(suspension.is_some()),
+            f64::from(program.is_some()),
+            drag,
         ];
         if rows
             .iter()

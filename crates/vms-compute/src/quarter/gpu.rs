@@ -1,4 +1,5 @@
 use super::{Case, Outcome, check_grid};
+use vms_engine::Params;
 use vms_gpu::{Device, Error, Pace, Progress, Tile};
 
 /// Trajectories per dispatch. Buffers stay near 3 MiB each.
@@ -19,29 +20,45 @@ pub(super) struct Packet {
 }
 
 impl Packet {
+    /// Takes the case apart without `..`, so that a new parameter does not
+    /// compile until the shader gets it.
     pub(super) fn new(case: &Case, step_us: u32) -> Result<Self, String> {
-        let p = &case.params;
+        let Case {
+            params,
+            // Behind `speed_mps`.
+            speed_kmh: _,
+            front_distance_m,
+            height_m,
+            length_m,
+        } = case;
+        let Params {
+            sprung_mass_kg,
+            unsprung_mass_kg,
+            spring_n_m,
+            damper_n_s_m,
+            tire_n_m,
+        } = params;
         let half_ticks_per_m = 2e6 / (case.speed_mps() * f64::from(step_us));
         // Splitting off the whole part keeps bump timing accurate in long runs.
-        let start = case.front_distance_m * half_ticks_per_m;
+        let start = front_distance_m * half_ticks_per_m;
         let whole = start.floor();
         Ok(Self {
             suspension: [
-                narrow("spring/sprung mass", p.spring_n_m / p.sprung_mass_kg)?,
-                narrow("damper/sprung mass", p.damper_n_s_m / p.sprung_mass_kg)?,
-                narrow("spring/unsprung mass", p.spring_n_m / p.unsprung_mass_kg)?,
-                narrow("damper/unsprung mass", p.damper_n_s_m / p.unsprung_mass_kg)?,
+                narrow("spring/sprung mass", spring_n_m / sprung_mass_kg)?,
+                narrow("damper/sprung mass", damper_n_s_m / sprung_mass_kg)?,
+                narrow("spring/unsprung mass", spring_n_m / unsprung_mass_kg)?,
+                narrow("damper/unsprung mass", damper_n_s_m / unsprung_mass_kg)?,
             ],
             tire: [
-                narrow("tire_n_m", p.tire_n_m)?,
-                narrow("1/unsprung mass", p.unsprung_mass_kg.recip())?,
-                narrow("static tire load", p.static_tire_load_n())?,
-                narrow("height_m", case.height_m)?,
+                narrow("tire_n_m", *tire_n_m)?,
+                narrow("1/unsprung mass", unsprung_mass_kg.recip())?,
+                narrow("static tire load", params.static_tire_load_n())?,
+                narrow("height_m", *height_m)?,
             ],
             // The case check bounds the start by 2 * MAX_STEPS.
             start_whole: whole as u32,
             start_part: (start - whole) as f32,
-            rate: narrow("bump rate", (case.length_m * half_ticks_per_m).recip())?,
+            rate: narrow("bump rate", (length_m * half_ticks_per_m).recip())?,
             pad: 0,
         })
     }

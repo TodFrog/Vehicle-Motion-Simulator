@@ -11,7 +11,7 @@ use vms_vehicle::{
     wave::{GripChange, Program, Wave},
 };
 use wgpu::naga::{
-    Expression, Literal, Module, TypeInner,
+    Expression, Literal, Module, Statement, SwitchValue, TypeInner,
     back::pipeline_constants::process_overrides,
     front::wgsl,
     valid::{Capabilities, ModuleInfo, ValidationFlags, Validator},
@@ -241,6 +241,66 @@ fn packed_rows_reach_the_member_of_that_name() {
             ("limits", design.powertrain().total_power_w),
         ],
     );
+}
+
+/// Without a branch of its own the shader would take a wave for zero.
+#[test]
+fn every_wave_has_its_branch() {
+    let (module, _) = shader();
+    let mut functions = module.functions.iter().map(|(_, f)| f);
+    let function = functions.find(|f| f.name.as_deref() == Some("wave"));
+    let branches = function.unwrap().body.iter().find_map(|s| match s {
+        Statement::Switch { cases, .. } => Some(cases.iter().map(|case| case.value)),
+        _ => None,
+    });
+    let start_s = 0.1;
+    let frequency_hz = 1.;
+    // One wave per shape. A new one belongs into the list as well.
+    let code = |wave: Wave| match wave {
+        Wave::Ramp { .. }
+        | Wave::Pulse { .. }
+        | Wave::Sine { .. }
+        | Wave::PairedSine { .. }
+        | Wave::SineDwell { .. }
+        | Wave::Chirp { .. } => SwitchValue::U32(wave.packed()[0] as u32),
+    };
+    let codes = [
+        Wave::Ramp {
+            start_s,
+            rise_s: 1.,
+        },
+        Wave::Pulse {
+            start_s,
+            rise_s: 1.,
+            hold_s: 1.,
+            fall_s: 1.,
+        },
+        Wave::Sine {
+            start_s,
+            frequency_hz,
+            cycles: 1.,
+        },
+        Wave::PairedSine {
+            start_s,
+            frequency_hz,
+            gap_s: 1.,
+        },
+        Wave::SineDwell {
+            start_s,
+            frequency_hz,
+            dwell_s: 1.,
+        },
+        Wave::Chirp {
+            start_s,
+            from_hz: 1.,
+            to_hz: 2.,
+            length_s: 1.,
+            taper_s: 0.1,
+        },
+    ]
+    .map(code);
+    let default = [SwitchValue::Default];
+    assert!(branches.unwrap().eq(codes.into_iter().chain(default)));
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use vms_vehicle::wave::{GripChange, Program};
 use vms_vehicle::{Input, Params};
 
 /// Three waves, grip and command limits, and a two-source powertrain.
@@ -7,26 +8,44 @@ use vms_vehicle::{Input, Params};
 pub(super) struct ProgramPacket([[f32; 8]; 5]);
 
 impl ProgramPacket {
+    /// As in `Packet::new`, a new setting does not compile until it is packed.
     pub fn new(p: &Params, u: &Input) -> Result<Self, String> {
         let Some(program) = u.controls.program else {
             return Ok(Self([[0.; 8]; 5]));
         };
+        let Program {
+            // Packed with the ramp that replaces a missing one.
+            steer_wave: _,
+            drive_wave: _,
+            brake_wave: _,
+            rear_brake_ratio,
+            pedal,
+            grip,
+            grip_after,
+        } = program;
         let mut rows = [[0.; 8]; 5];
         rows[..3].copy_from_slice(&u.controls.waves().map(|w| w.packed()));
-        let (start, rise, after) = program.grip_after.map_or((0., 1., program.grip), |change| {
-            (change.start_s, change.rise_s, change.grip)
+        let after = grip_after.unwrap_or(GripChange {
+            start_s: 0.,
+            rise_s: 1.,
+            grip,
         });
+        let GripChange {
+            start_s,
+            rise_s,
+            grip: last,
+        } = after;
         rows[3] = [
-            program.grip[0],
-            program.grip[1],
-            after[0],
-            after[1],
-            start,
-            rise,
-            program.rear_brake_ratio,
-            program.pedal,
+            grip[0],
+            grip[1],
+            last[0],
+            last[1],
+            start_s,
+            rise_s,
+            rear_brake_ratio,
+            pedal,
         ];
-        if program.pedal > 0. {
+        if pedal > 0. {
             rows[4] = p
                 .design
                 .ok_or("GPU pedal requires vehicle design")?
