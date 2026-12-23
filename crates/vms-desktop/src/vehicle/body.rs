@@ -1,12 +1,11 @@
-//! Drawn shapes of the six vehicle kinds and of the reference electric CUV. These are original
-//! designs, not scans or tracings of any production vehicle, and they do not feed the vehicle model.
-//! The mesh and the shader read the same record, so windows, lamps and wheel openings stay aligned.
-use super::look::{Bed, Corners, Grille, HeadLamp, Look, TailLamp, edge};
-use glam::{Vec3, vec3};
-use vms_vehicle::{
-    Params, VehicleKind,
-    catalog::{Design, Size, Variant},
+//! Body of the 3D view. The mesh and the shader read the same record, so windows, lamps and wheel
+//! openings stay aligned.
+use super::{
+    Vehicle,
+    look::{Bed, Corners, Grille, HeadLamp, Look, TailLamp, edge},
 };
+use glam::{Vec3, vec3};
+use vms_vehicle::{Params, VehicleKind};
 
 type Keys = &'static [(f32, f32)];
 
@@ -44,33 +43,15 @@ pub struct Body {
     pub rows: &'static [f32],
     pub shelf: bool,
     pub look: Look,
-    /// Dimensions the shape was drawn for.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub listed: Size,
 }
 
 impl Body {
     pub fn of(kind: VehicleKind) -> &'static Self {
-        match kind {
-            VehicleKind::Sedan => &SEDAN,
-            VehicleKind::Suv => &SUV,
-            VehicleKind::Hatchback => &HATCHBACK,
-            VehicleKind::Sport => &SPORT,
-            VehicleKind::Minivan => &MINIVAN,
-            VehicleKind::Pickup => &PICKUP,
-        }
+        &Vehicle::of(kind).body
     }
     /// Body of the simulated vehicle.
     pub fn for_params(params: &Params) -> &'static Self {
-        match params.design.and_then(|d| d.variant) {
-            Some(Variant::Ioniq5) => &REFERENCE,
-            None => Self::of(params.vehicle_kind()),
-        }
-    }
-    #[cfg(test)]
-    pub fn all() -> impl Iterator<Item = (&'static str, &'static Self)> {
-        let kinds = VehicleKind::ALL.map(|k| (k.id(), Self::of(k)));
-        kinds.into_iter().chain([("reference", &REFERENCE)])
+        &Vehicle::for_params(params).body
     }
     fn peak(keys: Keys) -> f32 {
         keys.iter().map(|k| k.1).fold(0.0, f32::max)
@@ -92,7 +73,7 @@ impl Body {
     pub fn belt_height(&self) -> f32 {
         Self::peak(self.belt)
     }
-    /// Reference x to the x of a vehicle with these axle positions, as in `place` of the shader.
+    /// Reference x to the x of a vehicle with these axle positions, as in `stretched` of the shader.
     pub fn fit(&self, x: f32, front: f32, rear: f32) -> f32 {
         let [f, r] = self.axle;
         if x > f {
@@ -113,7 +94,7 @@ impl Body {
     }
 }
 
-static SEDAN: Body = Body {
+pub(super) const SEDAN: Body = Body {
     axle: [1.2, -1.6],
     wheel_radius: 0.32,
     arch: 0.376,
@@ -251,10 +232,9 @@ static SEDAN: Body = Body {
         cladding: 0.0,
         plate: 0.685,
     },
-    listed: VehicleKind::Sedan.size(),
 };
 
-static SUV: Body = Body {
+pub(super) const SUV: Body = Body {
     axle: [1.2, -1.55],
     wheel_radius: 0.36,
     arch: 0.428,
@@ -387,13 +367,12 @@ static SUV: Body = Body {
         cladding: 0.042,
         plate: 0.72,
     },
-    listed: VehicleKind::Suv.size(),
 };
 
 /// Drawn for the reference electric CUV. Only its outer dimensions, wheelbase, track and wheels
 /// follow the published figures; the shape is an original angular design without any marks, lamp
 /// patterns or creases of the production car.
-static REFERENCE: Body = Body {
+pub(super) const REFERENCE: Body = Body {
     axle: [1.2, -1.8],
     wheel_radius: 0.37055,
     arch: 0.432,
@@ -527,10 +506,9 @@ static REFERENCE: Body = Body {
         cladding: 0.034,
         plate: 0.70,
     },
-    listed: Design::ioniq5().size(),
 };
 
-static HATCHBACK: Body = Body {
+pub(super) const HATCHBACK: Body = Body {
     axle: [1.2, -1.4],
     wheel_radius: 0.31,
     arch: 0.368,
@@ -663,10 +641,9 @@ static HATCHBACK: Body = Body {
         cladding: 0.0,
         plate: 0.65,
     },
-    listed: VehicleKind::Hatchback.size(),
 };
 
-static SPORT: Body = Body {
+pub(super) const SPORT: Body = Body {
     axle: [1.2, -1.48],
     wheel_radius: 0.335,
     arch: 0.384,
@@ -803,10 +780,9 @@ static SPORT: Body = Body {
         cladding: 0.0,
         plate: 0.63,
     },
-    listed: VehicleKind::Sport.size(),
 };
 
-static MINIVAN: Body = Body {
+pub(super) const MINIVAN: Body = Body {
     axle: [1.2, -1.85],
     wheel_radius: 0.35,
     arch: 0.408,
@@ -939,10 +915,9 @@ static MINIVAN: Body = Body {
         cladding: 0.0,
         plate: 0.76,
     },
-    listed: VehicleKind::Minivan.size(),
 };
 
-static PICKUP: Body = Body {
+pub(super) const PICKUP: Body = Body {
     axle: [1.2, -2.25],
     wheel_radius: 0.39,
     arch: 0.462,
@@ -1080,5 +1055,4 @@ static PICKUP: Body = Body {
         cladding: 0.030,
         plate: 0.80,
     },
-    listed: VehicleKind::Pickup.size(),
 };

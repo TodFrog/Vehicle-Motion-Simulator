@@ -18,7 +18,8 @@ fn mesh_line(m: &Mesh) -> String {
 fn geometry() -> String {
     let mut out = String::new();
     let mut add = |name: &str, text: String| writeln!(out, "{name}: {text}").unwrap();
-    for (name, body) in Body::all() {
+    for (name, vehicle) in Vehicle::all() {
+        let body = &vehicle.body;
         let car = Car::new(body, [0.3, 0.2, 0.1]);
         let look = floats(body.style().as_flattened());
         let text = mesh_line(&car.mesh);

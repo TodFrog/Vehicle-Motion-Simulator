@@ -862,7 +862,7 @@ fn picture(ui: &Ui, r: Rect, texture: Option<TextureId>, params: &Params) {
             let all = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
             p.image(id, r, all, Color32::WHITE);
         }
-        None => vehicle::paint_params(&p, r.shrink(8.), params, true),
+        None => vehicle::Vehicle::for_params(params).paint(&p, r.shrink(8.)),
     }
 }
 

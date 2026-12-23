@@ -1,28 +1,8 @@
-//! Side-view drawings of the six vehicle kinds and of the reference electric CUV, painted with
-//! egui shapes only. They are original designs. The wheelbase and wheel size come from the vehicle
+//! Side views, painted with egui shapes only. The wheelbase and wheel size come from the vehicle
 //! catalog.
+use super::Vehicle;
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
-use std::{
-    f32::consts::{PI, TAU},
-    sync::OnceLock,
-};
-use vms_vehicle::{
-    Params, VehicleKind,
-    catalog::{Size, Variant},
-};
-
-/// Default body colour, shared with the 3D view.
-pub fn color(kind: VehicleKind) -> Color32 {
-    let [r, g, b] = match kind {
-        VehicleKind::Sedan => [174, 182, 193],
-        VehicleKind::Suv => [74, 130, 116],
-        VehicleKind::Hatchback => [70, 132, 214],
-        VehicleKind::Sport => [208, 48, 58],
-        VehicleKind::Minivan => [222, 219, 208],
-        VehicleKind::Pickup => [112, 124, 160],
-    };
-    Color32::from_rgb(r, g, b)
-}
+use std::f32::consts::{PI, TAU};
 
 /// Metres from the front axle, x forward and z up. `true` marks a corner, other points are smoothed.
 type Path = &'static [(f32, f32, bool)];
@@ -31,7 +11,7 @@ type Path = &'static [(f32, f32, bool)];
 /// Edges are given at the window line and move by the lean per metre of height.
 type Pane = [f32; 4];
 
-struct Art {
+pub struct SideView {
     /// Closed outline from the lower front corner over the roof to the lower rear corner.
     outline: Path,
     /// Window line heights at the front axle and per metre towards the front.
@@ -78,18 +58,7 @@ struct BedSide {
     rim_rear: f32,
 }
 
-fn art(kind: VehicleKind) -> &'static Art {
-    match kind {
-        VehicleKind::Sedan => &SEDAN,
-        VehicleKind::Suv => &SUV,
-        VehicleKind::Hatchback => &HATCHBACK,
-        VehicleKind::Sport => &SPORT,
-        VehicleKind::Minivan => &MINIVAN,
-        VehicleKind::Pickup => &PICKUP,
-    }
-}
-
-static SEDAN: Art = Art {
+pub(super) const SEDAN: SideView = SideView {
     outline: &[
         (0.62, 0.18, true),
         (0.82, 0.21, false),
@@ -141,7 +110,7 @@ static SEDAN: Art = Art {
     bed: None,
 };
 
-static SUV: Art = Art {
+pub(super) const SUV: SideView = SideView {
     outline: &[
         (0.62, 0.28, true),
         (0.84, 0.32, false),
@@ -187,7 +156,7 @@ static SUV: Art = Art {
     bed: None,
 };
 
-static HATCHBACK: Art = Art {
+pub(super) const HATCHBACK: SideView = SideView {
     outline: &[
         (0.56, 0.19, true),
         (0.75, 0.22, false),
@@ -238,7 +207,7 @@ static HATCHBACK: Art = Art {
     bed: None,
 };
 
-static SPORT: Art = Art {
+pub(super) const SPORT: SideView = SideView {
     outline: &[
         (0.62, 0.135, true),
         (0.84, 0.155, false),
@@ -289,7 +258,7 @@ static SPORT: Art = Art {
     bed: None,
 };
 
-static MINIVAN: Art = Art {
+pub(super) const MINIVAN: SideView = SideView {
     outline: &[
         (0.62, 0.21, true),
         (0.86, 0.24, false),
@@ -335,7 +304,7 @@ static MINIVAN: Art = Art {
     bed: None,
 };
 
-static PICKUP: Art = Art {
+pub(super) const PICKUP: SideView = SideView {
     outline: &[
         (0.66, 0.40, true),
         (0.90, 0.42, false),
@@ -384,7 +353,7 @@ static PICKUP: Art = Art {
 };
 
 /// Same original shape as the 3D body of the reference electric CUV, without any marks.
-static REFERENCE: Art = Art {
+pub(super) const REFERENCE: SideView = SideView {
     outline: &[
         (0.50, 0.20, true),
         (0.72, 0.23, false),
@@ -628,41 +597,9 @@ impl Canvas<'_> {
     }
 }
 
-/// Paints the vehicle facing right, centred on the ground line of `rect`. Only shapes are added:
-/// the caller owns the card, the name and the interaction.
-pub fn paint(p: &Painter, rect: Rect, kind: VehicleKind, color: Color32, enabled: bool) {
-    static OUTLINES: [OnceLock<Vec<Pos2>>; VehicleKind::ALL.len()] =
-        [const { OnceLock::new() }; VehicleKind::ALL.len()];
-    let a = art(kind);
-    let outline = OUTLINES[kind as usize].get_or_init(|| smooth(a.outline));
-    draw(p, rect, a, outline, kind.size(), color, enabled);
-}
-
-/// Paints the vehicle of these parameters like `paint`, in its default colour. The reference
-/// vehicle has its own drawing, every other one that of its kind.
-pub fn paint_params(p: &Painter, rect: Rect, params: &Params, enabled: bool) {
-    static OUTLINE: OnceLock<Vec<Pos2>> = OnceLock::new();
-    let kind = params.vehicle_kind();
-    match params.design.and_then(|d| d.variant) {
-        Some(Variant::Ioniq5) => {
-            let a = &REFERENCE;
-            let outline = OUTLINE.get_or_init(|| smooth(a.outline));
-            let size = params.vehicle_size();
-            draw(p, rect, a, outline, size, color(kind), enabled);
-        }
-        None => paint(p, rect, kind, color(kind), enabled),
-    }
-}
-
-fn draw(
-    p: &Painter,
-    rect: Rect,
-    a: &Art,
-    outline: &[Pos2],
-    size: Size,
-    color: Color32,
-    enabled: bool,
-) {
+pub fn paint(p: &Painter, rect: Rect, vehicle: &Vehicle, enabled: bool) {
+    let (a, size, color) = (&vehicle.side, vehicle.size, vehicle.color);
+    let outline = vehicle.outline.get_or_init(|| smooth(a.outline));
     if rect.width() < 8.0 || rect.height() < 8.0 {
         return;
     }
@@ -1026,6 +963,7 @@ fn wheel(c: &Canvas<'_>, x: f32, r: f32, spokes: usize, fine: bool) {
 mod tests {
     use super::*;
     use eframe::egui::{self, Context, RawInput};
+    use vms_vehicle::{VehicleKind, catalog::Design};
 
     #[test]
     fn the_reference_vehicle_has_its_own_drawing_in_its_listed_size() {
@@ -1039,7 +977,8 @@ mod tests {
         };
         let params = vms_vehicle::ioniq5();
         let size = params.vehicle_size();
-        let outline = smooth(REFERENCE.outline);
+        let car = Vehicle::for_params(&params);
+        let outline = smooth(car.side.outline);
         let (tail, nose, roof) = outline.iter().fold((0.0_f32, 0.0_f32, 0.0_f32), |s, p| {
             (s.0.min(p.x), s.1.max(p.x), s.2.max(p.y))
         });
@@ -1053,23 +992,25 @@ mod tests {
         for (w, h) in [(160.0, 60.0), (280.0, 100.0), (90.0, 80.0), (104.0, 44.0)] {
             let rect = Rect::from_min_size(pos2(20.0, 30.0), vec2(w, h));
             for enabled in [false, true] {
-                let own = shapes(rect, &|p, r| paint_params(p, r, &params, enabled));
+                let own = shapes(rect, &|p, r| paint(p, r, car, enabled));
                 assert!(own.len() > 30);
                 for shape in &own {
                     let bounds = shape.visual_bounding_rect();
                     assert!(rect.expand(1.0).contains_rect(bounds), "{bounds:?}");
                 }
-                let suv = VehicleKind::Suv;
-                let shared = shapes(rect, &|p, r| paint(p, r, suv, color(suv), enabled));
+                let suv = Vehicle::of(VehicleKind::Suv);
+                let shared = shapes(rect, &|p, r| paint(p, r, suv, enabled));
                 assert!(own != shared);
-                // Without the variant the drawing of the kind is used, unchanged.
-                for kind in VehicleKind::ALL {
-                    let plain = vms_vehicle::catalog::Design::standard(kind).params();
-                    let new = shapes(rect, &|p, r| paint_params(p, r, &plain, enabled));
-                    let old = shapes(rect, &|p, r| paint(p, r, kind, color(kind), enabled));
-                    assert!(new == old, "{kind:?}");
-                }
             }
+        }
+    }
+
+    #[test]
+    fn a_vehicle_without_a_variant_has_the_drawing_of_its_kind() {
+        for kind in VehicleKind::ALL {
+            let plain = Design::standard(kind).params();
+            let own = Vehicle::for_params(&plain);
+            assert!(std::ptr::eq(own, Vehicle::of(kind)), "{kind:?}");
         }
     }
 
@@ -1078,7 +1019,7 @@ mod tests {
         let ctx = Context::default();
         for kind in VehicleKind::ALL {
             let size = kind.size();
-            let outline = smooth(art(kind).outline);
+            let outline = smooth(Vehicle::of(kind).side.outline);
             let (tail, nose, roof) = outline.iter().fold((0.0_f32, 0.0_f32, 0.0_f32), |s, p| {
                 (s.0.min(p.x), s.1.max(p.x), s.2.max(p.y))
             });
@@ -1097,7 +1038,7 @@ mod tests {
                     let rect = Rect::from_min_size(pos2(20.0, 30.0), vec2(w, h));
                     let out = ctx.run(RawInput::default(), |ctx| {
                         let layer = egui::LayerId::background();
-                        paint(&ctx.layer_painter(layer), rect, kind, color(kind), enabled);
+                        paint(&ctx.layer_painter(layer), rect, Vehicle::of(kind), enabled);
                     });
                     assert!(out.shapes.len() > 30);
                     for shape in out.shapes {

@@ -13,7 +13,7 @@ mod surface;
 mod things;
 mod uniforms;
 
-use crate::vehicle::Body;
+use crate::vehicle::{Body, Vehicle};
 use camera::{Camera, FARTHEST, FARTHEST_ON_MAP, Framing};
 pub use camera::{VIEWS, View};
 use eframe::{egui, egui_wgpu::RenderState};
@@ -348,7 +348,7 @@ impl Scene {
             frame.divide = vec4(d.start, d.step, if d.exact { 1.0 } else { 2.0 }, 0.0);
             frame.middle = d.y;
         }
-        frame.paint = Vec3::from(paint(case.params.vehicle_kind())).extend(1.0);
+        frame.paint = Vec3::from(paint(&case.params)).extend(1.0);
         if let Some(s) = &self.sensor {
             let (sin, cos) = v.yaw.sin_cos();
             let [x, y, z] = s.origin_m.map(|v| v as f32);
@@ -417,8 +417,8 @@ impl Scene {
     }
 }
 
-fn paint(kind: VehicleKind) -> [f32; 3] {
-    let c = egui::Rgba::from(crate::vehicle::color(kind));
+fn paint(params: &Params) -> [f32; 3] {
+    let c = egui::Rgba::from(Vehicle::for_params(params).color);
     [c.r(), c.g(), c.b()]
 }
 
@@ -443,7 +443,7 @@ fn draw(
     now: &Drawn,
     road: Option<&road::Road>,
 ) {
-    let color = paint(case.params.vehicle_kind());
+    let color = paint(&case.params);
     renderer.set_vehicle(device, Body::for_params(&case.params), color);
     let kinds: Vec<_> = now.actors.iter().map(|a| a.0).collect();
     renderer.set_others(device, &kinds, OTHER_PAINT);

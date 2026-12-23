@@ -2,7 +2,7 @@ use super::{
     skin::{body_point, curve, stations},
     *,
 };
-use crate::vehicle::Body;
+use crate::vehicle::{Body, Vehicle};
 use vms_vehicle::VehicleKind;
 
 fn check(mesh: &Mesh) {
@@ -18,7 +18,8 @@ fn check(mesh: &Mesh) {
 fn geometry_is_finite_and_indexed() {
     check(&Library::new().mesh);
     check(&parked(Body::of(VehicleKind::Sedan)));
-    for (kind, b) in Body::all() {
+    for (kind, vehicle) in Vehicle::all() {
+        let b = &vehicle.body;
         let car = Car::new(b, [0.4; 3]);
         check(&car.mesh);
         for v in car.mesh.vertices.as_chunks::<STRIDE>().0 {
@@ -41,7 +42,8 @@ fn geometry_is_finite_and_indexed() {
 
 #[test]
 fn shoulders_stay_below_the_roof_and_bonnet_edges() {
-    for (kind, b) in Body::all() {
+    for (kind, vehicle) in Vehicle::all() {
+        let b = &vehicle.body;
         // The nose curls under on purpose; everywhere else an overlap would fold the skin.
         for k in 0..=400 {
             let x = mix(b.ends[0], 1.5, k as f32 / 400.0);
@@ -53,7 +55,8 @@ fn shoulders_stay_below_the_roof_and_bonnet_edges() {
 
 #[test]
 fn body_covers_the_tyres() {
-    for (kind, b) in Body::all() {
+    for (kind, vehicle) in Vehicle::all() {
+        let b = &vehicle.body;
         let rows = stations(b);
         let widest = |x: f32| {
             (0..rows.len() * 4 - 3)
@@ -63,7 +66,7 @@ fn body_covers_the_tyres() {
                 .map(|p| p.y)
                 .fold(0.0, f32::max)
         };
-        let tyre = 0.5 * b.track + 0.1125 * Body::tyre(b.listed.wheel_width_m);
+        let tyre = 0.5 * b.track + 0.1125 * Body::tyre(vehicle.size.wheel_width_m);
         for axle in b.axle {
             assert!(widest(axle) > tyre, "{kind:?}: {} {tyre}", widest(axle));
         }

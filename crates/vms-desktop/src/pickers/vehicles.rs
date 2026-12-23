@@ -2,7 +2,7 @@
 use crate::{
     app::Workbench,
     ui::{form::*, icons::*, names, theme::*, widgets::*},
-    vehicle,
+    vehicle::Vehicle,
     workspace::scenario_edits,
 };
 use eframe::egui::*;
@@ -62,7 +62,7 @@ impl Workbench {
                     );
                 }
                 let drawing = rect(card.left() + 12., card.top() + 32., w - 24., h - 80.);
-                vehicle::paint(&p, drawing, kind, vehicle::color(kind), true);
+                Vehicle::of(kind).paint(&p, drawing);
                 let mass = params.sprung_mass_kg + 4. * params.unsprung_mass_kg;
                 label(
                     &p,

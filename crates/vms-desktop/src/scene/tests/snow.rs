@@ -12,8 +12,8 @@ fn no_part_of_a_vehicle_is_drawn_like_a_thing_beside_the_road() {
             .filter(|v| v[10] == Kind::Solid as u8 as f32);
         count.count()
     };
-    for (name, body) in Body::all() {
-        assert_eq!(solid(&Car::new(body, [0.5; 3]).mesh), 0, "{name}");
+    for (name, vehicle) in Vehicle::all() {
+        assert_eq!(solid(&Car::new(&vehicle.body, [0.5; 3]).mesh), 0, "{name}");
     }
     assert_eq!(solid(&things::parked()), 0);
     let boxes = [Obstacle::new("box".into(), ObstacleKind::Box, [0.; 2])];
