@@ -63,6 +63,10 @@ impl Work {
             Decision::Proceed
         }
     }
+    /// Call this right before the runs start.
+    fn check_out(&self) -> Result<()> {
+        self.out.as_deref().map_or(Ok(()), vms::check_new)
+    }
     fn save(&self, body: &Value) -> Result<()> {
         if let Some(p) = &self.out {
             let bytes = serde_json::to_vec_pretty(body)
@@ -135,6 +139,7 @@ impl Sweep {
                 "expanded input grid differs from --grid-hash",
             ));
         }
+        self.work.check_out()?;
         let report = vms_compute::execute(&grid.batch, requested, &mut self.work.callback())
             .map_err(batch::failure)?;
         if self.work.out.is_some() && self.top.is_some() {
@@ -161,6 +166,7 @@ pub(super) struct Benchmark {
 impl Benchmark {
     pub(super) fn execute(self) -> Result<Value> {
         let grid = self.work.grid()?;
+        self.work.check_out()?;
         let b = vms_compute::benchmark(
             &grid.batch,
             self.repeat,

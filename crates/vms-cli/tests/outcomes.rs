@@ -293,3 +293,34 @@ fn broken_json_is_named_as_such_for_every_model() {
     s.write("large.json", quarter.unwrap() + &" ".repeat(1024 * 1024));
     s.fail("plan large.json", 2, "INPUT_TOO_LARGE");
 }
+
+#[test]
+fn an_impossible_output_file_stops_a_sweep_before_it_starts() {
+    let s = Sandbox::new();
+    s.case("car.json", "full/bump.json", &[]);
+    let axis = "car.json --axis /speed_kmh=29,30 --progress";
+    for command in ["sweep --backend cpu", "benchmark"] {
+        let out = s.output(&format!("{command} {axis} --out missing/grid.json"));
+        let body = parse(&out.stdout);
+        assert_eq!(out.status.code(), Some(6), "{body}");
+        assert_eq!(body["error"]["code"], "IO_ERROR");
+        assert_eq!(body["error"]["path"], "missing/grid.json");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{command}");
+    }
+}
+
+#[test]
+fn a_failed_sweep_leaves_no_output_file() {
+    let s = Sandbox::new();
+    s.case(
+        "spin.json",
+        "full/bump.json",
+        &[
+            ("/vehicle/mu", json!(0.05)),
+            ("/controls", json!({"rear_drive_nm":3000,"ramp_s":0.01})),
+        ],
+    );
+    let sweep = "sweep spin.json --axis /speed_kmh=30 --backend cpu --out grid.json";
+    s.fail(sweep, 5, "NUMERICAL_FAILURE");
+    assert!(!s.0.path().join("grid.json").exists());
+}

@@ -122,6 +122,13 @@ pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     create_new(path, |file| file.write_all(bytes))
 }
 
+/// Checks that `write_new` can create this file, before long work whose result
+/// would be lost otherwise. Leaves nothing behind.
+pub fn check_new(path: &Path) -> Result<()> {
+    create_new(path, |_| Ok(()))?;
+    std::fs::remove_file(path).map_err(|e| Error::io(e).at(path.display()))
+}
+
 /// Creates a file and fills it. An incomplete file is removed, so that the
 /// same command can be repeated.
 fn create_new(path: &Path, fill: impl FnOnce(&mut File) -> std::io::Result<()>) -> Result<()> {
