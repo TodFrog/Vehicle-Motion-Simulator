@@ -20,6 +20,17 @@ fn choice<T: Copy + Send + Sync + 'static>(
     })
 }
 
+/// The body classes with their common equipment, then the reference cars.
+fn vehicle() -> impl TypedValueParser<Value = Design> {
+    let classes = VehicleKind::ALL.map(|kind| (kind.id(), Design::standard(kind)));
+    let references = [("ioniq5", Design::ioniq5())];
+    let all: Vec<_> = classes.into_iter().chain(references).collect();
+    PossibleValuesParser::new(all.iter().map(|v| v.0)).map(move |name| {
+        let found = all.iter().find(|v| v.0 == name);
+        found.expect("listed identifier").1
+    })
+}
+
 /// Create a full-car case from catalog choices, on stdout or in a new file.
 #[derive(Args)]
 pub(crate) struct Create {
@@ -27,8 +38,8 @@ pub(crate) struct Create {
     #[arg(long)]
     scenario: String,
     /// Vehicle class or a reference variant, e.g. ioniq5.
-    #[arg(long, default_value = "sedan", value_parser = ["sedan","suv","hatchback","sport","minivan","pickup","ioniq5"])]
-    vehicle: String,
+    #[arg(long, default_value = "sedan", value_parser = vehicle())]
+    vehicle: Design,
     #[arg(long, value_parser = choice(&Ride::ALL, Ride::id))]
     ride: Option<Ride>,
     /// torsion_beam and leaf_axle are rear only.
@@ -94,16 +105,7 @@ impl Create {
             )
             .at("--scenario")
         })?;
-        let mut design = if self.vehicle == "ioniq5" {
-            Design::ioniq5()
-        } else {
-            Design::standard(
-                VehicleKind::ALL
-                    .into_iter()
-                    .find(|v| v.id() == self.vehicle)
-                    .expect("checked vehicle class"),
-            )
-        };
+        let mut design = self.vehicle;
         design.ride = self.ride.unwrap_or(design.ride);
         design.power = self.power.unwrap_or(design.power);
         design.driven = self.drive.unwrap_or(design.driven);
