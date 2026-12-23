@@ -180,8 +180,7 @@ impl Map {
             Command::Inspect { map } => {
                 let m = read(&map)?;
                 let roads=m.roads.iter().map(|r|{
-                let length=r.centerline.windows(2).map(|w|(w[1][0]-w[0][0]).hypot(w[1][1]-w[0][1])).sum::<f64>();
-                json!({"id":r.id,"name":r.name,"points":r.centerline.len(),"start_m":r.centerline.first(),"end_m":r.centerline.last(),"length_m":length,"width_m":r.width_m,"lanes":r.lanes,"one_way":r.one_way})
+                json!({"id":r.id,"name":r.name,"points":r.centerline.len(),"start_m":r.centerline.first(),"end_m":r.centerline.last(),"length_m":r.length_m(),"width_m":r.width_m,"lanes":r.lanes,"one_way":r.one_way})
             }).collect::<Vec<_>>();
                 Ok(reply::body(
                     "map-inspect",

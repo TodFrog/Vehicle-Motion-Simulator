@@ -154,23 +154,14 @@ impl LabInit {
             let m = map
                 .as_mut()
                 .ok_or_else(|| invalid("--route requires --map"))?;
-            let i = m
-                .roads
-                .iter()
-                .position(|road| road.id == *id)
-                .ok_or_else(|| invalid("unknown road id").at("--route"))?;
-            let start = if self.reverse {
-                m.roads[i].centerline.len() - 1
-            } else {
-                0
-            };
-            m.align_road(i, start, self.reverse)
-                .map_err(|e| invalid(e).at("--route"))?;
-            notes.push("The selected road defines the origin and heading. Pure pursuit replaces steering. Inputs for speed and braking are preserved.".into());
-            Some(vms_lab::map::Route {
+            let route = vms_lab::map::Route {
                 road_id: id.clone(),
                 reverse: self.reverse,
-            })
+            };
+            m.align_route(&route)
+                .map_err(|e| invalid(e).at("--route"))?;
+            notes.push("The selected road defines the origin and heading. Pure pursuit replaces steering. Inputs for speed and braking are preserved.".into());
+            Some(route)
         } else {
             None
         };

@@ -265,6 +265,27 @@ fn route_steering_respects_the_ecu_delay_and_ends_without_teleport() {
     assert_eq!(out.frames.last().unwrap().commands.steer_rad, [0.; 4]);
 }
 #[test]
+fn a_route_starts_at_the_first_point_in_its_direction() {
+    let route = |id: &str, reverse| Route {
+        road_id: id.into(),
+        reverse,
+    };
+    let sample = Map::sample();
+    assert_eq!(sample.roads[1].length_m(), 110.);
+    for (reverse, start) in [(false, 0), (true, sample.roads[0].centerline.len() - 1)] {
+        let mut by_route = sample.clone();
+        by_route.align_route(&route("main", reverse)).unwrap();
+        let mut by_point = sample.clone();
+        by_point.align_road(0, start, reverse).unwrap();
+        assert_eq!(by_route, by_point);
+    }
+    let mut map = sample.clone();
+    let missing = map.align_route(&route("missing", false));
+    assert_eq!(missing, Err("unknown road id".into()));
+    assert_eq!(map, sample);
+}
+
+#[test]
 fn inconsistent_routes_are_rejected_and_a_reversed_route_can_be_aligned() {
     let mut lab = junction();
     let c = case();

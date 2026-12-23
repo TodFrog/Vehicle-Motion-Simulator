@@ -1,4 +1,4 @@
-use super::{Map, valid_point};
+use super::{Map, Route, valid_point};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -137,6 +137,21 @@ impl Map {
         Ok(())
     }
 
+    /// Puts the origin at the start of the route, with +x in its direction.
+    pub fn align_route(&mut self, route: &Route) -> Result<(), String> {
+        let mut roads = self.roads.iter();
+        let road = roads
+            .position(|road| road.id == route.road_id)
+            .ok_or("unknown road id")?;
+        let start = if route.reverse {
+            self.roads[road].centerline.len().saturating_sub(1)
+        } else {
+            0
+        };
+        self.align_road(road, start, route.reverse)
+    }
+
+    /// Puts the origin at a point of the road, with +x along the road.
     pub fn align_road(
         &mut self,
         road_index: usize,

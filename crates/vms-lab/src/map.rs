@@ -20,6 +20,8 @@ pub struct Route {
 pub const MAX_POINTS: usize = 50_000;
 pub const MAX_OBSTACLES: usize = 128;
 pub const MAX_COORD_M: f64 = 20_000.;
+/// Neighbouring points of a road that are closer give no direction.
+pub const MIN_SEGMENT_M: f64 = 0.01;
 /// Characters in the name of a road.
 const MAX_NAME: usize = 512;
 pub const OSM_ATTRIBUTION: &str =
@@ -70,6 +72,10 @@ impl Road {
             one_way: false,
         }
     }
+
+    pub fn length_m(&self) -> f64 {
+        segments_m(&self.centerline).sum()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -109,6 +115,16 @@ impl Obstacle {
             size_m: kind.size_m(),
         }
     }
+}
+
+/// The distances between neighbouring points.
+fn segments_m(line: &[[f64; 2]]) -> impl Iterator<Item = f64> {
+    line.windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+}
+
+fn too_dense(line: &[[f64; 2]]) -> bool {
+    segments_m(line).any(|length| length < MIN_SEGMENT_M)
 }
 
 fn valid_point(p: [f64; 2]) -> bool {
@@ -193,12 +209,10 @@ impl Map {
             }
             if r.centerline.len() < 2
                 || !r.centerline.iter().copied().all(valid_point)
-                || r.centerline
-                    .windows(2)
-                    .any(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) < 0.01)
+                || too_dense(&r.centerline)
             {
                 return Err(format!(
-                    "Road {} needs at least two points within ±{MAX_COORD_M} m, adjacent points ≥0.01 m apart",
+                    "Road {} needs at least two points within ±{MAX_COORD_M} m, adjacent points ≥{MIN_SEGMENT_M} m apart",
                     r.id
                 ));
             }

@@ -1,6 +1,6 @@
 use super::{
     MAX_NAME, MAX_POINTS, MAX_ROADS, Map, OSM_ATTRIBUTION, Origin, OsmMetadata, Road,
-    coordinates::valid_geo,
+    coordinates::valid_geo, too_dense,
 };
 use quick_xml::{
     Reader,
@@ -188,10 +188,7 @@ impl Dataset {
                 .iter()
                 .map(|&p| base.to_local(p))
                 .collect::<Result<Vec<_>, _>>()?;
-            if centerline
-                .windows(2)
-                .any(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) < 0.01)
-            {
+            if too_dense(&centerline) {
                 meta.skipped_degenerate += 1;
                 continue;
             }
