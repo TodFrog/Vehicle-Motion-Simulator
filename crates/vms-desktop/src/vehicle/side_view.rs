@@ -48,6 +48,34 @@ struct Art {
     tail: &'static [(f32, f32)],
     mirror: [f32; 2],
     spokes: usize,
+    /// Dark cladding around the wheel openings instead of a painted lip.
+    clad: bool,
+    roof: Roof,
+    wing: Option<Wing>,
+    bed: Option<BedSide>,
+}
+
+/// What stands on the roof.
+enum Roof {
+    Plain,
+    Rails,
+    /// Line above the rear window.
+    Spoiler([(f32, f32); 3]),
+}
+
+/// Rear wing on the boot.
+struct Wing {
+    stand: [(f32, f32); 4],
+    blade: [(f32, f32); 3],
+}
+
+/// Cargo bed of a high vehicle, which also gets side steps and bright bumpers.
+struct BedSide {
+    /// Upper end of the gap behind the cabin.
+    gap: (f32, f32),
+    /// Front end of the upper edge, and the height of its rear end.
+    rim: (f32, f32),
+    rim_rear: f32,
 }
 
 fn art(kind: VehicleKind) -> &'static Art {
@@ -107,6 +135,10 @@ static SEDAN: Art = Art {
     ],
     mirror: [-0.60, 1.00],
     spokes: 5,
+    clad: false,
+    roof: Roof::Plain,
+    wing: None,
+    bed: None,
 };
 
 static SUV: Art = Art {
@@ -149,6 +181,10 @@ static SUV: Art = Art {
     tail: &[(-3.60, 1.06), (-3.30, 1.045), (-3.34, 0.93), (-3.71, 0.92)],
     mirror: [-0.62, 1.12],
     spokes: 6,
+    clad: true,
+    roof: Roof::Rails,
+    wing: None,
+    bed: None,
 };
 
 static HATCHBACK: Art = Art {
@@ -196,6 +232,10 @@ static HATCHBACK: Art = Art {
     ],
     mirror: [-0.60, 1.03],
     spokes: 5,
+    clad: false,
+    roof: Roof::Plain,
+    wing: None,
+    bed: None,
 };
 
 static SPORT: Art = Art {
@@ -240,6 +280,13 @@ static SPORT: Art = Art {
     ],
     mirror: [-0.92, 0.905],
     spokes: 10,
+    clad: false,
+    roof: Roof::Plain,
+    wing: Some(Wing {
+        stand: [(-3.36, 0.93), (-3.29, 0.93), (-3.33, 1.08), (-3.40, 1.08)],
+        blade: [(-3.16, 1.075), (-3.34, 1.085), (-3.55, 1.125)],
+    }),
+    bed: None,
 };
 
 static MINIVAN: Art = Art {
@@ -282,6 +329,10 @@ static MINIVAN: Art = Art {
     tail: &[(-4.015, 1.36), (-3.90, 1.36), (-3.94, 0.90), (-4.14, 0.90)],
     mirror: [-0.42, 1.10],
     spokes: 7,
+    clad: false,
+    roof: Roof::Rails,
+    wing: None,
+    bed: None,
 };
 
 static PICKUP: Art = Art {
@@ -322,6 +373,14 @@ static PICKUP: Art = Art {
     tail: &[(-4.605, 1.15), (-4.47, 1.15), (-4.48, 0.84), (-4.625, 0.84)],
     mirror: [-0.66, 1.26],
     spokes: 6,
+    clad: true,
+    roof: Roof::Plain,
+    wing: None,
+    bed: Some(BedSide {
+        gap: (-2.645, 1.225),
+        rim: (-2.70, 1.228),
+        rim_rear: 1.236,
+    }),
 };
 
 /// Same original shape as the 3D body of the reference electric CUV, without any marks.
@@ -373,6 +432,10 @@ static REFERENCE: Art = Art {
     ],
     mirror: [-0.54, 0.98],
     spokes: 10,
+    clad: true,
+    roof: Roof::Spoiler([(-2.92, 1.530), (-3.08, 1.528), (-3.21, 1.508)]),
+    wing: None,
+    bed: None,
 };
 
 fn mix(a: f32, b: f32, t: f32) -> f32 {
@@ -572,7 +635,7 @@ pub fn paint(p: &Painter, rect: Rect, kind: VehicleKind, color: Color32, enabled
         [const { OnceLock::new() }; VehicleKind::ALL.len()];
     let a = art(kind);
     let outline = OUTLINES[kind as usize].get_or_init(|| smooth(a.outline));
-    draw(p, rect, Some(kind), a, outline, kind.size(), color, enabled);
+    draw(p, rect, a, outline, kind.size(), color, enabled);
 }
 
 /// Paints the vehicle of these parameters like `paint`, in its default colour. The reference
@@ -585,18 +648,15 @@ pub fn paint_params(p: &Painter, rect: Rect, params: &Params, enabled: bool) {
             let a = &REFERENCE;
             let outline = OUTLINE.get_or_init(|| smooth(a.outline));
             let size = params.vehicle_size();
-            draw(p, rect, None, a, outline, size, color(kind), enabled);
+            draw(p, rect, a, outline, size, color(kind), enabled);
         }
         None => paint(p, rect, kind, color(kind), enabled),
     }
 }
 
-/// Without a kind this is the reference vehicle.
-#[allow(clippy::too_many_arguments)]
 fn draw(
     p: &Painter,
     rect: Rect,
-    kind: Option<VehicleKind>,
     a: &Art,
     outline: &[Pos2],
     size: Size,
@@ -655,36 +715,25 @@ fn draw(
         Color32::from_rgb(9, 11, 14),
     );
 
-    if kind == Some(VehicleKind::Sport) {
-        let wing = Color32::from_rgb(74, 81, 91);
-        c.convex(
-            &[(-3.36, 0.93), (-3.29, 0.93), (-3.33, 1.08), (-3.40, 1.08)],
-            wing,
-        );
-        c.line(
-            &[(-3.16, 1.075), (-3.34, 1.085), (-3.55, 1.125)],
-            0.035,
-            wing,
-        );
+    if let Some(wing) = &a.wing {
+        let tone = Color32::from_rgb(74, 81, 91);
+        c.convex(&wing.stand, tone);
+        c.line(&wing.blade, 0.035, tone);
     }
-    if kind.is_none() {
-        // Roof spoiler above the rear window
-        c.line(
-            &[(-2.92, 1.530), (-3.08, 1.528), (-3.21, 1.508)],
-            0.036,
-            shade(color, 0.80),
-        );
-    }
-    if matches!(kind, Some(VehicleKind::Suv | VehicleKind::Minivan)) {
-        let rail: Vec<(f32, f32)> = (0..=20)
-            .map(|k| {
-                let t = k as f32 / 20.0;
-                let x = mix(-1.25, tail + 0.62, t);
-                let lift = 0.050 * (1.0 - (2.0 * t - 1.0).powi(10));
-                (x, upper(outline, x).0 + lift - 0.004)
-            })
-            .collect();
-        c.line(&rail, 0.030, Color32::from_rgb(150, 158, 168));
+    match &a.roof {
+        Roof::Plain => {}
+        Roof::Spoiler(line) => c.line(line, 0.036, shade(color, 0.80)),
+        Roof::Rails => {
+            let rail: Vec<(f32, f32)> = (0..=20)
+                .map(|k| {
+                    let t = k as f32 / 20.0;
+                    let x = mix(-1.25, tail + 0.62, t);
+                    let lift = 0.050 * (1.0 - (2.0 * t - 1.0).powi(10));
+                    (x, upper(outline, x).0 + lift - 0.004)
+                })
+                .collect();
+            c.line(&rail, 0.030, Color32::from_rgb(150, 158, 168));
+        }
     }
 
     // Painted body. The bands imitate a sky reflection above and a dark road reflection below.
@@ -823,13 +872,13 @@ fn draw(
             shade(color, 1.45),
         );
     }
-    if kind == Some(VehicleKind::Pickup) {
+    if let Some(bed) = &a.bed {
         c.line(
-            &[(-2.645, 1.225), (-2.645, a.trim)],
+            &[bed.gap, (bed.gap.0, a.trim)],
             0.026,
             Color32::from_rgb(13, 15, 19),
         );
-        c.line(&[(-2.70, 1.228), (tail + 0.06, 1.236)], 0.034, dark);
+        c.line(&[bed.rim, (tail + 0.06, bed.rim_rear)], 0.034, dark);
         c.line(
             &[(-0.62, 0.36), (rear + 0.72, 0.36)],
             0.055,
@@ -838,8 +887,7 @@ fn draw(
         let bright = Color32::from_rgb(158, 166, 176);
         c.line(&[(nose - 0.12, 0.555), (nose, 0.56)], 0.13, bright);
         c.line(&[(tail, 0.60), (tail + 0.17, 0.595)], 0.12, bright);
-    }
-    if fine && kind != Some(VehicleKind::Pickup) {
+    } else if fine {
         // Lower air intake seen edge-on
         c.line(
             &[
@@ -878,9 +926,7 @@ fn draw(
                 (x + arch * t.cos(), radius + arch * t.sin())
             })
             .collect();
-        let clad = a.trim > 0.4 || kind.is_none();
-        if clad {
-            // Rugged cladding around the opening
+        if a.clad {
             let wide: Vec<_> = points
                 .iter()
                 .map(|q| (x + (q.0 - x) * 1.10, radius + (q.1 - radius) * 1.10))
@@ -888,7 +934,7 @@ fn draw(
             c.convex(&wide, dark);
         }
         c.convex(&points, Color32::from_rgb(8, 10, 12));
-        if !clad {
+        if !a.clad {
             let lip: Vec<_> = points.into_iter().filter(|q| q.1 > a.trim).collect();
             c.line(&lip, 0.014, shade(color, 1.12));
         }
