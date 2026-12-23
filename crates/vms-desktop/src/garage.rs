@@ -148,6 +148,7 @@ enum Page {
 /// What the user chose in one frame. Carried out after the window is drawn.
 enum Act {
     Close,
+    Reload,
     Back,
     New,
     Kind(VehicleKind),
@@ -167,6 +168,8 @@ pub struct Garage {
     /// Nothing until the folder was read.
     items: Option<Vec<Item>>,
     unreadable: usize,
+    /// Why the folder could not be read the last time. The items are those of an earlier reading.
+    unread: Option<String>,
     open: bool,
     page: Page,
     /// Kind whose vehicles are listed.
@@ -185,6 +188,7 @@ impl Garage {
             root,
             items: None,
             unreadable: 0,
+            unread: None,
             open: false,
             page: Page::List,
             kind: VehicleKind::Sedan,
@@ -214,7 +218,7 @@ impl Garage {
     /// Photo of the saved vehicle with this name and body, always twice as wide as high. Files are
     /// read once and not in every frame.
     pub fn photo(&mut self, ctx: &Context, p: &Params, label: &str) -> Option<TextureId> {
-        if self.items.is_none() {
+        if self.items.is_none() && self.unread.is_none() {
             self.reload();
         }
         let item = self.items.as_mut()?.iter_mut().find(|i| {
@@ -227,14 +231,14 @@ impl Garage {
 
     fn reload(&mut self) {
         self.removing = None;
-        let listing = match self.root.as_deref().map(store::list) {
-            Some(Ok(listing)) => listing,
-            Some(Err(e)) => {
-                self.error = Some(e);
-                store::Listing::default()
+        let listing = match self.root.as_deref().map(store::list).transpose() {
+            Ok(listing) => listing.unwrap_or_default(),
+            Err(e) => {
+                self.unread = Some(e);
+                return;
             }
-            None => store::Listing::default(),
         };
+        self.unread = None;
         self.unreadable = listing.unreadable;
         // Photos of unchanged files are kept.
         let mut known = self.items.take().unwrap_or_default();
@@ -297,6 +301,7 @@ impl Garage {
         self.error = None;
         match act {
             Act::Close => self.open = false,
+            Act::Reload => self.reload(),
             Act::Back => self.page = Page::List,
             Act::New => self.page = Page::Form(Box::new(self.blank())),
             Act::Kind(kind) => {
@@ -584,13 +589,19 @@ impl Garage {
         let (saving, current, removing) = (self.root.is_some(), self.current, self.removing);
         let (kind, own) = (self.kind, current.vehicle_kind());
         let (shown, places) = (count(&self.items, kind), count(&self.items, own));
-        let notes = [self.unreadable > 0, self.error.is_some()];
+        let notes = [
+            self.unread.is_some(),
+            self.unreadable > 0,
+            self.error.is_some(),
+        ];
         let below = 62. + 26. * notes.iter().filter(|&&note| note).count() as f32;
         let high = Self::room(ui, below).min(2. * CARD_HIGH + 6.);
         if shown == 0 {
             let r = ui.allocate_space(vec2(ui.available_width(), high)).1;
             outline(ui.painter(), r, BORDER);
-            let text = if saving {
+            let text = if self.unread.is_some() {
+                "저장한 차를 확인하지 못했습니다.".to_owned()
+            } else if saving {
                 format!("{} 보관함이 비어 있습니다.", kind_name(kind))
             } else {
                 "이번 실행에서는 저장할 수 없습니다.".to_owned()
@@ -646,6 +657,14 @@ impl Garage {
                         }
                     }
                 });
+        }
+        if let Some(reason) = &self.unread {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("다시 읽기").clicked() {
+                    *act = Some(Act::Reload);
+                }
+                ui.colored_label(BAD, reason);
+            });
         }
         if self.unreadable > 0 {
             ui.colored_label(
@@ -1130,6 +1149,50 @@ mod tests {
         assert!(matches!(g.page, Page::Form(_)));
     }
 
+    fn sees(garage: &mut Garage, ctx: &Context, text: &str) -> bool {
+        let input = RawInput {
+            screen_rect: Some(rect(0., 0., 1200., 800.)),
+            ..Default::default()
+        };
+        // The first frame only finds the size of the window.
+        frame(garage, ctx, vec![]);
+        let out = ctx.run(input, |ctx| drop(garage.show(ctx)));
+        crate::testkit::texts(&out).any(|(t, ..)| t.contains(text))
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_not_an_empty_garage() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, away) = (dir.path().join("garage"), dir.path().join("away"));
+        let ctx = context();
+        store::add(&root, named("흰 자동차", VehicleKind::Suv, None)).unwrap();
+        // A file in the place of the folder
+        std::fs::rename(&root, &away).unwrap();
+        std::fs::write(&root, "").unwrap();
+        let suv = params(VehicleKind::Suv);
+        let mut g = Garage::new(Some(root.clone()));
+        g.open(&suv, None);
+        for kind in [VehicleKind::Sedan, VehicleKind::Suv] {
+            g.perform(&ctx, Act::Kind(kind));
+            assert!(!sees(&mut g, &ctx, "비어 있습니다"));
+            assert!(sees(&mut g, &ctx, "보관함을 열지 못했습니다"));
+        }
+        std::fs::remove_file(&root).unwrap();
+        std::fs::rename(&away, &root).unwrap();
+        g.perform(&ctx, Act::Reload);
+        assert!(sees(&mut g, &ctx, "흰 자동차"));
+        assert!(!sees(&mut g, &ctx, "보관함을 열지 못했습니다"));
+
+        // Vehicles that are known already stay in the list.
+        std::fs::rename(&root, &away).unwrap();
+        std::fs::write(&root, "").unwrap();
+        g.open(&suv, None);
+        g.perform(&ctx, Act::Kind(VehicleKind::Sedan));
+        g.perform(&ctx, Act::Kind(VehicleKind::Suv));
+        assert!(sees(&mut g, &ctx, "흰 자동차"));
+        assert!(sees(&mut g, &ctx, "보관함을 열지 못했습니다"));
+    }
+
     #[test]
     fn the_window_fits_small_screens() {
         let dir = tempfile::tempdir().unwrap();
@@ -1147,6 +1210,7 @@ mod tests {
                     g.perform(&ctx, Act::New);
                 }
                 g.error = Some("시험용 오류".into());
+                g.unread = Some("보관함을 열지 못했습니다: 폴더에 쓸 권한이 없습니다".into());
                 let screen = rect(0., 0., w, h);
                 let input = || RawInput {
                     screen_rect: Some(screen),
