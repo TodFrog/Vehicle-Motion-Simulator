@@ -37,7 +37,7 @@ impl Default for Driver {
 }
 
 impl Driver {
-    pub(crate) fn validate(&self, case: &Case) -> Result<(), String> {
+    pub(crate) fn check(&self, case: &Case) -> Result<(), String> {
         if !(2..=MAX_DRIVER_SAMPLES).contains(&self.samples.len()) {
             return Err(format!(
                 "driver/samples needs 2..={MAX_DRIVER_SAMPLES} recorded rows"

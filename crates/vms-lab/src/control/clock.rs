@@ -24,46 +24,63 @@ impl Default for Ecu {
     }
 }
 
+impl Ecu {
+    pub(crate) fn check(self, step_us: u32) -> Result<(), String> {
+        if !(1..=1_000_000).contains(&self.period_us) || !self.period_us.is_multiple_of(step_us) {
+            return Err("ecu/period_us must be in 1..=1000000 and a multiple of step_us".into());
+        }
+        if self.delay_us > 1_000_000 || !self.delay_us.is_multiple_of(step_us) {
+            return Err("ecu/delay_us must be in 0..=1000000 and a multiple of step_us".into());
+        }
+        if !(1..=self.period_us).contains(&self.deadline_us) {
+            return Err("ecu/deadline_us must be in 1..=period_us".into());
+        }
+        Ok(())
+    }
+}
+
+/// Without an ECU, commands are computed and take effect at every tick.
 #[derive(Default)]
 pub(crate) struct Clock {
+    ecu: Option<Ecu>,
     pending: VecDeque<(u64, Commands)>,
+    /// In effect now, and the tick that it was computed at.
     pub command: Commands,
     pub source_us: Option<u64>,
 }
 
 impl Clock {
-    pub fn due(ecu: Option<Ecu>, time_us: u64) -> bool {
-        ecu.is_none_or(|e| time_us.is_multiple_of(u64::from(e.period_us)))
+    pub fn new(ecu: Option<Ecu>) -> Self {
+        Self {
+            ecu,
+            ..Self::default()
+        }
     }
 
-    pub fn update(
-        &mut self,
-        ecu: Option<Ecu>,
-        time_us: u64,
-        stats: &mut Stats,
-        compute: impl FnOnce() -> Result<Commands, String>,
-    ) -> Result<bool, String> {
-        let due = Self::due(ecu, time_us);
-        let delay = ecu.map_or(0, |e| u64::from(e.delay_us));
-        if due {
-            let command = compute()?;
-            stats.computations += 1;
-            if ecu.is_some_and(|e| e.delay_us > e.deadline_us) {
-                stats.deadline_misses += 1;
-            }
-            self.pending.push_back((time_us, command));
+    /// Whether the controller computes at this tick.
+    pub fn due(&self, time_us: u64) -> bool {
+        let period = self.ecu.map(|e| u64::from(e.period_us));
+        period.is_none_or(|period| time_us.is_multiple_of(period))
+    }
+
+    /// Sends commands on their way.
+    pub fn issue(&mut self, time_us: u64, commands: Commands, stats: &mut Stats) {
+        stats.computations += 1;
+        if self.ecu.is_some_and(|e| e.delay_us > e.deadline_us) {
+            stats.deadline_misses += 1;
         }
-        // Fixed delay and one issue per period mean at most one arrival.
-        if self
-            .pending
-            .front()
-            .is_some_and(|(t, _)| t + delay <= time_us)
-        {
-            let (from, c) = self.pending.pop_front().expect("due command");
-            self.source_us = Some(from);
-            self.command = c;
+        self.pending.push_back((time_us, commands));
+    }
+
+    /// Applies the commands that arrive now. A fixed delay and one issue per
+    /// period mean at most one arrival.
+    pub fn deliver(&mut self, time_us: u64, stats: &mut Stats) {
+        let delay = self.ecu.map_or(0, |e| u64::from(e.delay_us));
+        let arrived = |(issued, _): &mut (u64, Commands)| *issued + delay <= time_us;
+        if let Some((issued, commands)) = self.pending.pop_front_if(arrived) {
+            self.source_us = Some(issued);
+            self.command = commands;
             stats.applications += 1;
         }
-        Ok(due)
     }
 }

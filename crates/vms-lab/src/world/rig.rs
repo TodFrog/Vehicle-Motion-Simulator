@@ -2,7 +2,7 @@
 
 use super::sensing::{Detection, Draw, Mount, Solid, name_key};
 use super::{AccOutput, Outline, Rules, World, traffic::Pose};
-use crate::control::acc::{Controller, torques};
+use crate::control::acc::Controller;
 use serde::Serialize;
 use std::collections::VecDeque;
 use vms_vehicle::ports::Commands;
@@ -75,8 +75,7 @@ pub struct Rig {
     target_keys: Vec<u64>,
     solids: Vec<Option<Solid>>,
     fixed: Vec<(Pose, [f64; 3], Solid)>,
-    /// Index of the followed sensor, and the controller.
-    acc: Option<(usize, Controller)>,
+    acc: Option<Controller>,
     /// Reused detection buffers.
     spare: Vec<Vec<Detection>>,
     frame: Frame,
@@ -85,10 +84,8 @@ pub struct Rig {
 impl Rig {
     pub fn new(world: &World, params: &Params, step_us: u32) -> Result<Self, String> {
         world.validate(step_us)?;
-        let acc = world.acc.as_ref().and_then(|acc| {
-            let sensor = world.sensors.iter().position(|s| s.id == acc.sensor)?;
-            Some((sensor, Controller::default()))
-        });
+        let acc = world.acc.as_ref();
+        let acc = acc.and_then(|acc| Controller::new(acc, &world.sensors));
         Ok(Self {
             car: Outline::of(params),
             params: *params,
@@ -215,23 +212,11 @@ impl Rig {
             }
         }
 
-        if let (Some((sensor, controller)), Some(acc)) = (&mut self.acc, &self.world.acc) {
-            let output = &self.frame.sensors[*sensor];
-            if output.fresh
-                && let Some(captured_us) = output.captured_us
-            {
-                controller.receive(
-                    captured_us,
-                    output.detections.iter().map(|d| d.measurement),
-                    &self.channels[*sensor].mount,
-                    &self.car,
-                    [state[idx::VX], state[idx::R]],
-                );
-            }
-            if time_us.is_multiple_of(u64::from(acc.period_us)) {
-                controller.update(acc, time_us, state[idx::VX]);
-            }
-            self.frame.acc = Some(controller.output);
+        if let (Some(controller), Some(acc)) = (&mut self.acc, &self.world.acc) {
+            let sensor = &self.frame.sensors[controller.sensor];
+            let mount = &self.channels[controller.sensor].mount;
+            let output = controller.step(acc, time_us, state, sensor, mount, &self.car);
+            self.frame.acc = Some(output);
         }
         Ok(&self.frame)
     }
@@ -253,7 +238,7 @@ impl Rig {
     /// Commands to hold until the next tick. Without an ACC this is `base`.
     pub fn commands(&self, base: Commands, state: &State) -> Commands {
         match &self.acc {
-            Some((_, c)) => torques(c.output.accel_mps2, base, &self.params, state),
+            Some(acc) => acc.commands(base, &self.params, state),
             None => base,
         }
     }

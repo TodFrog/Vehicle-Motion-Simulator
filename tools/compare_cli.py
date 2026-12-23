@@ -571,6 +571,48 @@ def route(vms):
             lab(vms, f"{i}.json")
 
 
+@case("session/first-error")
+def first_error(vms):
+    """Every setting that can be wrong at the same time. Each turn corrects the one that is reported."""
+    vms("map", "sample", "--out", "map.json")
+    vms(*BUMP, "--speed-kmh", 50, "--duration-s", 2, "--out", "case.json")
+    vms("lab-init", "case.json", "--scene", "follow", "--acc", "--map", "map.json", "--route", "main",
+        "--ecu-period-us", 20000, "--out", "s.json")
+    body = json.loads((vms.home / "s.json").read_bytes())
+    inside = body["lab"]
+    world, ecu = inside["world"], inside["ecu"]
+    row = {"time_s": 0, "steering": 0, "throttle": 0, "brake": 0}
+    driver = inside["driver"] = {"max_brake_nm": 1500, "rear_brake_ratio": 1}
+    drop, corrections = object(), []
+
+    def wrong(at, key, value, correct=None):
+        corrections.append((at, key, at[key] if correct is None else correct))
+        at[key] = value
+
+    wrong(body["case"]["solver"], "duration_us", 0)
+    wrong(world["sensors"][0], "range_m", 0)
+    wrong(world["traffic"][0], "id", "")
+    wrong(world["acc"], "time_gap_s", 0)
+    wrong(ecu, "period_us", 1500)
+    wrong(ecu, "delay_us", 1)
+    wrong(ecu, "deadline_us", 0)
+    wrong(world, "acc", world["acc"], drop)  # not together with a driver
+    wrong(driver, "samples", [row], [row, dict(row, time_s=2)])
+    wrong(driver, "max_brake_nm", 0)
+    wrong(driver, "rear_brake_ratio", 2)
+    wrong(inside["map"]["roads"][0], "width_m", 0)
+    wrong(inside, "driver", driver, drop)  # not together with a route
+    wrong(inside["follow_route"], "road_id", "none")
+    wrong(body, "vehicle_label", "a/b", "ab")
+    for i, (at, key, value) in enumerate(corrections):
+        vms("lab", vms.write(f"{i}.json", body), "--check")
+        if value is drop:
+            del at[key]
+        else:
+            at[key] = value
+    vms("lab", vms.write("last.json", body), "--check")
+
+
 OSM = """<osm><node id="1" lat="0" lon="0"/><node id="2" lat="0.001" lon="0.0002"/><node id="3" lat="0.002" lon="0"/>
 <way id="30"><nd ref="1"/><nd ref="2"/><nd ref="3"/><tag k="highway" v="primary"/><tag k="name" v="길 &amp; 도로"/></way>
 <way id="31"><nd ref="1"/><nd ref="9"/><tag k="highway" v="service"/></way>EXTRA</osm>"""

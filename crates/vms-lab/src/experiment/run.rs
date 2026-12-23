@@ -1,8 +1,8 @@
 use super::*;
-use crate::control::clock::Clock;
+use crate::control::Control;
 use crate::world::{Rig, Rules};
 use std::time::{Duration, Instant};
-use vms_vehicle::{self as vehicle, idx};
+use vms_vehicle as vehicle;
 
 fn warnings(lab: &Lab, stats: &Stats, limited: bool) -> Vec<String> {
     let mut out = Vec::new();
@@ -63,10 +63,7 @@ pub fn simulate_by(
     if let Some(map) = &lab.map {
         rig = rig.with_obstacles(&map.obstacles);
     }
-    let mut follower = path::Follower::new(lab)?;
-    let external =
-        lab.driver.is_some() || lab.ecu.is_some() || rig.controls_speed() || follower.is_some();
-    let mut clock = Clock::default();
+    let mut control = Control::new(case, lab, &rig)?;
     let mut stats = Stats::default();
     let mut solver = Duration::ZERO;
     let mut refinement_limited = false;
@@ -84,10 +81,7 @@ pub fn simulate_by(
         // Rig checks the incoming vehicle state before sampling the scene.
         rig.step(time_us, &state).map_err(fail)?;
         stepper.check(&env, &state).map_err(fail)?;
-        let due = Clock::due(lab.ecu, time_us);
-        let tracking = follower
-            .as_mut()
-            .map(|path| path.observe(p, &state, time_us, due));
+        let tracking = control.track(time_us, &state);
         if let Some(t) = tracking {
             if t.past_end {
                 stats.route_end_us.get_or_insert(time_us);
@@ -109,28 +103,10 @@ pub fn simulate_by(
                 .target_name(index + lab.world.traffic.len())
                 .map(str::to_owned);
         }
-        let computed = clock
-            .update(lab.ecu, time_us, &mut stats, || {
-                let mut cmd = if let Some(driver) = &lab.driver {
-                    driver.commands(case, time_us, &state)
-                } else {
-                    let spin = std::array::from_fn(|i| state[idx::SPIN + i]);
-                    rig.commands(u.controls.commands_at(time_s, p, spin), &state)
-                };
-                if let Some(t) = tracking {
-                    cmd.steer_rad = [t.steering_rad, t.steering_rad, 0., 0.];
-                }
-                if external {
-                    let mut check = env;
-                    check.commands = Some(cmd);
-                    stepper.validate(&check)?;
-                }
-                Ok(cmd)
-            })
+        let computed = control
+            .update(time_us, time_s, &state, &rig, tracking, &mut stats)
             .map_err(fail)?;
-        if external {
-            env.commands = Some(clock.command);
-        }
+        env.commands = control.applied();
         // The step starts from these forces, so they count as solver time.
         let before = Instant::now();
         let stage = stepper.evaluate(env, time_s, &state);
@@ -142,9 +118,9 @@ pub fn simulate_by(
         let mut frame = stats.record(
             rig.frame(),
             frames.last(),
-            clock.command,
+            control.clock.command,
             computed,
-            clock.source_us,
+            control.clock.source_us,
         );
         frame.tracking = tracking;
         frames.push(frame);
@@ -167,7 +143,7 @@ pub fn simulate_by(
         total_s_per_sim_s: elapsed_s / duration,
     };
     let mut warnings = warnings(lab, &stats, refinement_limited);
-    if let Some(path) = follower {
+    if let Some(path) = control.follower {
         if path.envelope_limited {
             warnings.push("Route steering target limited by angle or speed. No automatic speed reduction for bends.".into());
         }

@@ -1,7 +1,7 @@
 //! Sample adaptive cruise control. It reads delivered measurements and the
 //! speed and yaw rate of its own car, never the true traffic state.
 
-use crate::world::{Measurement, Mount, Outline, Sensor, check_time, within};
+use crate::world::{Measurement, Mount, Outline, Sensor, SensorOutput, check_time, within};
 use serde::{Deserialize, Serialize};
 use vms_vehicle::ports::Commands;
 use vms_vehicle::{GRAVITY, Params, State, idx, powertrain::WHEEL_TORQUE_MAX_NM};
@@ -99,18 +99,62 @@ struct Track {
     captured_us: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+/// The ACC during one run.
+#[derive(Clone, Debug)]
 pub(crate) struct Controller {
+    /// Index of the followed sensor.
+    pub sensor: usize,
     track: Option<Track>,
-    pub output: AccOutput,
+    output: AccOutput,
 }
 
 /// Time constant of the relative speed from range differences, s.
 const RATE_FILTER_S: f64 = 0.3;
 
 impl Controller {
+    /// `None` when its sensor is not in the list.
+    pub fn new(acc: &Acc, sensors: &[Sensor]) -> Option<Self> {
+        Some(Self {
+            sensor: sensors.iter().position(|s| s.id == acc.sensor)?,
+            track: None,
+            output: AccOutput::default(),
+        })
+    }
+
+    /// One tick, with the last delivery of its sensor.
+    pub fn step(
+        &mut self,
+        acc: &Acc,
+        time_us: u64,
+        state: &State,
+        sensor: &SensorOutput,
+        mount: &Mount,
+        car: &Outline,
+    ) -> AccOutput {
+        if sensor.fresh
+            && let Some(captured_us) = sensor.captured_us
+        {
+            self.receive(
+                captured_us,
+                sensor.detections.iter().map(|d| d.measurement),
+                mount,
+                car,
+                [state[idx::VX], state[idx::R]],
+            );
+        }
+        if time_us.is_multiple_of(u64::from(acc.period_us)) {
+            self.update(acc, time_us, state[idx::VX]);
+        }
+        self.output
+    }
+
+    /// Commands for its last output, see [`torques`].
+    pub fn commands(&self, base: Commands, params: &Params, state: &State) -> Commands {
+        torques(self.output.accel_mps2, base, params, state)
+    }
+
     /// Keep the nearest delivered object in the expected path.
-    pub fn receive(
+    fn receive(
         &mut self,
         captured_us: u64,
         measurements: impl Iterator<Item = Measurement>,
@@ -151,7 +195,7 @@ impl Controller {
         });
     }
 
-    pub fn update(&mut self, acc: &Acc, now_us: u64, speed: f64) {
+    fn update(&mut self, acc: &Acc, now_us: u64, speed: f64) {
         let mut wanted = acc.speed_gain * (acc.set_speed_kmh / 3.6 - speed);
         if self
             .track
@@ -193,7 +237,7 @@ impl Controller {
 
 /// Wheel torques for an acceleration on a flat road. Steering and any brake
 /// of `base` remain; its drive torque is replaced.
-pub(crate) fn torques(accel: f64, base: Commands, params: &Params, state: &State) -> Commands {
+fn torques(accel: f64, base: Commands, params: &Params, state: &State) -> Commands {
     let radius = params.wheel_radius_m;
     let mass = params.sprung_mass_kg + 4. * params.unsprung_mass_kg;
     let rotating = 4. * params.wheel_spin_inertia_kg_m2 / (radius * radius);

@@ -10,7 +10,7 @@ pub use crate::control::path::Tracking;
 pub use record::{Frame, Outcome, SensorFrame, Stats, Timing};
 pub use run::{simulate, simulate_by};
 
-use crate::control::path;
+use crate::control;
 use crate::world::{Detection, TargetState, Waypoint, World};
 use serde::{Deserialize, Serialize};
 use vms_runner::full::{Case, Sample};
@@ -71,40 +71,9 @@ impl Lab {
         self.world
             .validate(case.step_us)
             .map_err(|e| format!("world/{e}"))?;
-        if let Some(ecu) = self.ecu {
-            if !(1..=1_000_000).contains(&ecu.period_us)
-                || !ecu.period_us.is_multiple_of(case.step_us)
-            {
-                return Err(
-                    "ecu/period_us must be in 1..=1000000 and a multiple of step_us".into(),
-                );
-            }
-            if ecu.delay_us > 1_000_000 || !ecu.delay_us.is_multiple_of(case.step_us) {
-                return Err("ecu/delay_us must be in 0..=1000000 and a multiple of step_us".into());
-            }
-            if !(1..=ecu.period_us).contains(&ecu.deadline_us) {
-                return Err("ecu/deadline_us must be in 1..=period_us".into());
-            }
-        }
-        if let Some(driver) = &self.driver {
-            if self.world.acc.is_some() {
-                return Err("driver and world/acc cannot operate together".into());
-            }
-            driver.validate(case)?;
-        }
+        control::check(self, case)?;
         let ticks = case.ticks() as usize + 1;
         let traffic = self.target_count();
-        if let Some(map) = &self.map {
-            map.validate().map_err(|e| format!("map/{e}"))?;
-        }
-        if self.follow_route.is_some() {
-            if self.driver.is_some() {
-                return Err(
-                    "follow_route and recorded driver steering cannot operate together".into(),
-                );
-            }
-            path::Follower::road(self)?;
-        }
         let shown = traffic.min(MAX_TARGETS_SHOWN);
         let mut bytes = ticks
             * (size_of::<Sample>()
