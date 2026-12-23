@@ -11,31 +11,6 @@ fn shape(height_m: f64) -> &'static str {
 }
 
 impl Workbench {
-    pub(super) fn repair(&mut self, ui: &mut Ui) {
-        if !(1..=1000).contains(&self.draft.step_us) {
-            if action(ui, "fix-dt", "간격을 1 ms로 변경", true) {
-                self.draft.step_us = 1000;
-            }
-        } else if !(1..=40_000).contains(&self.draft.ticks())
-            || !self.draft.duration_us.is_multiple_of(self.draft.step_us)
-        {
-            let dt = self.draft.step_us;
-            let us =
-                ((self.draft.duration_us as f64 / dt as f64).round() as u32).clamp(1, 40_000) * dt;
-            if action(
-                ui,
-                "fix-duration",
-                &format!("시험 시간을 {:.6}초로 맞추기", us as f64 / 1e6),
-                true,
-            ) {
-                self.draft.duration_us = us;
-            }
-        } else if self.draft.solver() == Method::Rk4
-            && action(ui, "fix-method", "빠른 계산 사용", true)
-        {
-            self.draft.method = Method::Ros2w.id().into();
-        }
-    }
     fn car_card(&mut self, ui: &mut Ui) {
         let params = &self.draft.params;
         let r = ui.allocate_space(vec2(ui.available_width(), 94.)).1;

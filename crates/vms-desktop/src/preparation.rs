@@ -1,7 +1,6 @@
 //! Manual setup shows a pose and prescribed input. No call to an integrator.
 use crate::{
     app::Workbench,
-    pages::Section,
     ui::{names, theme::*, widgets::*},
 };
 use eframe::egui::*;
@@ -15,50 +14,6 @@ impl Workbench {
             .on_hover_text("자동 미리보기는 저장하지 않습니다. 시험 실행은 매번 초기 상태에서 새로 계산합니다.")
             .changed() && self.studio.auto_preview && !self.calculated(){
                 self.edited();
-        }
-    }
-    pub(crate) fn waiting_bar(&mut self, ui: &mut Ui, r: Rect) {
-        let p = ui.painter_at(r);
-        let mid = r.center().y;
-        let pending = self.busy();
-        let title = if pending {
-            "계산 중"
-        } else if self.rig.problem.is_some() || self.studio.named_error.is_some() {
-            "입력 확인"
-        } else {
-            "실행 준비"
-        };
-        p.circle_filled(pos2(r.left() + 20., mid), 4., MINT);
-        label(
-            &p,
-            pos2(r.left() + 34., mid),
-            Align2::LEFT_CENTER,
-            title,
-            bold(14.),
-            WHITE,
-        );
-        if r.width() > 478. {
-            label(
-                &p,
-                pos2(r.left() + 116., mid),
-                Align2::LEFT_CENTER,
-                "현재 설정으로 처음부터 계산합니다.",
-                font(13.),
-                SOFT,
-            );
-        }
-        let start = rect(r.right() - 132., mid - 16., 117., 32.);
-        if button(
-            ui,
-            "start-single",
-            start,
-            "시험 실행  F5",
-            false,
-            self.can_request_run(),
-        )
-        .clicked()
-        {
-            self.request_run(ui.ctx(), Section::Experiment);
         }
     }
 

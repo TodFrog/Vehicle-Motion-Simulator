@@ -1,6 +1,5 @@
 //! Equipment that can be edited without replacing a driving scenario.
-use crate::{app::Workbench, lab_panel, wheel::WheelPanel, work::Setup};
-use eframe::egui::Context;
+use crate::{lab_panel, wheel::WheelPanel, work::Setup};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use vms_lab::experiment::Lab;
@@ -96,20 +95,5 @@ pub fn lab_issue(raw: &str) -> &'static str {
         "기록이 너무 큽니다. 센서 수나 시험 시간을 줄여 주세요."
     } else {
         "주행 환경에서 센서와 주변 차량 설정을 확인하세요."
-    }
-}
-
-impl Workbench {
-    pub fn open_garage(&mut self) {
-        if !self.busy() {
-            self.playing = false;
-            self.garage
-                .open(&self.draft.params, self.setup.vehicle_label.as_deref());
-        }
-    }
-    pub fn garage_window(&mut self, ctx: &Context) {
-        if let Some((params, name)) = self.garage.show(ctx) {
-            self.use_vehicle(params, name);
-        }
     }
 }
