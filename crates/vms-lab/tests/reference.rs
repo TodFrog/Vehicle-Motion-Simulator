@@ -255,6 +255,22 @@ fn a_car_that_stopped_wrongly_can_be_repeated() {
     );
 }
 
+/// Up to 0.6.0 the second car appeared at 0.201 s instead of 0.2 s.
+#[test]
+fn a_recorded_car_that_appeared_late_can_be_repeated() {
+    check_by(
+        Rules::Early,
+        &recording(2),
+        Expected {
+            version: "0.5.0",
+            input: "da5163ab35e8c00ff5b644443dddbee113a65ca4e41d1cebd116066ff618eada",
+            signals: "015810abb15e9361195cbd5359a932c2b636c521d617725d0a08ec5468fc0ead",
+            frames: "57d3f13b0bb7f08e5818142c45de73433901d2c3e775b1185fe767378c026981",
+            last: [15.043683605515177, 0., 0., 10.727411384169345],
+        },
+    );
+}
+
 #[test]
 fn recorded_steering_and_pedals() {
     check(

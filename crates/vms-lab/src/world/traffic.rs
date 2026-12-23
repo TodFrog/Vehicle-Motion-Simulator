@@ -60,9 +60,9 @@ pub struct LaneChange {
     pub lateral_m: f64,
 }
 
-/// How the other vehicles move. Runs saved by 0.5.0 and 0.6.0 hold a rounding
-/// error that has been corrected since. Only the early rules repeat such a run
-/// exactly, and nothing but restoring it should use them.
+/// How the other vehicles move. Runs saved by 0.5.0 and 0.6.0 can hold two
+/// rounding errors that have been corrected since. Only the early rules repeat
+/// such a run exactly, and nothing but restoring it should use them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Rules {
     #[default]
@@ -281,7 +281,7 @@ impl Traffic {
                     vy_mps: vy,
                 })
             }
-            Motion::Trajectory { points } => interpolate(points, time_s),
+            Motion::Trajectory { points } => interpolate(rules, points, time_s),
         }
     }
 }
@@ -307,8 +307,12 @@ fn travel(rules: Rules, speed: f64, brake: Option<&Brake>, time_s: f64) -> (f64,
 
 /// Cubic Hermite with recorded node velocities, or those from the neighbouring
 /// points, so the velocity is continuous and the exact derivative of the position.
-fn interpolate(points: &[Waypoint], time_s: f64) -> Option<Pose> {
+fn interpolate(rules: Rules, points: &[Waypoint], mut time_s: f64) -> Option<Pose> {
     let (first, last) = (points.first()?, points.last()?);
+    if rules == Rules::Current && (first.time_s - 1e-9..first.time_s).contains(&time_s) {
+        // The same instant, counted in microseconds and rounded differently.
+        time_s = first.time_s;
+    }
     if !(first.time_s..=last.time_s).contains(&time_s) {
         return None;
     }

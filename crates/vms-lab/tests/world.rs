@@ -318,6 +318,25 @@ fn recorded_vehicle_appears_and_turns_the_short_way() {
     assert!(f.targets[0].is_none() && f.sensors[0].detections.is_empty());
 }
 
+/// Files hold times in seconds, the simulation counts microseconds. Their
+/// products and quotients can differ in the last digit.
+#[test]
+fn recorded_vehicle_appears_at_its_first_time() {
+    let car = Outline::of(&Params::default());
+    let mut t = parked("42", 0., 0.);
+    for tick in 0..40_000 {
+        let first = f64::from(tick * STEP) / 1e6;
+        let Motion::Trajectory { points } = &mut t.motion else {
+            unreachable!()
+        };
+        (points[0].time_s, points[1].time_s) = (first, first + 1.);
+        let time_s = f64::from(tick * STEP) * 1e-6;
+        let pose = t.pose(time_s, &car).expect("present at its first time");
+        assert_eq!(pose.x_m, 0., "{first} s");
+        assert!(t.pose(time_s - 1e-6, &car).is_none(), "{first} s");
+    }
+}
+
 #[test]
 fn overlap_uses_turned_outlines() {
     let hit = |x: f64, y: f64, yaw: f64| {
