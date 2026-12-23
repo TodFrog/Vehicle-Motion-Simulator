@@ -167,7 +167,7 @@ impl Workbench {
     }
 
     pub fn save_preferences(&mut self) {
-        if self.studio.path.is_none()
+        if !self.studio.has_file()
             || self.selected_preset.is_none()
             || self.studio.named_error.is_some()
             || self.draft.validate().is_err()
@@ -181,8 +181,8 @@ impl Workbench {
         self.studio.equipment = self
             .equipment
             .snapshot(&self.setup, self.studio.open.get(EQUIPMENT_PAGES));
-        if let (Some(path), Some(i)) = (self.studio.path.as_deref(), self.selected_preset)
-            && let Err(e) = self.studio.save(path, i, &self.draft, &self.config)
+        if let Some(i) = self.selected_preset
+            && let Err(e) = self.studio.save(i, &self.draft, &self.config)
         {
             eprintln!("Could not save workbench preferences: {e}");
         }

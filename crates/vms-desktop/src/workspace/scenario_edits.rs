@@ -1,6 +1,6 @@
 //! The common vehicle and clock of the built-in tests, and what the user changed in each of them.
-use super::preferences::Studio;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use vms_runner::{
     self as runner,
     full::{
@@ -34,12 +34,30 @@ pub fn vehicle_edits(design: Design, current: &Params) -> Vec<&'static str> {
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct Edits {
-    pub road: Option<Road>,
-    pub controls: Option<Controls>,
+struct Edits {
+    road: Option<Road>,
+    controls: Option<Controls>,
 }
 
-impl Studio {
+/// By the id of the test, as in the settings file.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ScenarioEdits(BTreeMap<String, Edits>);
+
+impl ScenarioEdits {
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Every edited test is one of the built-in ones.
+    pub fn is_known(&self) -> bool {
+        self.0.keys().all(|key| scenarios::find(key).is_some())
+    }
+
     pub fn remember(&mut self, selected: Option<usize>, draft: &Case, initial: &Case) {
         let Some(i) = selected else { return };
         let e = Edits {
@@ -49,9 +67,9 @@ impl Studio {
                 .then_some(draft.input.controls),
         };
         if e == Edits::default() {
-            self.edits.remove(ALL[i].id);
+            self.0.remove(ALL[i].id);
         } else {
-            self.edits.insert(ALL[i].id.to_owned(), e);
+            self.0.insert(ALL[i].id.to_owned(), e);
         }
     }
 
@@ -59,7 +77,7 @@ impl Studio {
     pub fn resolve(&self, i: usize, common: &Case) -> runner::Result<(Case, Case)> {
         let initial = scenarios::apply(&ALL[i], common)?;
         let mut next = initial.clone();
-        if let Some(e) = self.edits.get(ALL[i].id) {
+        if let Some(e) = self.0.get(ALL[i].id) {
             if next.terrain.is_none()
                 && let Some(r) = e.road
             {

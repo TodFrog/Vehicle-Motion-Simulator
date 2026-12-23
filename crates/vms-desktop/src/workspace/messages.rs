@@ -88,3 +88,102 @@ pub fn world_issue(error: &str) -> String {
         _ => "주행 환경에 쓸 수 없는 값이 있습니다.".into(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{testkit::driver, work::Setup, workspace::scenario_edits::base};
+    use vms_lab::{
+        experiment::{Ecu, Lab},
+        map::{Map, Route},
+        world::Example,
+    };
+
+    /// The advice depends on words in the messages of the libraries. These are the real ones.
+    #[test]
+    fn a_refused_test_names_what_to_change() {
+        type Change = fn(&mut Case);
+        let changes: [(Change, &str); 9] = [
+            (|c| c.step_us = 0, "계산 간격은"),
+            (|c| c.duration_us += 1, "시험 시간은"),
+            (|c| c.input.speed_kmh = 251., "진입 속도는"),
+            (|c| c.input.controls.brake_nm = -1., "제동 세기"),
+            (|c| c.input.controls.front_steer_deg = 90., "조향 또는"),
+            (|c| c.input.road.length_m = -1., "노면의 높이"),
+            (|c| c.params.sprung_mass_kg = -1., "차량 제원이"),
+            (|c| c.params.mu = 1e-6, "차량 제원이"),
+            (
+                |c| {
+                    c.method = "rk4".into();
+                    c.input.speed_kmh = 250.;
+                    c.params.mu = 0.05;
+                },
+                "정밀 비교의",
+            ),
+        ];
+        for (change, advice) in changes {
+            let mut case = base();
+            change(&mut case);
+            let error = case.validate().expect_err(advice);
+            let text = issue(&case, &error);
+            assert!(text.starts_with(advice), "{text}\n{error}");
+        }
+    }
+
+    fn route() -> Route {
+        Route {
+            road_id: "road".into(),
+            reverse: false,
+        }
+    }
+
+    #[test]
+    fn a_refused_experiment_names_its_page() {
+        type Change = fn(&mut Lab);
+        let changes: [(Change, &str); 5] = [
+            (|l| l.follow_route = Some(route()), "지도와 장애물에서"),
+            (
+                |l| {
+                    l.ecu = Some(Ecu {
+                        period_us: 20_001,
+                        ..Ecu::default()
+                    })
+                },
+                "차량 컴퓨터에서",
+            ),
+            (
+                |l| {
+                    l.driver = Some(driver());
+                    l.world = Example::Following.world(&base().params, 50., 1, true);
+                },
+                "ACC와 운전 기록",
+            ),
+            (
+                |l| {
+                    let mut d = driver();
+                    d.samples.last_mut().unwrap().time_s = 2.;
+                    l.driver = Some(d);
+                },
+                "시험 시간이 운전 기록보다",
+            ),
+            (
+                |l| {
+                    l.map = Some(Map::sample());
+                    l.follow_route = Some(route());
+                    l.driver = Some(driver());
+                },
+                "운전 기록과 도로 따라가기",
+            ),
+        ];
+        for (change, advice) in changes {
+            let mut setup = Setup::default();
+            change(&mut setup.lab);
+            let error = setup.lab.validate(&base()).expect_err(advice);
+            assert!(
+                lab_issue(&error).starts_with(advice),
+                "{}\n{error}",
+                lab_issue(&error)
+            );
+        }
+    }
+}

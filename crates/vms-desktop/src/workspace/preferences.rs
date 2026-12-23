@@ -4,20 +4,13 @@ use crate::{
     pages::{Open, Section},
     signals::Signal,
     work::SweepConfig,
-    workspace::{json_file, scenario_edits::Edits},
+    workspace::{json_file, scenario_edits::ScenarioEdits},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::PathBuf};
 use vms_runner::{
     self as runner,
-    full::{
-        Case,
-        scenarios::{self, ALL},
-    },
+    full::{Case, scenarios::ALL},
 };
 use vms_vehicle::Params;
 
@@ -50,7 +43,7 @@ struct Preferences {
     duration_us: u32,
     method: String,
     seed: u64,
-    edits: BTreeMap<String, Edits>,
+    edits: ScenarioEdits,
     config: SweepConfig,
     detail: [bool; 4],
     #[serde(default)]
@@ -81,8 +74,8 @@ pub struct Studio {
     pub last_custom: Option<usize>,
     pub profile_plot: bool,
     pub auto_preview: bool,
-    pub edits: BTreeMap<String, Edits>,
-    pub path: Option<PathBuf>,
+    pub edits: ScenarioEdits,
+    path: Option<PathBuf>,
 }
 
 impl Studio {
@@ -144,7 +137,7 @@ impl Studio {
         let loaded = (|| {
             let bytes = runner::read_file(&source, vms_lab::session::SESSION_LIMIT).ok()?;
             let p: Preferences = serde_json::from_slice(&bytes).ok()?;
-            if p.format != 1 || p.edits.keys().any(|key| scenarios::find(key).is_none()) {
+            if p.format != 1 || !p.edits.is_known() {
                 return None;
             }
             let i = ALL.iter().position(|s| s.id == p.scenario)?;
@@ -161,7 +154,7 @@ impl Studio {
             c.input.road.height_m = 0.;
             c.validate().ok()?;
             self.edits = p.edits;
-            let (_, c) = self.resolve(i, &c).ok()?;
+            let (_, c) = self.edits.resolve(i, &c).ok()?;
             c.validate().ok()?;
             self.open.set(TEST_PAGES, p.detail);
             self.open.set(EQUIPMENT_PAGES, p.equipment.details);
@@ -178,13 +171,15 @@ impl Studio {
         loaded
     }
 
-    pub fn save(
-        &self,
-        path: &Path,
-        i: usize,
-        draft: &Case,
-        config: &SweepConfig,
-    ) -> std::io::Result<()> {
+    /// This start keeps its settings.
+    pub fn has_file(&self) -> bool {
+        self.path.is_some()
+    }
+
+    pub fn save(&self, i: usize, draft: &Case, config: &SweepConfig) -> std::io::Result<()> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
         let data = Preferences {
             format: 1,
             scenario: ALL[i].id.into(),
@@ -223,6 +218,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings").join("workbench-v3.json");
         let mut studio = Studio {
+            path: Some(path.clone()),
             auto_preview: true,
             channels: [Some(Signal::RollRate), None],
             keep_edits: false,
@@ -237,19 +233,19 @@ mod tests {
         base.input.speed_kmh = 37.;
         base.method = "rk4".into();
         base.seed = u64::MAX - 1;
-        let (first, mut bump) = studio.resolve(0, &base).unwrap();
+        let (first, mut bump) = studio.edits.resolve(0, &base).unwrap();
         bump.input.road.height_m = 0.037;
-        studio.remember(Some(0), &bump, &first);
+        studio.edits.remember(Some(0), &bump, &first);
         let config = SweepConfig {
             samples: [4, 6],
             scale: [0.6, 1.1],
             ..Default::default()
         };
-        studio.save(&path, 0, &bump, &config).unwrap();
-        let (initial, mut turn) = studio.resolve(3, &bump).unwrap();
+        studio.save(0, &bump, &config).unwrap();
+        let (initial, mut turn) = studio.edits.resolve(3, &bump).unwrap();
         turn.input.controls.front_steer_deg = 1.75;
-        studio.remember(Some(3), &turn, &initial);
-        studio.save(&path, 3, &turn, &config).unwrap();
+        studio.edits.remember(Some(3), &turn, &initial);
+        studio.save(3, &turn, &config).unwrap();
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
         let mut again = Studio {
             path: Some(path),
@@ -263,9 +259,9 @@ mod tests {
         assert!(again.auto_preview);
         assert_eq!(again.keep_edits, studio.keep_edits);
         assert_eq!(loaded, turn);
-        assert_eq!(again.resolve(0, &loaded).unwrap().1, bump);
+        assert_eq!(again.edits.resolve(0, &loaded).unwrap().1, bump);
         for i in 0..ALL.len() {
-            let (_, next) = again.resolve(i, &loaded).unwrap();
+            let (_, next) = again.edits.resolve(i, &loaded).unwrap();
             assert_eq!(next.params, base.params);
             assert_eq!(next.input.speed_kmh, base.input.speed_kmh);
             assert_eq!(next.method, base.method);
@@ -289,12 +285,10 @@ mod tests {
                 ..Default::default()
             };
             assert!(studio.load().is_none());
-            assert!(studio.invalid && studio.path.is_some() && studio.edits.is_empty());
+            assert!(studio.invalid && studio.has_file() && studio.edits.is_empty());
             assert_eq!(fs::read(&path).unwrap(), bytes);
             let backup = path.with_extension(format!("backup-{}.json", index + 1));
-            studio
-                .save(&path, 0, &base(), &SweepConfig::default())
-                .unwrap();
+            studio.save(0, &base(), &SweepConfig::default()).unwrap();
             assert_eq!(fs::read(&backup).unwrap(), bytes);
             assert!(studio.load().is_some());
             assert_eq!(fs::read(&backup).unwrap(), bytes);

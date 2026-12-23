@@ -1,4 +1,5 @@
 //! Equipment that can be edited without replacing a driving scenario.
+use super::messages::{issue, lab_issue};
 use crate::{lab_panel, wheel::WheelPanel, work::Setup};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
@@ -15,11 +16,16 @@ pub struct Saved {
 }
 
 pub struct Equipment {
+    /// The setup differs from the one of the shown run.
     pub dirty: bool,
+    /// The case that was checked last, which is the one before the present edit.
     pub checked: Option<Case>,
+    /// Advice and original message for an input that cannot be calculated.
     pub problem: Option<(String, String)>,
-    pub fresh: bool,
+    fresh: bool,
+    /// The setup of the opened file or record. The page of resets returns to it.
     pub original: Arc<Setup>,
+    /// The experiment that is switched off for a sweep.
     pub suspended: Option<Lab>,
     pub panel: lab_panel::Panel,
     pub wheel: WheelPanel,
@@ -73,5 +79,24 @@ impl Equipment {
     pub fn invalidate(&mut self) {
         // Retain the pre-edit case until the inspector has detected changed fields.
         self.fresh = false;
+    }
+    /// Finds out what is wrong with the input, once per edit and not per drawing frame.
+    pub fn check(&mut self, draft: &Case, setup: &Setup) {
+        if self.fresh && self.checked.as_ref() == Some(draft) {
+            return;
+        }
+        self.problem = if let Err(e) = draft.validate() {
+            Some((issue(draft, &e), e.to_string()))
+        } else if setup.active() {
+            setup
+                .lab
+                .validate(draft)
+                .err()
+                .map(|e| (lab_issue(&e).to_owned(), e))
+        } else {
+            None
+        };
+        self.checked = Some(draft.clone());
+        self.fresh = true;
     }
 }

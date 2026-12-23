@@ -21,6 +21,7 @@ impl Workbench {
 
     pub fn remember_scenario(&mut self) {
         self.studio
+            .edits
             .remember(self.selected_preset, &self.draft, &self.initial);
     }
 
@@ -29,7 +30,7 @@ impl Workbench {
             return;
         }
         self.remember_scenario();
-        match self.studio.resolve(index, &self.draft) {
+        match self.studio.edits.resolve(index, &self.draft) {
             Ok((initial, next)) => {
                 self.initial = initial;
                 self.draft = next;
@@ -178,7 +179,7 @@ impl Workbench {
         if vms_vehicle::validate(&self.draft.params, &neutral, self.draft.step_us).is_err() {
             return;
         }
-        match self.studio.resolve(i, &self.draft) {
+        match self.studio.edits.resolve(i, &self.draft) {
             Ok((initial, next)) => {
                 self.initial = initial;
                 self.draft = next;
@@ -195,22 +196,7 @@ impl Workbench {
     }
 
     pub fn refresh_validation(&mut self) {
-        if self.equipment.fresh && self.equipment.checked.as_ref() == Some(&self.draft) {
-            return;
-        }
-        self.equipment.problem = if let Err(e) = self.draft.validate() {
-            Some((issue(&self.draft, &e), e.to_string()))
-        } else if self.setup.active() {
-            self.setup
-                .lab
-                .validate(&self.draft)
-                .err()
-                .map(|e| (lab_issue(&e).to_owned(), e))
-        } else {
-            None
-        };
-        self.equipment.checked = Some(self.draft.clone());
-        self.equipment.fresh = true;
+        self.equipment.check(&self.draft, &self.setup);
     }
 
     pub(crate) fn recommend(&mut self) {
