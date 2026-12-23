@@ -1,4 +1,5 @@
 //! Camera and vehicle state to renderer matrices.
+use super::camera::Camera;
 use super::gpu::{ACTORS, Frame, MODELS};
 use super::{
     body::Body,
@@ -7,7 +8,7 @@ use super::{
     surface::Divide,
 };
 use glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec3, vec4};
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::PI;
 
 /// Vehicle placement in the 14-DOF model's coordinates.
 #[derive(Clone, Copy)]
@@ -40,36 +41,6 @@ pub struct Pose {
     pub wheel_radius: f32,
     /// Start, length, height, right edge and left edge.
     pub bump: [f32; 5],
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Camera {
-    pub azimuth: f32,
-    pub elevation: f32,
-    pub distance: f32,
-    pub fov: f32,
-    /// Look-at point relative to the car, in the heading frame when `follow_yaw`, otherwise in the world frame.
-    pub target: Vec3,
-    pub follow_yaw: bool,
-}
-
-impl Camera {
-    pub fn orbit(&mut self, dx: f32, dy: f32) {
-        self.azimuth = (self.azimuth - dx * 0.0065).rem_euclid(2.0 * PI);
-        self.elevation = (self.elevation + dy * 0.0055).clamp(0.015, FRAC_PI_2);
-    }
-    pub fn zoom(&mut self, scroll: f32, most: f32) {
-        self.distance = (self.distance * (-scroll * 0.0016).exp()).clamp(2.8, most);
-    }
-    /// Moves the look-at point so the ground follows the pointer.
-    pub fn pan(&mut self, dx: f32, dy: f32, height: f32) {
-        let scale = 2.0 * self.distance * (self.fov * 0.5).tan() / height.max(1.0);
-        let (s, c) = self.azimuth.sin_cos();
-        let (right, ahead) = (vec2(-s, c), vec2(-c, -s));
-        let step = right * (-dx * scale) + ahead * (dy * scale / self.elevation.sin().max(0.25));
-        let moved = (self.target.truncate() + step).clamp_length_max(30.0);
-        self.target = moved.extend(self.target.z);
-    }
 }
 
 pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {

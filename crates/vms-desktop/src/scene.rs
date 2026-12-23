@@ -1,6 +1,7 @@
 //! Animated 3D view of the vehicle on the test road.
 //! The scene is rendered offscreen with its own depth buffer and shown as an egui image.
 mod body;
+mod camera;
 mod gpu;
 mod map;
 mod mesh;
@@ -11,19 +12,13 @@ mod surface;
 mod things;
 
 use body::Body;
+pub use camera::View;
+use camera::{Camera, FARTHEST, FARTHEST_ON_MAP, Framing};
 use eframe::{egui, egui_wgpu::RenderState};
-use glam::{Vec2, Vec3, vec2, vec3, vec4};
-use pose::{Camera, Pose};
+use glam::{Vec2, Vec3, vec2, vec4};
+use pose::Pose;
 use vms_runner::full::{Case, Sample};
 use vms_vehicle::{Params, Road, State, Track, VehicleKind, idx};
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum View {
-    Orbit,
-    Side,
-    Top,
-    Chase,
-}
 
 /// Most vehicles drawn besides the simulated one.
 pub const MAX_ACTORS: usize = gpu::ACTORS;
@@ -57,76 +52,6 @@ pub struct Sensor {
 /// Names of the road drawn left and right of the vehicle, by the same rule as the picture.
 pub fn surface_names(case: &Case, time_s: f64) -> [&'static str; 2] {
     surface::covers(case, time_s).map(surface::name)
-}
-
-/// Moves and scales the camera presets, which were tuned on the sedan, to another vehicle.
-#[derive(Clone, Copy, PartialEq)]
-struct Framing {
-    size: f32,
-    middle: f32,
-    height: f32,
-}
-
-impl Framing {
-    fn new(params: &Params) -> Self {
-        let b = Body::for_params(params);
-        let (front, rear) = (params.a_m as f32, -params.b_m as f32);
-        let (nose, tail) = (b.fit(b.nose, front, rear), b.fit(b.tail, front, rear));
-        Self {
-            size: ((nose - tail) / 4.72).max(b.height() / 1.6),
-            middle: 0.5 * (nose + tail) + 0.28,
-            height: b.height() / 1.45,
-        }
-    }
-    fn target(&self, at: Vec3) -> Vec3 {
-        vec3(at.x + self.middle, at.y, at.z * self.height)
-    }
-}
-
-impl View {
-    fn camera(self, framing: Framing) -> Camera {
-        let mut camera = self.preset();
-        camera.target = framing.target(camera.target);
-        camera.distance *= framing.size;
-        camera
-    }
-    fn preset(self) -> Camera {
-        use std::f32::consts::{FRAC_PI_2, PI};
-        match self {
-            View::Orbit => Camera {
-                azimuth: -0.95,
-                elevation: 0.145,
-                distance: 7.4,
-                fov: 0.47,
-                target: vec3(0.50, 0.0, 0.76),
-                follow_yaw: false,
-            },
-            View::Side => Camera {
-                azimuth: -FRAC_PI_2,
-                elevation: 0.055,
-                distance: 11.0,
-                fov: 0.35,
-                target: vec3(0.3, 0.0, 0.62),
-                follow_yaw: false,
-            },
-            View::Top => Camera {
-                azimuth: -FRAC_PI_2,
-                elevation: FRAC_PI_2,
-                distance: 15.0,
-                fov: 0.42,
-                target: vec3(0.6, 0.0, 0.0),
-                follow_yaw: false,
-            },
-            View::Chase => Camera {
-                azimuth: PI,
-                elevation: 0.20,
-                distance: 7.6,
-                fov: 0.62,
-                target: vec3(0.9, 0.0, 0.75),
-                follow_yaw: true,
-            },
-        }
-    }
 }
 
 struct Gpu {
@@ -168,10 +93,6 @@ pub struct Scene {
     /// Shown map, kept to notice changes.
     map: Option<vms_lab::map::Map>,
 }
-
-/// Longest distance of the camera from the vehicle, m. A map needs a wider look around.
-const FARTHEST: f32 = 60.0;
-const FARTHEST_ON_MAP: f32 = 240.0;
 
 impl Scene {
     /// Without a wgpu render state the scene only fills its rectangle with a flat colour.
