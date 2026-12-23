@@ -3,7 +3,7 @@
 //! for cancellation and limiting the amount of queued non-interactive work.
 use std::collections::HashMap;
 use std::sync::mpsc;
-use vms_vehicle::{Input, Params, State, check_state, profile::Profile, validate};
+use vms_vehicle::{Input, Outcome, Params, check_state, profile::Profile, validate};
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
 mod errors;
@@ -23,19 +23,6 @@ const WORKGROUP: u32 = 64;
 /// Full-car f32 time stays below the 16 s binade boundary. The dispatch
 /// layer requires an independent f64 check of every lane above 10 s.
 pub const MAX_FULL_GPU_US: u32 = 15_000_000;
-
-#[derive(Clone, Copy, Debug)]
-pub struct Outcome {
-    pub state: State,
-    /// External ticks with an unresolved split trigger at the finest span.
-    pub intervals_at_limit: u32,
-    pub peak_heave_m: f64,
-    pub peak_roll_rad: f64,
-    pub peak_pitch_rad: f64,
-    pub peak_az_mps2: f64,
-    pub min_fz_n: f64,
-    pub max_compression_m: f64,
-}
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]

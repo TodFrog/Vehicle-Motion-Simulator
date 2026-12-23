@@ -2,10 +2,7 @@
 //! trajectory. Peaks always include the initial value and every accepted step.
 use crate::quarter;
 use serde::Serialize;
-use vms_vehicle::{
-    Environment, Input, Params, check_state, idx, initial, observe_with, profile::Profile,
-    try_step_with,
-};
+use vms_vehicle::{Environment, Input, Method, Params, Stepper, idx, profile::Profile};
 
 pub enum Cases {
     Quarter(Vec<quarter::Case>),
@@ -56,8 +53,8 @@ impl From<quarter::Outcome> for Metrics {
     }
 }
 
-impl From<vms_gpu::Outcome> for Metrics {
-    fn from(o: vms_gpu::Outcome) -> Self {
+impl From<vms_vehicle::Outcome> for Metrics {
+    fn from(o: vms_vehicle::Outcome) -> Self {
         Self {
             peak_az_mps2: o.peak_az_mps2,
             peak_heave_m: o.peak_heave_m,
@@ -120,41 +117,9 @@ impl Batch {
                     profile: self.profile(),
                     ..Default::default()
                 };
-                let mut state = initial(p, input);
-                let dt = f64::from(self.step_us) * 1e-6;
-                let mut out = vms_gpu::Outcome {
-                    state,
-                    intervals_at_limit: 0,
-                    peak_heave_m: 0.,
-                    peak_roll_rad: 0.,
-                    peak_pitch_rad: 0.,
-                    peak_az_mps2: 0.,
-                    min_fz_n: f64::INFINITY,
-                    max_compression_m: 0.,
-                };
-                for tick in 0..=self.steps {
-                    let t = f64::from(tick) * dt;
-                    check_state(&state)
-                        .and_then(|_| env.check_step(p, &state, dt))
-                        .map_err(|e| format!("step {tick}: {e}"))?;
-                    let obs = observe_with(p, input, t, &state, env);
-                    out.peak_heave_m = out.peak_heave_m.max(state[idx::Z].abs());
-                    out.peak_roll_rad = out.peak_roll_rad.max(state[idx::ROLL].abs());
-                    out.peak_pitch_rad = out.peak_pitch_rad.max(state[idx::PITCH].abs());
-                    out.peak_az_mps2 = out.peak_az_mps2.max(obs.body_az_mps2.abs());
-                    for wheel in 0..4 {
-                        out.min_fz_n = out.min_fz_n.min(obs.tire_fz_n[wheel]);
-                        out.max_compression_m =
-                            out.max_compression_m.max(obs.compression_m[wheel].abs());
-                    }
-                    if tick < self.steps {
-                        let report = try_step_with(p, input, t, dt, &mut state, env)
-                            .map_err(|e| format!("step {}: {e}", tick + 1))?;
-                        out.intervals_at_limit += u32::from(report.limit_reached);
-                    }
-                }
-                out.state = state;
-                Ok(out.into())
+                Stepper::new(p, input, Method::Ros2w, self.step_us)
+                    .run(env, self.steps)
+                    .map(Into::into)
             }
         }
     }

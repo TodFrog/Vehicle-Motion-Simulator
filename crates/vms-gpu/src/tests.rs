@@ -1,5 +1,5 @@
 use super::*;
-use vms_vehicle::{Controls, Road, Track, initial, observe, step};
+use vms_vehicle::{Controls, Environment, Method, Road, Stepper, Track};
 
 mod shader;
 
@@ -36,33 +36,9 @@ fn timing() {
 }
 
 fn reference((p, u): &(Params, Input), step_us: u32, steps: u32) -> Outcome {
-    let dt = f64::from(step_us) * 1e-6;
-    let mut out = Outcome {
-        state: initial(p, u),
-        intervals_at_limit: 0,
-        peak_heave_m: 0.,
-        peak_roll_rad: 0.,
-        peak_pitch_rad: 0.,
-        peak_az_mps2: 0.,
-        min_fz_n: f64::INFINITY,
-        max_compression_m: 0.,
-    };
-    for i in 0..=steps {
-        let t = f64::from(i) * dt;
-        let obs = observe(p, u, t, &out.state);
-        out.peak_heave_m = out.peak_heave_m.max(out.state[2].abs());
-        out.peak_roll_rad = out.peak_roll_rad.max(out.state[3].abs());
-        out.peak_pitch_rad = out.peak_pitch_rad.max(out.state[4].abs());
-        out.peak_az_mps2 = out.peak_az_mps2.max(obs.body_az_mps2.abs());
-        for wheel in 0..4 {
-            out.min_fz_n = out.min_fz_n.min(obs.tire_fz_n[wheel]);
-            out.max_compression_m = out.max_compression_m.max(obs.compression_m[wheel].abs());
-        }
-        if i < steps {
-            step(p, u, t, dt, &mut out.state);
-        }
-    }
-    out
+    Stepper::new(p, u, Method::Ros2w, step_us)
+        .run(Environment::default(), steps)
+        .unwrap()
 }
 
 fn compare(actual: &Outcome, expected: &Outcome) {
