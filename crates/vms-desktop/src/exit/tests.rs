@@ -125,3 +125,48 @@ fn a_recording_made_after_the_answer_is_not_lost() {
     wait(&mut app);
     assert!(app.window.closed);
 }
+
+/// Changes an input while a job is running, so that a preview waits for the end of that job.
+fn edit_during_a_job(
+    app: &mut App,
+) -> std::sync::mpsc::Sender<Result<crate::work::Output, String>> {
+    assert!(app.work.studio.auto_preview && app.work.calculated());
+    let end = app.hold_job(true);
+    app.work.draft.input.speed_kmh += 5.;
+    app.work.edited();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    end
+}
+
+#[test]
+fn a_waiting_preview_does_not_keep_a_closing_window_open() {
+    let mut app = App::with_files(&["vms", "--preview"], tempfile::tempdir().unwrap());
+    app.finish();
+    let end = edit_during_a_job(&mut app);
+    app.close();
+    end.send(Err("CANCELLED".into())).unwrap();
+    app.frame(vec![]);
+    assert!(app.work.job.is_none(), "a new preview has started");
+    wait(&mut app);
+    assert!(app.window.closed);
+}
+
+#[test]
+fn a_waiting_preview_runs_after_going_back() {
+    let mut app = App::with_files(&["vms", "--preview"], tempfile::tempdir().unwrap());
+    app.finish();
+    add(&mut app, 0);
+    let end = edit_during_a_job(&mut app);
+    app.close();
+    app.click_text(LEAVE);
+    // One more recording, so that the end of the job brings a second question.
+    add(&mut app, 1);
+    end.send(Err("CANCELLED".into())).unwrap();
+    wait(&mut app);
+    assert!(!app.window.closed && app.sees(LEAVE));
+    assert!(app.work.job.is_none(), "a new preview has started");
+    app.click_text(BACK);
+    wait(&mut app);
+    app.finish();
+    assert!(!app.window.closed && app.work.calculated());
+}

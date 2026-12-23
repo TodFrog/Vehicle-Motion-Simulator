@@ -817,7 +817,7 @@ impl Workbench {
         if let Some(start) = self.dragging_since {
             if !self.busy()
                 && self.requested_run.is_none()
-                && (!self.studio.auto_preview || !self.input_taken())
+                && (!self.studio.auto_preview || self.may_preview())
                 && !ctx.wants_keyboard_input()
                 && !ctx.input(|i| i.pointer.any_down())
                 && start.elapsed() > Duration::from_millis(180)
@@ -879,6 +879,10 @@ impl Workbench {
             }
             ctx.request_repaint();
         }
+    }
+    /// A new job would keep a closing window open.
+    fn may_preview(&self) -> bool {
+        self.exit == Exit::Open && !self.input_taken()
     }
     /// A question, a picker or an editor is open. Shortcuts and automatic previews wait for it.
     pub(crate) fn input_taken(&self) -> bool {
