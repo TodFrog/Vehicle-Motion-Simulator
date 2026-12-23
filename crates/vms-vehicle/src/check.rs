@@ -1,21 +1,11 @@
 use crate::powertrain::Powertrain;
+use crate::range::within;
 use crate::tire::LOAD_FLOOR;
 use crate::types::idx::*;
 use crate::{BRAKE_SPIN, GRAVITY, Input, Params, State, Suspension, Tire, rk4_substeps};
 
 /// Stop compression assumed when bounding stop damping, m.
 pub(crate) const STOP_DEPTH: f64 = 0.1;
-
-/// Checks one named value against an inclusive range; rejects NaN.
-fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
-    if (low..=high).contains(&value) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{name} must be between {low} and {high}, got {value}"
-        ))
-    }
-}
 
 fn check_tire(axle: &str, t: &Tire) -> Result<(), String> {
     for (name, value, low, high) in [
@@ -58,7 +48,7 @@ fn check_tire(axle: &str, t: &Tire) -> Result<(), String> {
         ),
         ("low_speed_mps", t.low_speed_mps, 0.001, 0.5),
     ] {
-        within(&format!("{axle} tire {name}"), value, low, high)?;
+        within(format_args!("{axle} tire {name}"), value, low, high)?;
     }
     Ok(())
 }
@@ -100,7 +90,7 @@ fn check_suspension(axle: &str, u: &Suspension) -> Result<(), String> {
         ("stop_damping_s_per_m", u.stop_damping_s_per_m, 0.0, 10.0),
         ("anti_roll_n_per_m", u.anti_roll_n_per_m, 0.0, 1e6),
     ] {
-        within(&format!("{axle} suspension {name}"), value, low, high)?;
+        within(format_args!("{axle} suspension {name}"), value, low, high)?;
     }
     Ok(())
 }

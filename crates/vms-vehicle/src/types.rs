@@ -1,15 +1,6 @@
+use crate::serde_util::provided;
 use crate::{Suspension, Tire};
 use serde::{Deserialize, Serialize};
-
-// Absence selects the legacy model. An explicit null usually indicates
-// missing data and must not silently select a different force law.
-fn provided<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
 
 /// Model state; see [`idx`] for the layout.
 pub type State = [f64; 36];

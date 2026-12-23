@@ -4,19 +4,9 @@
 //! [`Controls`], so every bound on an amplitude also bounds the command.
 //! `WAVES.md` holds the formulas and the packing for other backends.
 
-use crate::{Controls, Params, ports::Commands};
+use crate::{Controls, Params, ports::Commands, range::within, serde_util::provided};
 use serde::{Deserialize, Serialize};
-use std::f64::consts::TAU;
-
-// Absence selects the original behaviour. An explicit null is an error, as
-// for the optional vehicle models.
-fn provided<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
-}
+use std::{f64::consts::TAU, fmt::Display};
 
 /// Smooth 0 to 1 transition with zero slope at both ends.
 fn smooth(elapsed_s: f64, rise_s: f64) -> f64 {
@@ -207,16 +197,16 @@ impl Wave {
     }
 
     /// Field names carry the JSON path below `/controls`.
-    fn check(&self, path: &str) -> Result<(), String> {
+    fn check(&self, path: impl Display) -> Result<(), String> {
         const START: [f64; 2] = [0.0, 100_000.0];
         const EDGE: [f64; 2] = [0.01, 1_000.0];
         const HOLD: [f64; 2] = [0.0, 1_000.0];
         // At least 50 of the longest permitted steps per cycle.
         const HZ: [f64; 2] = [0.01, 20.0];
         let all = |fields: &[(&str, f64, [f64; 2])]| {
-            fields
-                .iter()
-                .try_for_each(|&(name, x, range)| within(&format!("{path}/{name}"), x, range))
+            fields.iter().try_for_each(|&(name, x, [low, high])| {
+                within(format_args!("{path}/{name}"), x, low, high)
+            })
         };
         match *self {
             Self::Ramp { start_s, rise_s } => {
@@ -302,16 +292,6 @@ fn cycle(turns: f64, count: f64) -> f64 {
     }
 }
 
-fn within(name: &str, value: f64, [low, high]: [f64; 2]) -> Result<(), String> {
-    if (low..=high).contains(&value) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{name} must be between {low} and {high}, got {value}"
-        ))
-    }
-}
-
 /// Smooth change to new left and right multipliers on the friction.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -385,26 +365,18 @@ impl Program {
             ("brake_wave", &self.brake_wave),
         ] {
             if let Some(wave) = wave {
-                wave.check(&format!("program/{name}"))?;
+                wave.check(format_args!("program/{name}"))?;
             }
         }
         let grips = |path: &str, grip: [f64; 2]| {
-            (0..2).try_for_each(|i| within(&format!("{path}/{i}"), grip[i], [0.1, 1.0]))
+            (0..2).try_for_each(|i| within(format_args!("{path}/{i}"), grip[i], 0.1, 1.0))
         };
-        within(
-            "program/rear_brake_ratio",
-            self.rear_brake_ratio,
-            [0.0, 1.0],
-        )?;
-        within("program/pedal", self.pedal, [0.0, 1.0])?;
+        within("program/rear_brake_ratio", self.rear_brake_ratio, 0.0, 1.0)?;
+        within("program/pedal", self.pedal, 0.0, 1.0)?;
         grips("program/grip", self.grip)?;
         if let Some(change) = &self.grip_after {
-            within(
-                "program/grip_after/start_s",
-                change.start_s,
-                [0.0, 100_000.0],
-            )?;
-            within("program/grip_after/rise_s", change.rise_s, [0.01, 1_000.0])?;
+            within("program/grip_after/start_s", change.start_s, 0.0, 100_000.0)?;
+            within("program/grip_after/rise_s", change.rise_s, 0.01, 1_000.0)?;
             grips("program/grip_after/grip", change.grip)?;
         }
         // The same floor as for `mu` itself.

@@ -1,6 +1,7 @@
 //! User-facing description of a profile and its conversion to a table.
 use super::synth::{Roughness, Wave, smooth, window};
-use super::{MAX_NODES, Profile, check_spacing, within};
+use super::{MAX_NODES, Profile, check_spacing};
+use crate::range::within;
 use serde::{Deserialize, Serialize};
 
 /// Table intervals required per shortest wavelength.
@@ -239,7 +240,7 @@ impl Component {
         let shortest = PER_WAVE * h;
         let start = |value| within("start_m", value, 0.0, MAX_LENGTH_M);
         let pair = |name: &str, values: [f64; 2], limit: f64| {
-            (0..2).try_for_each(|i| within(&format!("{name}/{i}"), values[i], -limit, limit))
+            (0..2).try_for_each(|i| within(format_args!("{name}/{i}"), values[i], -limit, limit))
         };
         let span = |length: f64, taper: f64| {
             within("length_m", length, 2.0 * ramp, MAX_LENGTH_M)?;

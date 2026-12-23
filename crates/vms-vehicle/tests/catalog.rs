@@ -536,6 +536,79 @@ fn resolving_a_design_and_a_pedal_step_do_not_allocate() {
 }
 
 #[test]
+fn accepting_inputs_does_not_allocate() {
+    use wave::{GripChange, Program, Wave};
+    // Transient tire, nonlinear suspension, drag and every wave.
+    let p = ioniq5();
+    let mut input = full_pedal(50.0);
+    input.controls.brake_nm = 100.0;
+    let brake = Wave::Pulse {
+        start_s: 1.0,
+        rise_s: 0.2,
+        hold_s: 0.5,
+        fall_s: 0.2,
+    };
+    let program = Program {
+        drive_wave: Some(Wave::Ramp {
+            start_s: 0.0,
+            rise_s: 0.5,
+        }),
+        brake_wave: Some(brake),
+        grip_after: Some(GripChange {
+            start_s: 1.0,
+            rise_s: 0.5,
+            grip: [0.5, 1.0],
+        }),
+        ..input.controls.program.unwrap()
+    };
+    let (start_s, frequency_hz) = (0.5, 0.5);
+    let steers = [
+        Wave::Sine {
+            start_s,
+            frequency_hz,
+            cycles: 1.0,
+        },
+        Wave::PairedSine {
+            start_s,
+            frequency_hz,
+            gap_s: 0.5,
+        },
+        Wave::SineDwell {
+            start_s,
+            frequency_hz,
+            dwell_s: 0.5,
+        },
+        Wave::Chirp {
+            start_s,
+            from_hz: 0.2,
+            to_hz: 2.0,
+            length_s: 5.0,
+            taper_s: 0.5,
+        },
+    ];
+    let env = Environment {
+        road_m: Some([0.01; 4]),
+        actuator_n: [10.0; 4],
+        ..Environment::default()
+    };
+    let before = ALLOCATIONS.get();
+    for steer in steers {
+        input.controls.program = Some(Program {
+            steer_wave: Some(steer),
+            ..program
+        });
+        for commands in [None, Some(Commands::default())] {
+            let env = Environment { commands, ..env };
+            for (step_us, method) in [(1000, Method::Ros2w), (20, Method::Rk4)] {
+                let accepted = std::hint::black_box(&env).validate(&p, &input, step_us, method);
+                assert_eq!(accepted, Ok(()));
+            }
+        }
+    }
+    assert_eq!(ALLOCATIONS.get(), before);
+}
+
+#[test]
 fn every_choice_accepts_full_pedal() {
     let mut checked = 0;
     for d in designs().into_iter().filter(|d| d.check().is_ok()) {

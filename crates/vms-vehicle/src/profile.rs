@@ -8,6 +8,8 @@
 mod spec;
 mod synth;
 
+use crate::range::within;
+
 pub use spec::{Component, ProfileSpec};
 
 /// Largest number of table nodes.
@@ -75,17 +77,6 @@ impl Cubic {
             .filter(|u| **u == 0.0 || **u == 1.0 || inside(u))
             .fold(0.0, |peak: f64, u| peak.max(self.rate(*u).abs()));
         (height, rate)
-    }
-}
-
-/// Checks one named value against an inclusive range; rejects NaN.
-fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
-    if (low..=high).contains(&value) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{name} must be between {low} and {high}, got {value}"
-        ))
     }
 }
 

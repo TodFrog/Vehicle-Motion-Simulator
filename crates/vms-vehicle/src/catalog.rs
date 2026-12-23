@@ -6,6 +6,7 @@
 //! to another choice.
 
 use crate::powertrain::Powertrain;
+use crate::serde_util::provided;
 use crate::{Aero, GRAVITY, Params, Suspension, Tire};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
@@ -313,10 +314,6 @@ pub enum Variant {
     Ioniq5,
 }
 
-fn variant<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<Variant>, D::Error> {
-    Variant::deserialize(de).map(Some)
-}
-
 /// The complete beginner choice. Saved beside the parameters it produced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -324,7 +321,7 @@ pub struct Design {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "variant"
+        deserialize_with = "provided"
     )]
     pub variant: Option<Variant>,
     pub kind: VehicleKind,
