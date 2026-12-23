@@ -1,5 +1,5 @@
 //! Strict reading of a JSON request, the same for every model.
-use crate::{Error, Result};
+use crate::{Error, Result, full};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use serde_path_to_error::{Path, Segment};
@@ -31,5 +31,5 @@ fn pointer(path: &Path) -> String {
 /// its error must not come from the checks of one of them.
 pub fn is_full(bytes: &[u8]) -> Result<bool> {
     let request: Value = decode(bytes)?;
-    Ok(request["model"]["id"] == "full-car-14")
+    Ok(request["model"]["id"] == full::models::ID)
 }

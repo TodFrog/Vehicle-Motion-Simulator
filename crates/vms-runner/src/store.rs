@@ -114,10 +114,8 @@ fn read_checked(root: &Path, id: &str) -> Result<Records> {
     let profile = if let Some(info) = m.plan.get("profile") {
         use full::terrain::{TABLE_LIMIT, TABLE_NAME};
         let data = checked(&dir.join(TABLE_NAME), TABLE_LIMIT)?;
-        if !matches!(
-            m.model.as_str(),
-            full::EXTENDED | full::DRIVING | full::AERO | full::REFERENCE
-        ) || info["artifact"] != TABLE_NAME
+        if !full::models::find(&m.model).is_some_and(|model| model.extended())
+            || info["artifact"] != TABLE_NAME
             || info["sha256"] != digest(&data)
         {
             return Err(Error::integrity(
@@ -342,10 +340,7 @@ pub(super) fn full_data(root: &Path, id: &str) -> Result<FullData> {
         signals,
         profile,
     } = read_checked(root, id)?;
-    if !matches!(
-        m.model.as_str(),
-        full::MODEL | full::EXTENDED | full::DRIVING | full::AERO | full::REFERENCE
-    ) {
+    if full::models::find(&m.model).is_none() {
         return Err(Error::new(
             2,
             "MODEL_MISMATCH",

@@ -7,29 +7,21 @@ use std::sync::Arc;
 use vms_vehicle::profile::{Profile, ProfileSpec};
 use vms_vehicle::{Controls, Input, Method, Params, Road, Stepper};
 
+pub mod models;
 pub mod scenarios;
 pub mod terrain;
 pub mod tire_test;
 mod trace;
+pub use models::{AERO, DRIVING, EXTENDED, MODEL, REFERENCE};
 use terrain::Terrain;
 pub use trace::{
     Sample, columns, extended_columns, load_trace, load_trace_with_warning, preview,
     preview_with_warning,
 };
 
-pub const MODEL: &str = "full-car-14@1.0.0";
-pub const EXTENDED: &str = "full-car-14@1.1.0";
-pub const DRIVING: &str = "full-car-14@1.2.0";
-pub const AERO: &str = "full-car-14@1.3.0";
-pub const REFERENCE: &str = "full-car-14@1.4.0";
-pub const REFERENCE_SCHEMA: &str = include_str!("../../../examples/full/reference.schema.json");
-pub const AERO_SCHEMA: &str = include_str!("../../../examples/full/aero.schema.json");
-pub const DRIVING_SCHEMA: &str = include_str!("../../../examples/full/driving.schema.json");
 const GARAGE: &str = "garage@1.0.0";
 /// Up to 65,536 pairs of SI heights, including round-trip decimals.
 pub const CASE_LIMIT: u64 = 8 * 1024 * 1024;
-pub const SCHEMA: &str = include_str!("../../../examples/full/request.schema.json");
-pub const EXTENDED_SCHEMA: &str = include_str!("../../../examples/full/advanced.schema.json");
 const PRESET: &str = "sedan-demo@1.0.0";
 const MAX_TICKS: u32 = 40_000;
 
@@ -189,17 +181,13 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if r.schema_version != "1.0" {
         return Err(Error::invalid("/schema_version", "expected 1.0"));
     }
-    if r.model.id != "full-car-14"
-        || !matches!(
-            r.model.version.as_str(),
-            "1.0.0" | "1.1.0" | "1.2.0" | "1.3.0" | "1.4.0"
-        )
-    {
+    if models::find(&format!("{}@{}", r.model.id, r.model.version)).is_none() {
+        let names = models::ALL.each_ref().map(|model| model.name);
         return Err(Error::new(
             2,
             "UNSUPPORTED_MODEL",
             "validate",
-            format!("supported: {MODEL}, {EXTENDED}, {DRIVING}, {AERO}, {REFERENCE}"),
+            format!("supported: {}", names.join(", ")),
         )
         .at("/model"));
     }
@@ -267,13 +255,11 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
         method: r.solver.method,
         terrain,
     };
-    if case.version() != r.model.version {
+    let version = models::of(&case).version();
+    if version != r.model.version {
         return Err(Error::invalid(
             "/model/version",
-            &format!(
-                "expected {} for these vehicle, control and road features",
-                case.version()
-            ),
+            &format!("expected {version} for these vehicle, control and road features"),
         ));
     }
     case.validate()?;
@@ -309,27 +295,11 @@ impl Case {
         self.seed = seed;
         Ok(())
     }
-    fn version(&self) -> &'static str {
-        self.model().split_once('@').expect("versioned model").1
-    }
     pub fn profile(&self) -> Option<&Profile> {
         self.terrain.as_ref().map(|t| t.table.as_ref())
     }
     pub fn model(&self) -> &'static str {
-        if self.params.design.is_some_and(|d| d.variant.is_some()) {
-            REFERENCE
-        } else if self.params.aero.is_some() {
-            AERO
-        } else if self.params.design.is_some() || self.input.controls.program.is_some() {
-            DRIVING
-        } else if self.terrain.is_some()
-            || self.params.tire.is_some()
-            || self.params.suspension.is_some()
-        {
-            EXTENDED
-        } else {
-            MODEL
-        }
+        models::of(self).name
     }
     pub fn environment(&self) -> vms_vehicle::Environment<'_> {
         vms_vehicle::Environment {
@@ -421,7 +391,7 @@ impl Case {
         };
         json!({
             "schema_version":"1.0","case_id":self.case_id,
-            "model":{"id":"full-car-14","version":self.version()},
+            "model":{"id":models::ID,"version":models::of(self).version()},
             "vehicle":vehicle,"speed_kmh":self.input.speed_kmh,"road":road,"controls":self.input.controls,
             "solver":{"method":self.method,"step_us":self.step_us,"duration_us":self.duration_us},
             "compute":{"backend":"cpu","precision":"f64"},"seed":self.seed,
@@ -458,7 +428,7 @@ impl Case {
         if let Some(info) = self.aero_description() {
             out["aero"] = info;
         }
-        if self.model() != MODEL {
+        if models::of(self).extended() {
             out["tire_model"] = json!(if self.params.tire.is_some() {
                 "transient_combined"
             } else {

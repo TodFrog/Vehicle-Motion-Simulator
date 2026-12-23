@@ -3,7 +3,8 @@ use crate::reply;
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 use std::path::Path;
-use vms_runner::{self as vms, Error, Result, full};
+use vms_runner::full::models::{self, Model};
+use vms_runner::{self as vms, Error, Result};
 
 /// List installed model profiles.
 #[derive(Args)]
@@ -34,35 +35,41 @@ enum Document {
     },
 }
 
+/// What every version of the full car shares, with what this one adds.
+fn full_car(model: &Model) -> Value {
+    let (road, sweep) = if model.extended() {
+        (
+            json!(["raised_cosine", "synthetic", "samples", "table"]),
+            json!("one shared profile per grid"),
+        )
+    } else {
+        (json!(["raised_cosine"]), json!(["raised_cosine"]))
+    };
+    let mut row = json!({"id":models::ID,"version":model.version(),
+        "backends":["cpu/f64"],"road":road,"methods":["ros2w","rk4"],
+        "sweep":{"road":sweep,"methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
+        "signals":model.columns()});
+    let extensions = model.extensions();
+    if extensions.contains(&"vehicle_design") {
+        row["create"] = json!("vms create");
+        row["choices"] = json!("vms catalog");
+    }
+    if !extensions.is_empty() {
+        row["extensions"] = json!(extensions);
+    }
+    row
+}
+
 impl Models {
     pub(super) fn run(self, _: &Path) -> Result<Value> {
         let Command::List = self.command;
-        Ok(reply::body(
-            "models",
-            json!({"models":[
-            {"id":"quarter-car-2","version":"0.1.0","backends":["cpu/f64"],"road":["raised_cosine","sampled"],
+        let mut list = vec![
+            json!({"id":"quarter-car-2","version":"0.1.0","backends":["cpu/f64"],"road":["raised_cosine","sampled"],
              "sweep":{"road":["raised_cosine"],"methods":["rk4"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]},
-            {"id":"full-car-14","version":"1.0.0","backends":["cpu/f64"],"road":["raised_cosine"],"methods":["ros2w","rk4"],
-             "sweep":{"road":["raised_cosine"],"methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "signals":full::columns()},
-            {"id":"full-car-14","version":"1.1.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
-             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "extensions":["transient_combined","nonlinear_suspension","two_track_road"],
-             "signals":full::extended_columns()},
-            {"id":"full-car-14","version":"1.2.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
-             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program"],
-             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()},
-            {"id":"full-car-14","version":"1.3.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
-             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program","longitudinal_still_air"],
-             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()},
-            {"id":"full-car-14","version":"1.4.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
-             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
-             "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program","longitudinal_still_air","reference_variant"],
-             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()}]}),
-        ))
+             "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]}),
+        ];
+        list.extend(models::ALL.iter().map(full_car));
+        Ok(reply::body("models", json!({"models":list})))
     }
 }
 
@@ -77,28 +84,17 @@ impl Schema {
 }
 
 fn request_schema(model: &str) -> Result<&'static str> {
-    Ok(match model {
-        vms::MODEL => vms::SCHEMA,
-        full::MODEL => full::SCHEMA,
-        full::EXTENDED => full::EXTENDED_SCHEMA,
-        full::DRIVING => full::DRIVING_SCHEMA,
-        full::AERO => full::AERO_SCHEMA,
-        full::REFERENCE => full::REFERENCE_SCHEMA,
-        _ => {
-            return Err(Error::new(
-                2,
-                "UNSUPPORTED_MODEL",
-                "schema",
-                format!(
-                    "expected {}, {}, {}, {}, {} or {}",
-                    vms::MODEL,
-                    full::MODEL,
-                    full::EXTENDED,
-                    full::DRIVING,
-                    full::AERO,
-                    full::REFERENCE
-                ),
-            ));
-        }
+    if model == vms::MODEL {
+        return Ok(vms::SCHEMA);
+    }
+    models::find(model).map(|m| m.schema).ok_or_else(|| {
+        let names = models::ALL.each_ref().map(|m| m.name);
+        let (last, others) = names.split_last().expect("at least one version");
+        Error::new(
+            2,
+            "UNSUPPORTED_MODEL",
+            "schema",
+            format!("expected {}, {} or {last}", vms::MODEL, others.join(", ")),
+        )
     })
 }

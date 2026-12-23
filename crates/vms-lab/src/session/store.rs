@@ -10,11 +10,15 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use vms_runner::{APP_VERSION, digest, full, read_file, write_new};
+use vms_runner::full::{self, models};
+use vms_runner::{APP_VERSION, digest, read_file, write_new};
 
 const SIGNAL_LIMIT: u64 = 100 * 1024 * 1024;
 const FRAME_LIMIT: u64 = 384 * 1024 * 1024;
 const META_LIMIT: u64 = 1024 * 1024;
+/// Application versions that introduced lab runs, and maps in them.
+const FIRST_RUNS: &str = "0.5.0";
+const FIRST_MAPS: &str = "0.6.0";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -276,7 +280,7 @@ impl Session {
         if m.schema_version != "1.0"
             || m.kind != "vms-lab-run"
             || m.status != "succeeded"
-            || (m.app_version != APP_VERSION && m.app_version != "0.5.0")
+            || !models::readable(&m.app_version, FIRST_RUNS)
             || !m.run_id.starts_with("lab-")
             || dir.file_name().and_then(|s| s.to_str()) != Some(&m.run_id)
         {
@@ -289,8 +293,8 @@ impl Session {
         let session = Session::decode(&bytes)?;
         drop(bytes);
         if m.model != session.case.model()
-            || (m.app_version == "0.5.0"
-                && (session.lab.map.is_some() || session.case.model() == full::REFERENCE))
+            || !models::of(&session.case).readable_from(&m.app_version)
+            || (session.lab.map.is_some() && !models::readable(&m.app_version, FIRST_MAPS))
             || m.plan_hash != session.case.hash_for(&m.app_version)
             || m.samples != session.case.ticks() as usize + 1
             || m.input_hash

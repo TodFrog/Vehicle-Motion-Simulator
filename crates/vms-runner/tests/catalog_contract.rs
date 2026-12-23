@@ -110,6 +110,10 @@ fn seeded_history_keeps_versioned_hash_and_columns() {
     assert_eq!(driving, decode(&driving.to_json()).unwrap());
     let mut aero = driving.clone();
     aero.params.aero = Some(VehicleKind::Suv.aero());
+    let reference = Case {
+        params: Design::ioniq5().params(),
+        ..Case::default()
+    };
     for (mut c, version, width, valid) in [
         (Case::default(), "0.2.0", 72, true),
         (Case::default(), "0.3.0", 72, true),
@@ -121,7 +125,11 @@ fn seeded_history_keeps_versioned_hash_and_columns() {
         (driving.clone(), "0.4.0", 80, true),
         (driving, vms_runner::APP_VERSION, 80, true),
         (aero.clone(), "0.4.0", 80, false),
+        (aero.clone(), "0.5.0", 80, true),
         (aero, vms_runner::APP_VERSION, 80, true),
+        (reference.clone(), "0.5.0", 80, false),
+        (reference, vms_runner::APP_VERSION, 80, true),
+        (Case::default(), "0.1.0", 72, false),
     ] {
         c.duration_us = 10 * c.step_us;
         let receipt = full::run(&root, &c, None, None).unwrap();
