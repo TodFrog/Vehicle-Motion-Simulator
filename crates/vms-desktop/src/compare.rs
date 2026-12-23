@@ -1,6 +1,6 @@
 //! One pinned result against the displayed one. Values come straight from the
 //! recorded samples: nothing is resampled, aligned or extrapolated.
-use crate::{app::Workbench, charts, theme::*, ui::names, work::Run};
+use crate::{app::Workbench, charts, signals::Signal, theme::*, ui::names, work::Run};
 use eframe::egui::{
     text::{LayoutJob, TextWrapping},
     *,
@@ -25,55 +25,68 @@ enum Rule {
 }
 struct Metric {
     name: &'static str,
+    /// Open question where it differs from the name of the signal, see `signals`.
     curve: &'static str,
     unit: &'static str,
     rule: Rule,
+    at: fn(&Sample) -> f64,
 }
-const fn metric(name: &'static str, curve: &'static str, unit: &'static str, rule: Rule) -> Metric {
+const fn metric(name: &'static str, curve: &'static str, signal: Signal, rule: Rule) -> Metric {
+    let signal = signal.row();
     Metric {
         name,
         curve,
-        unit,
+        unit: signal.unit,
         rule,
+        at: signal.at,
     }
 }
 const METRICS: [Metric; 10] = [
-    metric("최대 상하 가속도", "상하 가속도", "m/s²", Rule::Peak),
-    metric("최대 롤각", "롤각", "°", Rule::Peak),
-    metric("최대 피치각", "피치각", "°", Rule::Peak),
-    metric("최대 횡가속도", "횡가속도", "m/s²", Rule::Peak),
-    metric("최대 요 각속도", "요 각속도", "°/s", Rule::Peak),
-    metric("최대 앞뒤 가속도", "앞뒤 가속도", "m/s²", Rule::Peak),
-    metric("최소 바퀴 하중", "가장 가벼운 바퀴 하중", "N", Rule::Min),
-    metric("최종 속도", "주행 속도", "km/h", Rule::Last),
-    metric("이동 거리", "차량 경로", "m", Rule::Length),
-    metric("최종 옆 위치", "차량 경로", "m", Rule::Last),
+    metric(
+        "최대 상하 가속도",
+        "상하 가속도",
+        Signal::Vertical,
+        Rule::Peak,
+    ),
+    metric("최대 롤각", "롤각", Signal::Roll, Rule::Peak),
+    metric("최대 피치각", "피치각", Signal::Pitch, Rule::Peak),
+    metric("최대 횡가속도", "횡가속도", Signal::Lateral, Rule::Peak),
+    metric("최대 요 각속도", "요 각속도", Signal::YawRate, Rule::Peak),
+    metric(
+        "최대 앞뒤 가속도",
+        "앞뒤 가속도",
+        Signal::Longitudinal,
+        Rule::Peak,
+    ),
+    Metric {
+        name: "최소 바퀴 하중",
+        curve: "가장 가벼운 바퀴 하중",
+        unit: "N",
+        rule: Rule::Min,
+        at: lightest,
+    },
+    metric("최종 속도", "주행 속도", Signal::Speed, Rule::Last),
+    Metric {
+        name: "이동 거리",
+        curve: "차량 경로",
+        unit: "m",
+        rule: Rule::Length,
+        at: |s| s.state[idx::X],
+    },
+    metric("최종 옆 위치", "차량 경로", Signal::BodyY, Rule::Last),
 ];
 /// The last two rows share the plan view: series X and Y instead of a signal.
 const X: usize = 8;
 const Y: usize = 9;
 
-fn signals(s: &Sample) -> [f64; METRICS.len()] {
-    let v = &s.state;
+/// Not `Signal::MinimumLoad`: f64::min drops NaN, which would hide an invalid wheel.
+fn lightest(s: &Sample) -> f64 {
     let load = &s.obs.tire_fz_n;
-    // f64::min drops NaN, which would hide an invalid wheel.
-    let lightest = if load.iter().any(|z| z.is_nan()) {
+    if load.iter().any(|z| z.is_nan()) {
         f64::NAN
     } else {
         load.iter().copied().fold(f64::INFINITY, f64::min)
-    };
-    [
-        s.obs.body_az_mps2,
-        v[idx::ROLL].to_degrees(),
-        v[idx::PITCH].to_degrees(),
-        s.obs.body_ay_mps2,
-        v[idx::R].to_degrees(),
-        s.obs.body_ax_mps2,
-        lightest,
-        v[idx::VX].hypot(v[idx::VY]) * 3.6,
-        v[idx::X],
-        v[idx::Y],
-    ]
+    }
 }
 
 /// Identifies a result without comparing its samples. Runs are deterministic
@@ -131,8 +144,8 @@ impl Trace {
         let step_s = f64::from(run.case.step_us) * 1e-6;
         let mut series = vec![Vec::with_capacity(run.samples.len()); METRICS.len()];
         for s in &run.samples {
-            for (out, v) in series.iter_mut().zip(signals(s)) {
-                out.push(v);
+            for (out, metric) in series.iter_mut().zip(&METRICS) {
+                out.push((metric.at)(s));
             }
         }
         let stats = METRICS
