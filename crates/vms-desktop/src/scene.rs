@@ -10,6 +10,7 @@ mod pose;
 mod road;
 mod surface;
 mod things;
+mod uniforms;
 
 use body::Body;
 use camera::{Camera, FARTHEST, FARTHEST_ON_MAP, Framing};
@@ -17,11 +18,12 @@ pub use camera::{VIEWS, View};
 use eframe::{egui, egui_wgpu::RenderState};
 use glam::{Vec2, Vec3, vec2, vec4};
 use pose::Pose;
+use uniforms::Frame;
 use vms_runner::full::{Case, Sample};
 use vms_vehicle::{Params, Road, State, Track, VehicleKind, idx};
 
 /// Most vehicles drawn besides the simulated one.
-pub const MAX_ACTORS: usize = gpu::ACTORS;
+pub const MAX_ACTORS: usize = uniforms::ACTORS;
 
 /// Another vehicle on the road. It is only drawn and has no effect on the simulation.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -64,9 +66,9 @@ struct Gpu {
 /// Everything that decides the picture of one moment.
 #[derive(Clone, PartialEq)]
 struct Drawn {
-    frame: gpu::Frame,
+    frame: Frame,
     trail: [std::ops::Range<u32>; 4],
-    actors: Vec<(VehicleKind, gpu::Frame)>,
+    actors: Vec<(VehicleKind, Frame)>,
 }
 
 pub struct Scene {

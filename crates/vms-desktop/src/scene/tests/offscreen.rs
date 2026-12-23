@@ -99,7 +99,7 @@ pub fn read(path: &std::path::Path) -> ([u32; 2], Vec<u8>) {
 }
 
 /// Draws the edges of the given box over a picture, to compare them with the vehicle.
-pub fn trace_box(pixels: &mut [u8], [w, h]: [u32; 2], frame: &gpu::Frame, actor: &Actor) {
+pub fn trace_box(pixels: &mut [u8], [w, h]: [u32; 2], frame: &Frame, actor: &Actor) {
     let half = actor.size_m.map(|v| 0.5 * v as f32);
     let place = glam::Mat4::from_translation(Vec3::from(actor.position_m.map(|v| v as f32)))
         * glam::Mat4::from_rotation_z(actor.yaw_rad as f32);

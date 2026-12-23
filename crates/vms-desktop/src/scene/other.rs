@@ -5,8 +5,8 @@
 use super::{
     Actor,
     body::Body,
-    gpu::{Frame, MODELS},
     mesh::{Car, STRIDE, WHEEL_RADIUS},
+    uniforms::{Frame, MODELS},
 };
 use glam::{Mat4, Vec4, vec3, vec4};
 use std::{
@@ -158,7 +158,7 @@ pub fn outline(actor: &Actor) -> [Vec4; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{gpu::Frame, mesh::Library};
+    use super::super::{mesh::Library, uniforms::Frame};
     use super::*;
     use glam::Vec3;
 

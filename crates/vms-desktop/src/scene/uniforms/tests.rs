@@ -1,7 +1,13 @@
 //! `scene.wgsl` repeats numbers and orders of this module by hand. These tests read the shader
 //! without a graphics card and compare both.
-use super::super::mesh::Kind;
 use super::*;
+use crate::scene::{
+    map,
+    mesh::{Kind, STRIDE},
+    road::Row,
+    surface::Trail,
+    things::Car as Standing,
+};
 use std::{array, cell::Cell};
 use wgpu::naga::{
     Binding, Handle, Module, Type, TypeInner,

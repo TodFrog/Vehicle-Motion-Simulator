@@ -48,7 +48,7 @@ fn lead(case: &Case, sample: &Sample, kind: VehicleKind, gap: f64, left: f64) ->
 }
 
 /// Any valid frame, to place other vehicles in.
-pub fn blank_frame() -> gpu::Frame {
+pub fn blank_frame() -> Frame {
     let case = Case::default();
     let (scene, samples) = ready(&case);
     pose::frame(&scene.pose(&case, &samples[0]), &scene.camera, 1.6)

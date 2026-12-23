@@ -1,13 +1,14 @@
 //! Offscreen wgpu renderer: two shadow cascades, the roads of a map, then a multisampled colour pass.
 use super::{
-    body::{Body, LOOK},
+    body::Body,
     map::{self, Cell, Layout},
     mesh::{Car, Library, Mesh, STRIDE},
     road::{Road, Row},
-    surface::{Divide, Trail},
+    surface::Trail,
     things::{self, Car as Standing},
+    uniforms::{ACTORS, CHUNKS, Frame, MODELS, ROAD_VERTICES, SENSOR_VERTICES, SHADOW_SIZE},
 };
-use glam::{Mat4, Vec3, Vec4};
+use glam::Vec4;
 use std::ops::Range;
 use vms_lab::map::Obstacle;
 use vms_vehicle::VehicleKind;
@@ -17,81 +18,6 @@ pub const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const SAMPLES: u32 = 4;
-const SHADOW_SIZE: u32 = 2048;
-/// Model slots: 0 identity, 1 body, 2-5 wheels, 6-9 calipers, 10-13 scenery.
-pub const MODELS: usize = 14;
-pub const CHUNKS: Range<u32> = 10..14;
-
-/// CPU copy of `Globals` in `scene.wgsl`, in the same order.
-#[derive(Clone, PartialEq)]
-pub struct Frame {
-    pub view_proj: Mat4,
-    pub light: [Mat4; 2],
-    pub eye: Vec3,
-    pub right: Vec3,
-    pub up: Vec3,
-    pub forward: Vec3,
-    pub sun: Vec3,
-    pub bump: Vec4,
-    pub bump_y: Vec4,
-    pub car: Vec4,
-    pub fit: Vec4,
-    pub model: [Mat4; MODELS],
-    pub look: [[f32; 4]; LOOK],
-    pub area: Vec4,
-    pub road: Vec4,
-    /// Overcast, rain, snowfall, time.
-    pub weather: Vec4,
-    /// Left and right: weights of water, snow and ice.
-    pub cover: [Vec4; 2],
-    pub divide: Vec4,
-    pub middle: [f32; Divide::LEN],
-    pub paint: Vec4,
-    /// Boxes around the car: rear, front, half width, height.
-    pub lower: Vec4,
-    pub upper: Vec4,
-    pub other: [Vec4; ACTORS],
-    pub extent: [Vec4; ACTORS],
-    /// Origin and range, then yaw, half angle and height of the drawn area.
-    pub sensor: Vec4,
-    pub sweep: Vec4,
-}
-
-/// Vehicles besides the simulated one.
-pub const ACTORS: usize = 4;
-
-impl Frame {
-    const LEN: usize = 16 * (3 + MODELS) + 4 * (11 + LOOK) + 4 * (9 + 2 * ACTORS) + Divide::LEN;
-    pub(super) fn floats(&self) -> Vec<f32> {
-        let mut out = Vec::with_capacity(Self::LEN);
-        out.extend(self.view_proj.to_cols_array());
-        self.light
-            .iter()
-            .for_each(|m| out.extend(m.to_cols_array()));
-        [self.eye, self.right, self.up, self.forward, self.sun]
-            .iter()
-            .for_each(|v| out.extend(v.extend(0.0).to_array()));
-        [self.bump, self.bump_y, self.car, self.fit]
-            .iter()
-            .for_each(|v| out.extend(v.to_array()));
-        self.model
-            .iter()
-            .for_each(|m| out.extend(m.to_cols_array()));
-        out.extend(self.look.as_flattened());
-        out.extend(self.area.to_array());
-        out.extend(self.road.to_array());
-        let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));
-        add(&[self.weather, self.cover[0], self.cover[1], self.divide]);
-        out.extend(self.middle);
-        let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));
-        add(&[self.paint, self.lower, self.upper]);
-        add(&self.other);
-        add(&self.extent);
-        add(&[self.sensor, self.sweep]);
-        out
-    }
-}
-
 struct Target {
     size: [u32; 2],
     color: wgpu::TextureView,
@@ -188,12 +114,6 @@ const ROADS_REACH: f32 = 1000.0;
 /// The same for standing cars, and for those whose shadow can be seen, m.
 const CARS_REACH: f32 = 400.0;
 const SHADOW_REACH: f32 = 140.0;
-
-/// Triangles of the sensor area and its origin, as in `vs_sensor`.
-const SENSOR_VERTICES: u32 = 64 * 3 + 6;
-
-/// Quads across the road, as in `vs_road`.
-const ROAD_VERTICES: u32 = 17 * 6;
 
 pub struct Renderer {
     surface: Option<Surface>,
@@ -996,6 +916,3 @@ fn texture(
         view_formats: &[],
     })
 }
-
-#[cfg(test)]
-mod tests;
