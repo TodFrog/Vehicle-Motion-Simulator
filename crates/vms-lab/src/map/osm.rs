@@ -13,9 +13,12 @@ pub const MAX_OSM_BYTES: usize = 64 * 1024 * 1024;
 const LIMIT: &str = "OSM input too large. Export a smaller area.";
 const INCOMPLETE: &str = "Incomplete OSM export (server remark or error). Export a smaller area.";
 
+/// Every node by its id. A deleted node has no place.
+type Nodes = HashMap<i64, Option<[f64; 2]>>;
+
 #[derive(Default)]
 struct Dataset {
-    nodes: HashMap<i64, [f64; 2]>,
+    nodes: Nodes,
     ways: Vec<Element>,
     way_ids: HashSet<i64>,
     non_road: usize,
@@ -71,7 +74,7 @@ impl Element {
                 .find(|s| !s.is_empty())
                 != Some("no")
     }
-    fn points(&self, nodes: &HashMap<i64, [f64; 2]>) -> Option<Vec<[f64; 2]>> {
+    fn points(&self, nodes: &Nodes) -> Option<Vec<[f64; 2]>> {
         if let Some(geometry) = &self.geometry {
             if !self.nodes.is_empty() && geometry.len() != self.nodes.len() {
                 return None;
@@ -81,7 +84,7 @@ impl Element {
                 .map(|p| p.as_ref().map(|g| [g.lat, g.lon]))
                 .collect()
         } else {
-            self.nodes.iter().map(|id| nodes.get(id).copied()).collect()
+            self.nodes.iter().map(|id| *nodes.get(id)?).collect()
         }
     }
 }
@@ -92,13 +95,22 @@ fn printable(name: &str) -> String {
     name.trim().chars().take(MAX_NAME).collect()
 }
 
+fn repeated(element: &str, id: i64) -> String {
+    format!(
+        "OSM {element} {id} occurs more than once, as in a file with history. Export each element once."
+    )
+}
+
 impl Dataset {
-    fn node(&mut self, id: i64, p: [f64; 2]) -> Result<(), String> {
+    fn node(&mut self, id: i64, place: Option<[f64; 2]>) -> Result<(), String> {
         if self.nodes.len() >= 1_000_000 {
             return Err(LIMIT.into());
         }
-        if !valid_geo(p) || self.nodes.insert(id, p).is_some() {
-            return Err(format!("Invalid or duplicate OSM node {id}"));
+        if place.is_some_and(|p| !valid_geo(p)) {
+            return Err(format!("Invalid coordinates of OSM node {id}"));
+        }
+        if self.nodes.insert(id, place).is_some() {
+            return Err(repeated("node", id));
         }
         Ok(())
     }
@@ -108,7 +120,7 @@ impl Dataset {
             return Err(LIMIT.into());
         }
         if !self.way_ids.insert(w.id) {
-            return Err(format!("Duplicate OSM way {}", w.id));
+            return Err(repeated("way", w.id));
         }
         if w.is_road() {
             self.ways.push(w)
@@ -253,9 +265,8 @@ fn read_elements<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Dataset, D::E
                 match e.kind.as_str() {
                     "way" => data.way(e).map_err(S::Error::custom)?,
                     "node" => {
-                        if let (Some(lat), Some(lon)) = (e.lat, e.lon) {
-                            data.node(e.id, [lat, lon]).map_err(S::Error::custom)?
-                        }
+                        let place = e.lat.zip(e.lon).map(Into::into);
+                        data.node(e.id, place).map_err(S::Error::custom)?
                     }
                     _ => (),
                 }
@@ -308,12 +319,8 @@ fn xml(s: &str) -> Result<Dataset, String> {
                     (2, b"remark" | b"error") => return Err(INCOMPLETE.into()),
                     (2, b"node") => {
                         let id = number(&e, b"id")?;
-                        // A deleted node has no place.
-                        if let (Some(lat), Some(lon)) =
-                            (optional(&e, b"lat")?, optional(&e, b"lon")?)
-                        {
-                            data.node(id, [lat, lon])?
-                        }
+                        let (lat, lon) = (optional(&e, b"lat")?, optional(&e, b"lon")?);
+                        data.node(id, lat.zip(lon).map(Into::into))?
                     }
                     (2, b"way") => {
                         way = Some(Element {

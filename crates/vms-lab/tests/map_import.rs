@@ -216,3 +216,37 @@ fn a_node_without_a_place_is_skipped() {
         assert!(error.contains("OSM"), "{node}: {error}");
     }
 }
+
+/// A file with history has several versions of an element. Taking one of them
+/// could use the old place of a deleted node.
+#[test]
+fn a_repeated_id_is_refused_with_its_reason() {
+    let refused = |text: String, id: &str| {
+        let error = import_osm(text.as_bytes(), None).expect_err(&text);
+        assert!(error.contains(&format!("OSM {id} ")), "{error}");
+        assert!(error.contains("history"), "{error}");
+    };
+    let first = r#"<node id="1" lat="0" lon="0.001"/>"#;
+    let deleted = r#"<node id="1" version="2" visible="false"/>"#;
+    let moved = r#"<node id="1" version="2" lat="0" lon="0.002"/>"#;
+    for nodes in [
+        [first, deleted],
+        [deleted, first],
+        [first, moved],
+        [deleted, deleted],
+    ] {
+        refused(XML.replace(first, &nodes.concat()), "node 1");
+    }
+    let way = r#"<way id="47" version="2" visible="false"/></osm>"#;
+    refused(XML.replace("</osm>", way), "way 47");
+
+    let way = r#"{"type":"way","id":5,"nodes":[1,2],"tags":{"highway":"residential"}}"#;
+    let first = r#"{"type":"node","id":1,"lat":0,"lon":0}"#;
+    let other = r#"{"type":"node","id":2,"lat":0,"lon":0.001}"#;
+    let deleted = r#"{"type":"node","id":1,"visible":false}"#;
+    let json = |elements: &[&str]| format!(r#"{{"elements":[{}]}}"#, elements.join(","));
+    import_osm(json(&[way, first, other]).as_bytes(), None).unwrap();
+    refused(json(&[way, first, other, deleted]), "node 1");
+    refused(json(&[way, deleted, first, other]), "node 1");
+    refused(json(&[way, first, other, way]), "way 5");
+}
