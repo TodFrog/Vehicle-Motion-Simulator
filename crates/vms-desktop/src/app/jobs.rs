@@ -89,7 +89,7 @@ impl Workbench {
                 self.fail("지도, 주변 차량, 센서, 제어기 또는 운전 기록이 있는 시험은 CPU 단일 실행을 사용하세요.");
                 return;
             }
-            if self.draft.solver() != Method::Ros2w {
+            if self.draft.method != Method::Ros2w {
                 self.fail("여러 조건을 비교하려면 계산 방법을 ‘빠른 계산’으로 변경하세요.");
                 return;
             }
@@ -295,11 +295,11 @@ impl Workbench {
             return;
         }
         let mut other = self.run.case.clone();
-        let method = match other.solver() {
+        let method = match other.method {
             Method::Ros2w => Method::Rk4,
             Method::Rk4 => Method::Ros2w,
         };
-        other.method = method.id().into();
+        other.method = method;
         if let Err(e) = other.validate() {
             self.fail(format!(
                 "이 조건에서는 두 계산 방법을 비교할 수 없습니다. {}\n{}",

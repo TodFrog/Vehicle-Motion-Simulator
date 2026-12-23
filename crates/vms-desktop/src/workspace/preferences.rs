@@ -13,7 +13,7 @@ use vms_runner::{
     self as runner,
     full::{Case, scenarios::ALL},
 };
-use vms_vehicle::Params;
+use vms_vehicle::{Method, Params};
 
 /// The settings file has two fields for the pages with open details, in this order. The details of
 /// a page that is in neither are closed at every start.
@@ -138,7 +138,7 @@ impl Studio {
                 params: p.params,
                 step_us: p.step_us,
                 duration_us: p.duration_us,
-                method: p.method,
+                method: Method::parse(&p.method)?,
                 seed: p.seed,
                 ..Case::default()
             };
@@ -180,7 +180,7 @@ impl Studio {
             speed_kmh: draft.input.speed_kmh,
             step_us: draft.step_us,
             duration_us: draft.duration_us,
-            method: draft.method.clone(),
+            method: draft.method.id().into(),
             seed: draft.seed,
             edits: self.edits.clone(),
             config: config.clone(),
@@ -224,7 +224,7 @@ mod tests {
         base.step_us = 500;
         base.duration_us = 4_700_000;
         base.input.speed_kmh = 37.;
-        base.method = "rk4".into();
+        base.method = Method::Rk4;
         base.seed = u64::MAX - 1;
         let (first, mut bump) = studio.edits.resolve(0, &base).unwrap();
         bump.input.road.height_m = 0.037;

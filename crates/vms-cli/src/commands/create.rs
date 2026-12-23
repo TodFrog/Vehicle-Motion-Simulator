@@ -7,7 +7,10 @@ use clap::builder::{PossibleValuesParser, TypedValueParser};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use vms_runner::{self as vms, Error, Result, full};
-use vms_vehicle::catalog::{Design, Driven, Linkage, Power, Ride, Variant, VehicleKind};
+use vms_vehicle::{
+    Method,
+    catalog::{Design, Driven, Linkage, Power, Ride, Variant, VehicleKind},
+};
 
 /// The body classes with their common equipment, then the reference cars.
 fn vehicle() -> impl TypedValueParser<Value = Design> {
@@ -63,8 +66,8 @@ pub(crate) struct Create {
     #[arg(long, default_value_t = 1000)]
     step_us: u32,
     /// ros2w also runs in sweeps. rk4 is the slower CPU reference.
-    #[arg(long, default_value = "ros2w", value_parser = ["ros2w", "rk4"])]
-    method: String,
+    #[arg(long, default_value = "ros2w", value_parser = choice(&Method::ALL, Method::id))]
+    method: Method,
     #[arg(long, default_value_t = 42)]
     seed: u64,
     /// New case file. Without it, or with -, stdout carries the case itself.
@@ -121,7 +124,7 @@ impl Create {
                 .duration_s
                 .map_or(Ok(scenario.duration_us), duration_us)?,
             seed: self.seed,
-            method: self.method.clone(),
+            method: self.method,
             ..Default::default()
         };
         if self.aero.as_deref() == Some("off") {
@@ -180,7 +183,7 @@ impl Create {
         let mut summary = json!({"scenario":self.scenario,"design":case.params.design,
             "speed_kmh":case.input.speed_kmh,"duration_s":f64::from(case.duration_us)/1e6,
             "step_us":case.step_us,"samples":u64::from(case.ticks())+1,
-            "method":case.method,"seed":case.seed});
+            "method":case.method.id(),"seed":case.seed});
         if let Some(aero) = case.params.aero {
             summary["aero"] = json!(aero);
         }

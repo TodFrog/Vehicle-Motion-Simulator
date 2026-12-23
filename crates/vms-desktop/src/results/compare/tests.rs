@@ -13,7 +13,7 @@ use vms_lab::{
 };
 use vms_runner::full::Case;
 use vms_vehicle::{
-    Params, VehicleKind,
+    Method, Params, VehicleKind,
     catalog::{self, Design},
 };
 
@@ -29,7 +29,7 @@ fn relation_separates_solver_scenario_and_vehicle() {
     let mut b = a.clone();
     b.case_id = "renamed".into();
     assert_eq!(relate(&a, &b).0, Relation::Identical);
-    b.method = "rk4".into();
+    b.method = Method::Rk4;
     assert_eq!(relate(&a, &b).0, Relation::SolverOnly);
     b.params.damper_n_s_per_m += 100.;
     let (relation, text) = relate(&a, &b);
@@ -135,7 +135,7 @@ fn every_design_choice_is_compared() {
 fn differences_need_equal_time_grids_and_finite_values() {
     let a = Run::preview(case(100)).unwrap();
     let mut c = case(100);
-    c.method = "rk4".into();
+    c.method = Method::Rk4;
     let b = Run::preview(c).unwrap();
     let both = Comparison::new(&a, &b);
     assert!(both.same_span && both.gaps.is_some());

@@ -74,7 +74,7 @@ impl Workbench {
                 self.fail("주행 환경을 사용하는 시험에서는 개별 실행 명령을 복사하세요.");
                 return;
             }
-            if self.draft.solver() != Method::Ros2w {
+            if self.draft.method != Method::Ros2w {
                 self.fail("여러 조건을 비교하려면 ‘빠른 계산’으로 변경하세요.");
                 return;
             }

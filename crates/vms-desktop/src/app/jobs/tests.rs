@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 use vms_lab::map::Map;
+use vms_vehicle::Method;
 
 type Open = fn(&mut Workbench);
 
@@ -79,9 +80,9 @@ fn a_finished_preview_keeps_what_was_changed_meanwhile() {
     app.settle();
     let sender = app.hold_job(true);
     app.click_text("RK4");
-    assert_eq!(app.work.draft.method, "rk4");
+    assert_eq!(app.work.draft.method, Method::Rk4);
     end(&mut app, sender, old);
-    assert_eq!(app.work.draft.method, "rk4");
+    assert_eq!(app.work.draft.method, Method::Rk4);
     assert!(app.work.calculated());
 
     let old = app.work.run.clone();

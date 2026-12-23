@@ -33,7 +33,7 @@ pub struct Case {
     pub step_us: u32,
     pub duration_us: u32,
     pub seed: u64,
-    pub method: String,
+    pub method: Method,
     /// The spec and table are immutable. A sweep shares the resolved table.
     pub terrain: Option<Arc<Terrain>>,
 }
@@ -56,7 +56,7 @@ impl Default for Case {
             step_us: 1000,
             duration_us: 2_400_000,
             seed: 42,
-            method: "ros2w".into(),
+            method: Method::Ros2w,
             terrain: None,
         }
     }
@@ -204,6 +204,8 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
             Some(Arc::new(Terrain::resolve(spec, r.seed, saved)?)),
         ),
     };
+    let method = Method::parse(&r.solver.method)
+        .ok_or_else(|| Error::invalid("/solver/method", "expected ros2w or rk4"))?;
     let case = Case {
         case_id: r.case_id,
         params: r.vehicle.params,
@@ -215,7 +217,7 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
         step_us: r.solver.step_us,
         duration_us: r.solver.duration_us,
         seed: r.seed,
-        method: r.solver.method,
+        method,
         terrain,
     };
     let version = models::of(&case).version();
@@ -270,26 +272,19 @@ impl Case {
             ..Default::default()
         }
     }
-    /// Typed form of `method`. `validate` rejects every other name.
-    pub fn solver(&self) -> Method {
-        Method::parse(&self.method).unwrap_or(Method::Ros2w)
-    }
     /// The solver every driver of this case uses.
     pub fn stepper(&self) -> Stepper<'_> {
-        Stepper::new(&self.params, &self.input, self.solver(), self.step_us)
+        Stepper::new(&self.params, &self.input, self.method, self.step_us)
     }
     /// Whether ticks are divided as the run needs it.
     fn adaptive(&self) -> bool {
-        match self.solver() {
+        match self.method {
             Method::Ros2w => self.params.tire_model().deflects(),
             Method::Rk4 => false,
         }
     }
     pub fn validate(&self) -> Result<()> {
         request::check_case_id(&self.case_id)?;
-        if Method::parse(&self.method).is_none() {
-            return Err(Error::invalid("/solver/method", "expected ros2w or rk4"));
-        }
         if !(1..=1_000).contains(&self.step_us) {
             return Err(Error::invalid(
                 "/solver/step_us",
@@ -323,7 +318,7 @@ impl Case {
             .map_err(|e| Error::invalid(&locate(&self.to_json(), &e), &e))
     }
     pub fn substeps(&self) -> u32 {
-        self.solver().substeps(self.step_us)
+        self.method.substeps(self.step_us)
     }
     pub fn ticks(&self) -> u32 {
         self.duration_us.checked_div(self.step_us).unwrap_or(0)
@@ -347,7 +342,7 @@ impl Case {
             "schema_version":"1.0","case_id":self.case_id,
             "model":{"id":models::ID,"version":models::of(self).version()},
             "vehicle":vehicle,"speed_kmh":self.input.speed_kmh,"road":road,"controls":self.input.controls,
-            "solver":{"method":self.method,"step_us":self.step_us,"duration_us":self.duration_us},
+            "solver":{"method":self.method.id(),"step_us":self.step_us,"duration_us":self.duration_us},
             "compute":{"backend":"cpu","precision":"f64"},"seed":self.seed,
         })
     }
@@ -374,7 +369,7 @@ impl Case {
     pub fn describe(&self) -> Value {
         let mut out = json!({"schema_version":"1.0","kind":"plan","status":"planned","case_id":self.case_id,
             "observation":"at_grid_time","model":self.model(),"plan_hash":self.hash(),"input":self.to_json(),"source":null,
-            "method":self.method,"substeps":self.substeps(),"ticks":self.ticks(),"samples":u64::from(self.ticks())+1,
+            "method":self.method.id(),"substeps":self.substeps(),"ticks":self.ticks(),"samples":u64::from(self.ticks())+1,
             "backend":"cpu","precision":"f64","reason":"single_run_cpu_reference"});
         if let Some(t) = &self.terrain {
             out["profile"] = t.describe();

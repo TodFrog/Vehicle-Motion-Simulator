@@ -17,7 +17,7 @@ pub(super) enum Relation {
 }
 
 fn method(c: &Case) -> &'static str {
-    names::method_in_comparison(c.solver())
+    names::method_in_comparison(c.method)
 }
 
 fn kind(p: &Params) -> &'static str {

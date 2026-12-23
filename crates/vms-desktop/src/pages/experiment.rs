@@ -92,7 +92,7 @@ impl Workbench {
             "마찰에 따라 그림이 달라집니다. 강수량과 수막 두께는 계산하지 않습니다.",
         );
         group(ui, "계산 방법");
-        let before = self.draft.solver();
+        let before = self.draft.method;
         let mut mode = before;
         choice(
             ui,
@@ -101,7 +101,7 @@ impl Workbench {
             &mut mode,
         );
         if before != mode {
-            self.draft.method = mode.id().into();
+            self.draft.method = mode;
         }
         note(
             ui,
@@ -212,8 +212,8 @@ impl Workbench {
     fn solver_details(&mut self, ui: &mut Ui) {
         group(ui, "계산과 기록");
         let case = &mut self.draft;
-        pair(ui, "적분 방법", names::algorithm(case.solver()));
-        match case.solver() {
+        pair(ui, "적분 방법", names::algorithm(case.method));
+        match case.method {
             Method::Rk4 => note(
                 ui,
                 &format!(

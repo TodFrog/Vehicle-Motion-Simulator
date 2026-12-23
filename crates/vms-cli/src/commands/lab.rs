@@ -202,7 +202,7 @@ fn describe(s: &Session, sha256: &str) -> Value {
     json!({"case_id":s.case.case_id,"model":s.case.model(),"plan_hash":s.case.hash(),
         "session_sha256":sha256,"vehicle_label":s.vehicle_label,
         "speed_kmh":s.case.input.speed_kmh,"duration_s":seconds(s.case.duration_us),
-        "step_us":s.case.step_us,"samples":u64::from(s.case.ticks())+1,"method":s.case.method,
+        "step_us":s.case.step_us,"samples":u64::from(s.case.ticks())+1,"method":s.case.method.id(),
         "map":map.as_ref().map(|m| json!({"roads":m.roads.len(),"obstacles":m.obstacles.iter().map(|o|&o.id).collect::<Vec<_>>(),"osm":m.osm,"origin":m.origin})),
         "follow_route":follow_route,
         "traffic":world.traffic.iter().map(|t| &t.id).collect::<Vec<_>>(),

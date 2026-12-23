@@ -126,10 +126,10 @@ impl Workbench {
                 field(ui, "조건 수", &mut s.samples[i], 1., "개", 0);
             }
         }
-        if self.draft.solver() != Method::Ros2w {
+        if self.draft.method != Method::Ros2w {
             note(ui, "여러 조건 비교는 빠른 계산을 사용합니다.");
             if action(ui, "switch-fast", "빠른 계산으로 바꾸기", true) {
-                self.draft.method = Method::Ros2w.id().into();
+                self.draft.method = Method::Ros2w;
             }
             return;
         }

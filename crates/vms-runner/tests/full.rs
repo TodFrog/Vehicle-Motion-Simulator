@@ -18,7 +18,7 @@ fn examples_match_the_physical_cases() {
     assert_eq!(
         reference,
         Case {
-            method: "rk4".into(),
+            method: vms_vehicle::Method::Rk4,
             ..case.clone()
         }
     );
@@ -102,7 +102,7 @@ fn validation_covers_gui_mutations_and_rk4_stiffness() {
     c.step_us = 250;
     c.duration_us = 250_000;
     c.validate().unwrap();
-    c.method = "rk4".into();
+    c.method = vms_vehicle::Method::Rk4;
     assert!(c.validate().is_err());
     c.step_us = 25;
     c.duration_us = 25 * 40_000;

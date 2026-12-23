@@ -27,7 +27,7 @@ fn observation_only_is_bit_identical_including_internal_stages() {
     ] {
         let mut c = full::parse(data).unwrap();
         if c.model() == full::MODEL {
-            c.method = "rk4".into()
+            c.method = vms_vehicle::Method::Rk4
         }
         let (base, limited) = full::preview_with_warning(&c).unwrap();
         for world in [

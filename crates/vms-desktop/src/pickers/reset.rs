@@ -37,7 +37,7 @@ impl Workbench {
                 "계산 설정만 복원   빠른 계산 / 1 ms",
                 true,
             ) {
-                self.draft.method = Method::Ros2w.id().into();
+                self.draft.method = Method::Ros2w;
                 self.draft.step_us = 1000;
                 apply = true;
             }

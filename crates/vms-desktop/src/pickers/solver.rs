@@ -27,7 +27,7 @@ impl Workbench {
         for (method, when, how) in descriptions {
             let name = names::method(method);
             let r = ui.allocate_space(vec2(ui.available_width(), 107.)).1;
-            let hit = card_button(ui, method.id(), r, name, self.draft.solver() == method);
+            let hit = card_button(ui, method.id(), r, name, self.draft.method == method);
             let p = ui.painter_at(r);
             let start = r.left_top() + vec2(14., 19.);
             label(&p, start, Align2::LEFT_CENTER, name, bold(16.), MINT);
@@ -50,7 +50,7 @@ impl Workbench {
             let g = p.layout(how, font(13.), SOFT, r.width() - 30.);
             p.galley(start + vec2(0., 42.), g, SOFT);
             if hit.clicked() {
-                self.draft.method = method.id().into();
+                self.draft.method = method;
                 self.studio.panel = None;
                 self.edited();
             }

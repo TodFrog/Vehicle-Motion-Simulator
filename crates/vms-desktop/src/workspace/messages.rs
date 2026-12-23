@@ -98,6 +98,7 @@ mod tests {
         map::{Map, Route},
         world::Example,
     };
+    use vms_vehicle::Method;
 
     /// The advice depends on words in the messages of the libraries. These are the real ones.
     #[test]
@@ -114,7 +115,7 @@ mod tests {
             (|c| c.params.mu = 1e-6, "차량 제원이"),
             (
                 |c| {
-                    c.method = "rk4".into();
+                    c.method = Method::Rk4;
                     c.input.speed_kmh = 250.;
                     c.params.mu = 0.05;
                 },

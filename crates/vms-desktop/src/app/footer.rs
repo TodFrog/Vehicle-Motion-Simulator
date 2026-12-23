@@ -51,7 +51,7 @@ impl Workbench {
         );
         let detail = format!(
             "{}    /    {:.3} ms    /    {} steps      |      VMS {}",
-            names::method(self.draft.solver()),
+            names::method(self.draft.method),
             self.draft.step_us as f64 / 1000.,
             self.draft.ticks(),
             runner::APP_VERSION

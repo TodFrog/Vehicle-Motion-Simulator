@@ -51,7 +51,7 @@ impl Workbench {
         }
         let Some(search) = self.current_search() else {
             let previous = self.results.is_some();
-            let blocked = self.draft.solver() != Method::Ros2w;
+            let blocked = self.draft.method != Method::Ros2w;
             label(
                 &p,
                 r.center() - vec2(0., 23.),

@@ -97,7 +97,7 @@ impl Workbench {
         );
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
-        let blocked = (is_batch && (self.draft.solver() != Method::Ros2w || self.setup.active()))
+        let blocked = (is_batch && (self.draft.method != Method::Ros2w || self.setup.active()))
             || self.studio.named_error.is_some();
         let label_run = if !self.can_request_run() {
             "계산 중"

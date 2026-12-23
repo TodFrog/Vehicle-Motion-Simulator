@@ -182,7 +182,7 @@ impl Grid {
         let mut full_base = None;
         let (input, model, step_us, steps) = if full {
             let c = full::parse(bytes)?;
-            if c.solver() != vms_vehicle::Method::Ros2w {
+            if c.method != vms_vehicle::Method::Ros2w {
                 return Err(Error::invalid(
                     "/solver/method",
                     "full-car sweeps use ros2w on both devices; use run for reference rk4",

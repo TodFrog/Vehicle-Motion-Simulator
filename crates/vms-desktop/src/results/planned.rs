@@ -24,7 +24,7 @@ impl Workbench {
         let duration = case.duration_us as f64 / 1e6;
         let lab = &self.setup.lab;
         let point = r.left_top() + vec2(12., 20.);
-        let solver = names::method(case.solver());
+        let solver = names::method(case.method);
         label(
             &p,
             point,

@@ -174,10 +174,10 @@ impl Workbench {
             ) {
                 self.draft.duration_us = us;
             }
-        } else if self.draft.solver() == Method::Rk4
+        } else if self.draft.method == Method::Rk4
             && action(ui, "fix-method", "빠른 계산 사용", true)
         {
-            self.draft.method = Method::Ros2w.id().into();
+            self.draft.method = Method::Ros2w;
         }
     }
 }

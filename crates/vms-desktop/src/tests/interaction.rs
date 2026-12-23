@@ -17,7 +17,7 @@ use clap::Parser;
 use eframe::egui::{self, Context, Event, Key};
 use std::time::Duration;
 use vms_runner::full;
-use vms_vehicle::Track;
+use vms_vehicle::{Method, Track};
 
 #[test]
 fn default_setup_waits_for_f5_and_never_persists_the_display_buffer() {
@@ -334,7 +334,7 @@ fn switching_scenarios_preserves_shared_fields_and_per_test_edits() {
     t.work.draft.input.speed_kmh = 44.;
     t.work.draft.step_us = 500;
     t.work.draft.duration_us = 3_500_000;
-    t.work.draft.method = "rk4".into();
+    t.work.draft.method = Method::Rk4;
     t.work.draft.seed = 804;
     t.work.config.samples = [6, 5];
     t.work
@@ -402,7 +402,7 @@ fn real_vehicle_picker_and_compare_solver_bind_to_the_displayed_run() {
     t.finish();
     assert_eq!(t.work.pinned.as_ref().unwrap().case, before);
     let mut expected = before;
-    expected.method = "rk4".into();
+    expected.method = Method::Rk4;
     assert_eq!(t.work.run.case, expected);
     assert_eq!(t.work.tab, Tab::Compare);
 }
