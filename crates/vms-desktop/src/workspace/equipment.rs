@@ -1,6 +1,6 @@
 //! Equipment that can be edited without replacing a driving scenario.
 use super::messages::{issue, lab_issue};
-use crate::{lab_panel, wheel::WheelPanel, work::Setup};
+use crate::{wheel::WheelPanel, work::Setup, world_editor};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use vms_lab::experiment::Lab;
@@ -27,7 +27,7 @@ pub struct Equipment {
     pub original: Arc<Setup>,
     /// The experiment that is switched off for a sweep.
     pub suspended: Option<Lab>,
-    pub panel: lab_panel::Panel,
+    pub world_editor: world_editor::Panel,
     pub wheel: WheelPanel,
     pub recordings: crate::wheel::Shelf,
 }
@@ -47,7 +47,7 @@ impl Equipment {
             fresh: false,
             original: Arc::default(),
             suspended: saved.suspended.clone(),
-            panel: lab_panel::Panel::default(),
+            world_editor: world_editor::Panel::default(),
             wheel,
             recordings,
         }
@@ -74,7 +74,7 @@ impl Equipment {
         self.fresh = false;
         self.problem = None;
         self.suspended = None;
-        self.panel = lab_panel::Panel::default();
+        self.world_editor = world_editor::Panel::default();
     }
     pub fn invalidate(&mut self) {
         // Retain the pre-edit case until the inspector has detected changed fields.

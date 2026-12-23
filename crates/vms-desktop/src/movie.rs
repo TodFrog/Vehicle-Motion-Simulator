@@ -82,7 +82,7 @@ impl Workbench {
             self.scene.set_actors(&actors[..n]);
             self.scene
                 .set_sensor(if !self.has_trace() && self.movie.show_sensor {
-                    sensor(world, self.equipment.panel.selected)
+                    sensor(world, self.equipment.world_editor.selected)
                 } else {
                     None
                 });
@@ -110,7 +110,7 @@ impl Workbench {
             self.scene.set_actors(&[]);
         }
         self.scene.set_sensor(if self.movie.show_sensor {
-            sensor(world, self.equipment.panel.selected)
+            sensor(world, self.equipment.world_editor.selected)
         } else {
             None
         });

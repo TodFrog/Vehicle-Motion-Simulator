@@ -116,7 +116,7 @@ impl Workbench {
             || self.studio.panel.is_some()
             || self.garage.is_open()
             || self.map_editor.editor_open()
-            || self.equipment.panel.editor_open()
+            || self.equipment.world_editor.editor_open()
     }
     /// What a frame does before it is drawn.
     fn process(&mut self, ctx: &Context) {
@@ -166,7 +166,7 @@ impl Workbench {
                 self.header(ui, header);
                 self.sidebar(ui, presets);
                 if self.section != Section::World {
-                    self.equipment.panel.hide_editor();
+                    self.equipment.world_editor.hide_editor();
                 }
                 if self.section != Section::Map {
                     self.map_editor.hide_editor();

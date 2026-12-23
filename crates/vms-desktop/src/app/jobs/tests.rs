@@ -34,7 +34,7 @@ fn no_preview_starts_behind_a_window_that_takes_the_input() {
         }),
         ("sensors", |w| {
             w.section = Section::World;
-            w.equipment.panel.open_editor();
+            w.equipment.world_editor.open_editor();
         }),
     ];
     for (name, open) in windows {

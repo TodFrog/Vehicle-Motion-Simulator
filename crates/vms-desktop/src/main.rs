@@ -10,7 +10,6 @@ mod form_perf;
 mod garage;
 #[cfg(test)]
 mod interaction;
-mod lab_panel;
 mod map_editor;
 mod movie;
 mod native;
@@ -25,6 +24,7 @@ mod vehicle_art;
 mod wheel;
 mod work;
 mod workspace;
+mod world_editor;
 
 use clap::Parser;
 

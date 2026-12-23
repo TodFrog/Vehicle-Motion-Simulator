@@ -1,6 +1,6 @@
 //! Traffic, ACC and sensors. The editor itself knows nothing of the workbench.
 use super::Section;
-use crate::{app::Workbench, lab_panel::Action, ui::form::*, work::dialogs};
+use crate::{app::Workbench, ui::form::*, work::dialogs, world_editor::Action};
 use eframe::egui::*;
 use std::sync::Arc;
 use vms_lab::import;
@@ -14,7 +14,7 @@ impl Workbench {
             note(ui, "시험 조건에서 계산 간격을 먼저 정하세요.");
             return;
         }
-        let panel = &mut self.equipment.panel;
+        let panel = &mut self.equipment.world_editor;
         let event = panel.show(
             ui,
             &self.draft,
@@ -31,7 +31,7 @@ impl Workbench {
                         Ok(traffic) => {
                             let n = traffic.len();
                             Arc::make_mut(&mut self.setup).lab.world.traffic = traffic;
-                            self.equipment.panel = Default::default();
+                            self.equipment.world_editor = Default::default();
                             self.lab_changed();
                             self.note(format!("주변 차량 {n}대의 기록을 불러왔습니다. 센서와 시험 조건은 유지했습니다."));
                         }

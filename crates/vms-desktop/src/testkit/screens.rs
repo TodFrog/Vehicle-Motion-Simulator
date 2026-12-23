@@ -306,9 +306,9 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     app.key(Key::Escape);
     app.clear();
     app.work.section = Section::World;
-    app.work.equipment.panel.open_editor();
+    app.work.equipment.world_editor.open_editor();
     add(&mut app, "sensor-editor");
-    app.work.equipment.panel.hide_editor();
+    app.work.equipment.world_editor.hide_editor();
     // Last, because an empty map is added to a test without one.
     app.clear();
     app.work.section = Section::Map;

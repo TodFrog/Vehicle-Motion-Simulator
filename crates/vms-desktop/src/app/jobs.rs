@@ -96,7 +96,7 @@ impl Workbench {
             self.tab = Tab::Batch;
         }
         self.map_editor.hide_editor();
-        self.equipment.panel.hide_editor();
+        self.equipment.world_editor.hide_editor();
         self.studio.loading_record = matches!(request, Request::Load(_));
         match Job::start(
             ctx,

@@ -82,14 +82,14 @@ fn garage_is_a_global_action_and_editors_block_simulation_shortcuts() {
         let mut t = App::open(&["VMS-Desktop", "--fresh", "--panel", name]);
         assert_eq!(t.work.section, section);
         assert!(
-            t.work.map_editor.editor_open() || t.work.equipment.panel.editor_open(),
+            t.work.map_editor.editor_open() || t.work.equipment.world_editor.editor_open(),
             "{name}"
         );
         t.key(Key::F5);
         assert!(!t.work.busy() && !t.work.has_trace());
         t.work.section = Section::Vehicle;
         t.frame(vec![]);
-        assert!(!t.work.map_editor.editor_open() && !t.work.equipment.panel.editor_open());
+        assert!(!t.work.map_editor.editor_open() && !t.work.equipment.world_editor.editor_open());
     }
 }
 
