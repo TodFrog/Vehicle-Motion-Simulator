@@ -6,8 +6,13 @@ use eframe::egui::{
     *,
 };
 use std::sync::Arc;
+use vms_lab::{experiment::Lab, world::World};
 use vms_runner::full::{Case, Sample};
-use vms_vehicle::{Controls, Params, VehicleKind, catalog, idx};
+use vms_vehicle::{
+    Controls, Params, VehicleKind,
+    catalog::{self, Design},
+    idx,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Rule {
@@ -316,12 +321,21 @@ fn vehicle_changes(a: &Params, b: &Params, out: &mut Vec<String>) {
     let base = |p: &Params| p.design.map_or_else(Params::default, |d| d.params());
     match (a.design, b.design) {
         (Some(x), Some(y)) => {
+            // Every field by name, so that a new one cannot be left out of the comparison.
+            let Design {
+                variant,
+                kind,
+                linkage,
+                ride,
+                power,
+                driven,
+            } = x;
             for (same, name) in [
-                (x.kind == y.kind, "차종"),
-                (x.linkage == y.linkage, "현가 구조"),
-                (x.ride == y.ride, "승차감"),
-                (x.power == y.power, "동력원"),
-                (x.driven == y.driven, "구동 바퀴"),
+                ((variant, kind) == (y.variant, y.kind), "차종"),
+                (linkage == y.linkage, "현가 구조"),
+                (ride == y.ride, "승차감"),
+                (power == y.power, "동력원"),
+                (driven == y.driven, "구동 바퀴"),
             ] {
                 if !same {
                     out.push(name.into());
@@ -350,15 +364,31 @@ fn vehicle_changes(a: &Params, b: &Params, out: &mut Vec<String>) {
 fn relate_runs(a: &Run, b: &Run) -> (Relation, String) {
     let (relation, detail) = relate(&a.case, &b.case);
     let (left, right) = (a.setup(), b.setup());
-    let (x, y) = (&left.lab, &right.lab);
+    // Every field by name, so that a new one cannot be left out of the comparison.
+    let Lab {
+        world:
+            World {
+                seed,
+                sensors,
+                traffic,
+                acc,
+            },
+        map,
+        follow_route,
+        ecu,
+        driver,
+    } = &left.lab;
+    let y = &right.lab;
     let mut edits = Vec::new();
     for (same, label) in [
-        (x.world.traffic == y.world.traffic, "주변 차량"),
-        (x.world.sensors == y.world.sensors, "센서"),
-        (x.world.seed == y.world.seed, "센서 난수"),
-        (x.world.acc == y.world.acc, "ACC"),
-        (x.ecu == y.ecu, "차량 컴퓨터"),
-        (x.driver == y.driver, "운전 기록"),
+        (*traffic == y.world.traffic, "주변 차량"),
+        (*sensors == y.world.sensors, "센서"),
+        (*seed == y.world.seed, "센서 난수"),
+        (*acc == y.world.acc, "ACC"),
+        (*map == y.map, "지도와 장애물"),
+        (*follow_route == y.follow_route, "주행 경로"),
+        (*ecu == y.ecu, "차량 컴퓨터"),
+        (*driver == y.driver, "운전 기록"),
     ] {
         if !same {
             edits.push(label);
@@ -1032,6 +1062,11 @@ fn table_rows(ui: &mut Ui, r: Rect, c: &Comparison, picked: &mut usize, reveal: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::work::{ExperimentTrace, Setup};
+    use vms_lab::{
+        map::Route,
+        world::{Traffic, default_sensors},
+    };
     fn case(ms: u32) -> Case {
         Case {
             duration_us: ms * 1000,
@@ -1070,6 +1105,81 @@ mod tests {
         b.params = d.params();
         let text = relate(&a, &b).1;
         assert!(text.ends_with("바꾼 항목: 승차감"), "{text}");
+    }
+    type Change<T> = fn(&mut T);
+    /// Two runs whose experiments differ by one change.
+    fn related(change: Change<Lab>) -> (Relation, String) {
+        let base = Run::preview(case(1)).unwrap();
+        let mut other = base.clone();
+        let mut setup = Setup::default();
+        change(&mut setup.lab);
+        assert_ne!(setup.lab, Lab::default());
+        other.experiment = Some(Arc::new(ExperimentTrace {
+            setup: Arc::new(setup),
+            frames: Vec::new(),
+            stats: Default::default(),
+            warnings: Vec::new(),
+            timing: Default::default(),
+        }));
+        assert_eq!(relate_runs(&other, &other).0, Relation::Identical);
+        relate_runs(&base, &other)
+    }
+    #[test]
+    fn every_part_of_an_experiment_is_compared() {
+        let edits: [(Change<Lab>, &str); 8] = [
+            (|l| l.world.seed += 1, "센서 난수"),
+            (
+                |l| l.world.sensors = default_sensors(1, &Params::default()),
+                "센서",
+            ),
+            (
+                |l| l.world.traffic = vec![Traffic::leading("car", 20., 50.)],
+                "주변 차량",
+            ),
+            (|l| l.world.acc = Some(Default::default()), "ACC"),
+            (|l| l.map = Some(Default::default()), "지도와 장애물"),
+            (
+                |l| {
+                    l.follow_route = Some(Route {
+                        road_id: "road".into(),
+                        reverse: false,
+                    })
+                },
+                "주행 경로",
+            ),
+            (|l| l.ecu = Some(Default::default()), "차량 컴퓨터"),
+            (|l| l.driver = Some(Default::default()), "운전 기록"),
+        ];
+        for (change, name) in edits {
+            let (relation, text) = related(change);
+            assert_eq!(relation, Relation::OtherScenario, "{name}");
+            assert_eq!(text, format!("실험 설정 변경  {name}"));
+        }
+    }
+    #[test]
+    fn every_design_choice_is_compared() {
+        use catalog::{Driven, Linkage, Power, Ride};
+        let base = Design::ioniq5();
+        let edits: [(Change<Design>, &str); 6] = [
+            (|d| d.variant = None, "차종"),
+            (
+                |d| (d.variant, d.kind) = (None, VehicleKind::Pickup),
+                "차종",
+            ),
+            (|d| d.linkage[1] = Linkage::TorsionBeam, "현가 구조"),
+            (|d| d.ride = Ride::Firm, "승차감"),
+            (|d| d.power = Power::Gasoline, "동력원"),
+            (|d| d.driven = Driven::All, "구동 바퀴"),
+        ];
+        for (change, name) in edits {
+            let mut design = base;
+            change(&mut design);
+            let (mut a, mut b) = (case(1), case(1));
+            (a.params, b.params) = (base.params(), design.params());
+            let (relation, text) = relate(&a, &b);
+            assert_eq!(relation, Relation::SameScenario, "{name}");
+            assert!(text.contains(name), "{name}: {text}");
+        }
     }
     #[test]
     fn differences_need_equal_time_grids_and_finite_values() {
