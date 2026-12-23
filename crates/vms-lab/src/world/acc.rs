@@ -1,7 +1,8 @@
 //! Sample adaptive cruise control. It reads delivered measurements and the
 //! speed and yaw rate of its own car, never the true traffic state.
 
-use super::{Outline, Sensor, check_time, sensing::Measurement, sensing::Mount, within};
+use super::check::{check_time, within};
+use super::{Outline, Sensor, sensing::Measurement, sensing::Mount};
 use serde::{Deserialize, Serialize};
 use vms_vehicle::ports::Commands;
 use vms_vehicle::{GRAVITY, Params, State, idx, powertrain::WHEEL_TORQUE_MAX_NM};

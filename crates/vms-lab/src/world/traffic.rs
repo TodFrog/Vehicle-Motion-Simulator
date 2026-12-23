@@ -1,6 +1,6 @@
 //! Prescribed motion of other vehicles on a flat road. They never react.
 
-use super::{MAX_WAYPOINTS, Outline, within};
+use super::{MAX_WAYPOINTS, Outline, check::within};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 use vms_vehicle::VehicleKind;
