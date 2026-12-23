@@ -115,18 +115,16 @@ impl Design {
     pub fn params(&self) -> Params {
         let size = self.size();
         let class = self.kind.row();
-        let [mass_factor, power_shift, cg_shift] = self.power.mass();
-        let [driven_kg, driven_shift] = self.driven.mass();
-        let [frequency, lean, damping_ratio] = self.ride.tuning();
+        let (source, axles, ride) = (self.power.row(), self.driven.row(), self.ride.row());
+        let linkage = self.linkage.map(Linkage::row);
 
         // The model has one unsprung mass, so both axles share the mean.
-        let unsprung = class.unsprung_kg
-            + 0.5 * (self.linkage[0].unsprung_kg() + self.linkage[1].unsprung_kg());
+        let unsprung = class.unsprung_kg + 0.5 * (linkage[0].unsprung_kg + linkage[1].unsprung_kg);
         let (sprung, front, height) = match self.variant {
             None => (
-                round(class.curb_kg * mass_factor + driven_kg + PAYLOAD_KG - 4.0 * unsprung),
-                class.front + power_shift + driven_shift,
-                class.cg_height_m + cg_shift,
+                round(class.curb_kg * source.mass + axles.added_kg + PAYLOAD_KG - 4.0 * unsprung),
+                class.front + source.front + axles.front,
+                class.cg_height_m + source.cg_height_m,
             ),
             Some(variant) => {
                 let car = variant.row();
@@ -139,24 +137,23 @@ impl Design {
         // Steady roll balance of the model about the ground, tires in series:
         // K phi = moment (ay/g + phi).
         let moment = GRAVITY * (sprung * height + 4.0 * unsprung * radius);
-        let roll = moment * (1.0 / (class.roll_deg_per_g * lean).to_radians() + 1.0);
+        let roll = moment * (1.0 / (class.roll_deg_per_g * ride.lean).to_radians() + 1.0);
         let roll_share = [class.roll_front, 1.0 - class.roll_front];
 
         let suspension: [Suspension; 2] = std::array::from_fn(|i| {
-            let link = self.linkage[i];
             let corner = 0.5 * sprung * share[i];
             // A slightly quicker rear axle lets pitch settle after a bump.
-            let hz = class.ride_hz * frequency * [1.0, 1.12][i];
+            let hz = class.ride_hz * ride.frequency * [1.0, 1.12][i];
             let spring = corner * (2.0 * PI * hz).powi(2);
             let critical = 2.0 * (spring * corner).sqrt();
-            let damper = |factor: f64| round(factor * damping_ratio * critical);
-            let knee = round(VALVE_MPS / link.damper_ratio());
+            let damper = |factor: f64| round(factor * ride.damping_ratio * critical);
+            let knee = round(VALVE_MPS / self.linkage[i].damper_ratio());
 
             let series = 2.0 * roll * roll_share[i] / (track * track);
             let wheel = series * class.tire_n_per_m / (class.tire_n_per_m - series);
             // Total anti-roll rate; a twist beam is part of it, not extra.
-            let bar = (0.5 * (wheel - spring)).max(link.twist() * spring);
-            let [bump_gap_m, rebound_gap_m] = link.travel_m();
+            let bar = (0.5 * (wheel - spring)).max(linkage[i].twist * spring);
+            let [bump_gap_m, rebound_gap_m] = linkage[i].travel_m;
             Suspension {
                 spring_n_per_m: round(spring),
                 compression_low_n_s_per_m: damper(0.77),
@@ -212,22 +209,16 @@ impl Design {
             return variant.row().powertrain;
         }
         let class = self.kind.row();
-        // Engine and motor torque, engine and motor power, their total power
-        // and the car speeds between which the torque fades.
-        let [t0, t1, p0, p1, total, start, end] = match self.power {
-            Power::Gasoline => [1.0, 0.0, 0.90, 0.0, 0.90, 58.0, 64.0],
-            Power::Diesel => [1.20, 0.0, 0.82, 0.0, 0.82, 53.0, 58.0],
-            Power::Electric => [0.0, 1.25, 0.0, 1.15, 1.15, 44.0, 50.0],
-            Power::Hybrid => [0.75, 0.55, 0.65, 0.45, 1.0, 50.0, 56.0],
-        };
-        let radius = self.kind.size().wheel_radius_m;
+        let source = self.power.row();
+        let radius = class.size.wheel_radius_m;
+        let [start, end] = source.fade_mps;
         Powertrain {
-            torque_nm: [t0, t1].map(|x| round(x * class.torque_nm)),
-            power_w: [p0, p1].map(|x| round(x * class.power_w)),
-            total_power_w: round(total * class.power_w),
+            torque_nm: source.torque.map(|x| round(x * class.torque_nm)),
+            power_w: source.power.map(|x| round(x * class.power_w)),
+            total_power_w: round(source.total_power * class.power_w),
             fade_start_rad_s: round(start / radius),
             fade_end_rad_s: round(end / radius),
-            front_share: self.driven.front_share(),
+            front_share: self.driven.row().front_share,
         }
     }
 }
