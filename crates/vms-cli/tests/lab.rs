@@ -1,89 +1,38 @@
 //! From a case to a stored experiment, with the CLI alone.
-use serde_json::{Value, json};
+mod common;
+use common::*;
+use serde_json::json;
 use std::fs;
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
-use tempfile::TempDir;
 
-struct Sandbox(TempDir);
-impl Sandbox {
-    /// Holds case.json: a sedan at 50 km/h for 2 s.
-    fn new() -> Self {
-        let s = Self(tempfile::tempdir().unwrap());
-        s.ok(&[
-            "create",
-            "--scenario",
-            "bump-both",
-            "--speed-kmh",
-            "50",
-            "--duration-s",
-            "2",
-            "--out",
-            "case.json",
-        ]);
-        s
+/// Holds case.json: a sedan at 50 km/h for 2 s.
+fn sandbox() -> Sandbox {
+    let s = Sandbox::new();
+    s.ok("create --scenario bump-both --speed-kmh 50 --duration-s 2 --out case.json");
+    s
+}
+/// A lead car 10 m ahead at 50 km/h, recorded for 1 s.
+fn traffic(s: &Sandbox) {
+    let mut csv = String::from(
+        "time_s,actor_id,kind,x_m,y_m,z_m,yaw_rad,world_vx_mps,world_vy_mps,length_m,width_m,height_m\n",
+    );
+    let v = 50. / 3.6;
+    for i in 0..=10 {
+        let t = f64::from(i) / 10.;
+        csv += &format!("{t},lead,sedan,{},0,0,0,{v},0,4.7,1.8,1.5\n", 10. + v * t);
     }
-    fn path(&self) -> &Path {
-        self.0.path()
-    }
-    fn invoke(&self, args: &[&str], stdin: &[u8]) -> (i32, Value, String) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_vms"))
-            .current_dir(self.path())
-            .args(args)
-            .arg("--json")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        // A rejected command may close stdin first.
-        let _ = child.stdin.take().unwrap().write_all(stdin);
-        let out = child.wait_with_output().unwrap();
-        (
-            out.status.code().unwrap(),
-            serde_json::from_slice(&out.stdout).unwrap(),
-            String::from_utf8(out.stderr).unwrap(),
-        )
-    }
-    fn ok(&self, args: &[&str]) -> Value {
-        let (exit, body, _) = self.invoke(args, b"");
-        assert_eq!(exit, 0, "{args:?}: {body}");
-        body
-    }
-    fn fail(&self, args: &[&str], code: &str) -> Value {
-        let (exit, body, _) = self.invoke(args, b"");
-        assert_ne!(exit, 0, "{args:?}");
-        assert_eq!(body["error"]["code"], code, "{args:?}: {body}");
-        body
-    }
-    fn json(&self, name: &str) -> Value {
-        serde_json::from_slice(&fs::read(self.path().join(name)).unwrap()).unwrap()
-    }
-    /// A lead car 10 m ahead at 50 km/h, recorded for 1 s.
-    fn traffic(&self) {
-        let mut csv = String::from(
-            "time_s,actor_id,kind,x_m,y_m,z_m,yaw_rad,world_vx_mps,world_vy_mps,length_m,width_m,height_m\n",
-        );
-        let v = 50. / 3.6;
-        for i in 0..=10 {
-            let t = f64::from(i) / 10.;
-            csv += &format!("{t},lead,sedan,{},0,0,0,{v},0,4.7,1.8,1.5\n", 10. + v * t);
-        }
-        let meta = json!({"schema_version":"1.0","kind":"traffic","format":"vms-traffic@1",
-            "csv":"lead.csv","csv_sha256":vms_runner::digest(csv.as_bytes()),"rows":11,
-            "step_us":100000,"samples":11,"actors":1,
-            "frame":"world_x_forward_y_left_z_up","reference":"box_bottom_center",
-            "origin":{"x_m":0,"y_m":0,"z_m":0,"yaw_rad":0},
-            "source":{"tool":"test","tool_version":"1","data_origin":"synthetic"}});
-        fs::write(self.path().join("lead.csv"), csv).unwrap();
-        fs::write(self.path().join("lead.json"), meta.to_string()).unwrap();
-    }
+    let meta = json!({"schema_version":"1.0","kind":"traffic","format":"vms-traffic@1",
+        "csv":"lead.csv","csv_sha256":vms_runner::digest(csv.as_bytes()),"rows":11,
+        "step_us":100000,"samples":11,"actors":1,
+        "frame":"world_x_forward_y_left_z_up","reference":"box_bottom_center",
+        "origin":{"x_m":0,"y_m":0,"z_m":0,"yaw_rad":0},
+        "source":{"tool":"test","tool_version":"1","data_origin":"synthetic"}});
+    s.write("lead.csv", csv);
+    s.write("lead.json", meta.to_string());
 }
 
 #[test]
 fn map_layout_and_route_are_replayable_without_the_external_map() {
-    let s = Sandbox::new();
+    let s = sandbox();
     s.ok(&["map", "sample", "--out", "road.json"]);
     for (layout, count) in [
         ("tesla-model-3-current", 7),
@@ -118,7 +67,7 @@ fn map_layout_and_route_are_replayable_without_the_external_map() {
         "--out",
         "mapped.json",
     ]);
-    fs::remove_file(s.path().join("road.json")).unwrap();
+    fs::remove_file(s.path("road.json")).unwrap();
     let run = s.ok(&["lab", "mapped.json", "--runs-dir", "out"]);
     assert_eq!(run["status"], "succeeded");
     let dir = run["run_dir"].as_str().unwrap();
@@ -127,7 +76,7 @@ fn map_layout_and_route_are_replayable_without_the_external_map() {
 
 #[test]
 fn scenes_keep_the_case_and_advise_on_duration() {
-    let s = Sandbox::new();
+    let s = sandbox();
     let case = s.json("case.json");
     for scene in ["follow", "brake", "cut-in"] {
         let file = format!("{scene}.json");
@@ -158,7 +107,7 @@ fn scenes_keep_the_case_and_advise_on_duration() {
             1
         );
         // The pipe carries the same session as the file.
-        let (exit, piped, note) = s.invoke(
+        let out = s.output(
             &[
                 "lab-init",
                 "-",
@@ -168,21 +117,22 @@ fn scenes_keep_the_case_and_advise_on_duration() {
                 "--vehicle-label",
                 "시험차 A",
             ],
-            case.to_string().as_bytes(),
+            case.to_string(),
         );
-        assert_eq!((exit, &piped), (0, &session));
-        assert!(note.starts_with("note: "));
+        assert_eq!(out.status.code(), Some(0));
+        assert_eq!(parse(&out.stdout), session);
+        assert!(out.stderr.starts_with(b"note: "));
         let checked = s.ok(&["lab", &file, "--check"]);
         assert_eq!(checked["status"], "valid");
         assert_eq!(checked["summary"], made["summary"]);
     }
-    assert!(!s.path().join("runs").exists());
+    assert!(!s.path("runs").exists());
 }
 
 #[test]
 fn recorded_traffic_runs_and_stored_results_are_verified() {
-    let s = Sandbox::new();
-    s.traffic();
+    let s = sandbox();
+    traffic(&s);
     let made = s.ok(&[
         "lab-init",
         "case.json",
@@ -204,7 +154,7 @@ fn recorded_traffic_runs_and_stored_results_are_verified() {
     let ecu = json!({"period_us":10000,"delay_us":2000,"deadline_us":10000});
     assert_eq!(made["summary"]["ecu"], ecu);
     // The session is self-contained: the recording is no longer needed.
-    fs::remove_file(s.path().join("lead.csv")).unwrap();
+    fs::remove_file(s.path("lead.csv")).unwrap();
 
     let run = |args: &[&str]| s.ok(&[&["lab", "session.json", "--runs-dir", "out"], args].concat());
     let (a, b) = (run(&[]), run(&[]));
@@ -227,10 +177,10 @@ fn recorded_traffic_runs_and_stored_results_are_verified() {
     let intact = s.ok(&["lab", dir, "--check"]);
     assert_eq!(intact["status"], "intact");
     assert_eq!(intact["summary"], made["summary"]);
-    s.fail(&["lab", dir], "INVALID_ARGUMENT");
+    s.fail(&["lab", dir], 2, "INVALID_ARGUMENT");
 
     // Every stored file is covered: a changed byte or a missing file is found.
-    let full = s.path().join(dir);
+    let full = s.path(dir);
     let names: Vec<_> = fs::read_dir(&full)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -242,9 +192,9 @@ fn recorded_traffic_runs_and_stored_results_are_verified() {
         let middle = edited.len() / 2;
         edited[middle] ^= 1;
         fs::write(&path, edited).unwrap();
-        s.fail(&["lab", dir, "--check"], "INTEGRITY_ERROR");
+        s.fail(&["lab", dir, "--check"], 6, "INTEGRITY_ERROR");
         fs::remove_file(&path).unwrap();
-        s.fail(&["lab", dir, "--check"], "INTEGRITY_ERROR");
+        s.fail(&["lab", dir, "--check"], 6, "INTEGRITY_ERROR");
         fs::write(&path, original).unwrap();
     }
     s.ok(&["lab", dir, "--check"]);
@@ -252,9 +202,9 @@ fn recorded_traffic_runs_and_stored_results_are_verified() {
 
 #[test]
 fn recorded_pedals_drive_the_car() {
-    let s = Sandbox::new();
+    let s = sandbox();
     fs::write(
-        s.path().join("driver.csv"),
+        s.path("driver.csv"),
         "time_s,steering,throttle,brake\n0,0,0,0\n0.5,0,0,0.5\n2,0,0,0.5\n",
     )
     .unwrap();
@@ -271,15 +221,16 @@ fn recorded_pedals_drive_the_car() {
     assert_eq!(run["summary"]["sensors"], json!([]));
     s.fail(
         &["lab-init", "case.json", "--driver", "driver.csv", "--acc"],
+        2,
         "INVALID_ARGUMENT",
     );
 }
 
 #[test]
 fn refuses_changes_conflicts_and_unusable_input() {
-    let s = Sandbox::new();
-    s.traffic();
-    let init = |rest: &[&str], code| s.fail(&[&["lab-init", "case.json"], rest].concat(), code);
+    let s = sandbox();
+    traffic(&s);
+    let init = |rest: &[&str], code| s.fail(&[&["lab-init", "case.json"], rest].concat(), 2, code);
     init(
         &["--traffic", "lead.csv", "--scene", "follow"],
         "INVALID_ARGUMENT",
@@ -292,16 +243,17 @@ fn refuses_changes_conflicts_and_unusable_input() {
     init(&["--traffic", "missing.csv"], "INVALID_INPUT");
     init(&["--vehicle-label", "a/b"], "INVALID_INPUT");
 
-    let before = fs::read(s.path().join("case.json")).unwrap();
-    init(&["--out", "case.json"], "ALREADY_EXISTS");
-    assert_eq!(fs::read(s.path().join("case.json")).unwrap(), before);
+    let before = fs::read(s.path("case.json")).unwrap();
+    let own = ["lab-init", "case.json", "--out", "case.json"];
+    s.fail(&own, 3, "ALREADY_EXISTS");
+    assert_eq!(fs::read(s.path("case.json")).unwrap(), before);
 
     // A changed recording and an ordinary case are not sessions.
-    let mut csv = fs::read(s.path().join("lead.csv")).unwrap();
+    let mut csv = fs::read(s.path("lead.csv")).unwrap();
     csv.push(b'\n');
-    fs::write(s.path().join("lead.csv"), csv).unwrap();
+    fs::write(s.path("lead.csv"), csv).unwrap();
     init(&["--traffic", "lead.csv"], "INVALID_INPUT");
-    s.fail(&["lab", "case.json"], "INVALID_INPUT");
-    s.fail(&["lab", "missing.json"], "IO_ERROR");
-    assert!(!s.path().join("runs").exists());
+    s.fail(&["lab", "case.json"], 2, "INVALID_INPUT");
+    s.fail(&["lab", "missing.json"], 6, "IO_ERROR");
+    assert!(!s.path("runs").exists());
 }

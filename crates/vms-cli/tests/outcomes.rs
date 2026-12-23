@@ -1,58 +1,9 @@
 //! What a script relies on for every command: the exit code, `kind`, `status`
 //! and the error fields.
+mod common;
+use common::*;
 use serde_json::{Value, json};
 use std::fs;
-use std::process::{Command, Output};
-use tempfile::TempDir;
-
-struct Sandbox(TempDir);
-impl Sandbox {
-    fn new() -> Self {
-        Self(tempfile::tempdir().unwrap())
-    }
-    fn write(&self, name: &str, data: impl AsRef<[u8]>) {
-        fs::write(self.0.path().join(name), data).unwrap();
-    }
-    /// An example from the repository with some values replaced.
-    fn case(&self, name: &str, source: &str, changes: &[(&str, Value)]) {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
-        let mut case = parse(&fs::read(format!("{path}/{source}")).unwrap());
-        for (pointer, value) in changes {
-            let (parent, key) = pointer.rsplit_once('/').unwrap();
-            case.pointer_mut(parent).unwrap()[key] = value.clone();
-        }
-        self.write(name, case.to_string());
-    }
-    fn output(&self, args: &str) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_vms"))
-            .current_dir(self.0.path())
-            .args(args.split_whitespace())
-            .output()
-            .unwrap()
-    }
-    fn ok(&self, args: &str) -> Value {
-        let out = self.output(args);
-        let body = parse(&out.stdout);
-        assert_eq!(out.status.code(), Some(0), "{args}: {body}");
-        body
-    }
-    fn fail(&self, args: &str, exit: i32, code: &str) -> Value {
-        let out = self.output(args);
-        let body = parse(&out.stdout);
-        assert_eq!(out.status.code(), Some(exit), "{args}: {body}");
-        assert_eq!(body["kind"], "error", "{args}");
-        assert_eq!(body["schema_version"], "1.0", "{args}");
-        assert_eq!(body["error"]["code"], code, "{args}: {body}");
-        body
-    }
-    fn json(&self, path: &str) -> Value {
-        parse(&fs::read(self.0.path().join(path)).unwrap())
-    }
-}
-
-fn parse(bytes: &[u8]) -> Value {
-    serde_json::from_slice(bytes).unwrap()
-}
 
 fn folder(receipt: &Value) -> String {
     format!("runs/{}", receipt["run_id"].as_str().unwrap())
@@ -159,7 +110,7 @@ fn unavailable_hardware_is_exit_4_before_anything_is_stored() {
             assert_eq!(body["error"]["path"], "/compute", "{source}");
         }
     }
-    assert!(!s.0.path().join("runs").exists());
+    assert!(!s.path("runs").exists());
 }
 
 #[test]
@@ -222,7 +173,7 @@ fn missing_and_damaged_files_are_exit_6() {
     assert_eq!(body["error"]["path"], "missing.json");
     s.case("car.json", "full/bump.json", &[]);
     let done = s.ok("run car.json --request-id key");
-    let signals = s.0.path().join(folder(&done)).join("signals.csv");
+    let signals = s.path(&folder(&done)).join("signals.csv");
     let mut data = fs::read(&signals).unwrap();
     let middle = data.len() / 2;
     data[middle] ^= 1;
@@ -236,15 +187,17 @@ fn missing_and_damaged_files_are_exit_6() {
         let body = s.fail(args, 6, "INTEGRITY_ERROR");
         assert_eq!(body["status"], "failed", "{args}");
     }
-    assert!(!s.0.path().join("a.csv").exists());
+    assert!(!s.path("a.csv").exists());
 }
 
 #[test]
 fn progress_lines_go_to_stderr() {
     let s = Sandbox::new();
     s.case("car.json", "full/bump.json", &[]);
-    let out =
-        s.output("sweep car.json --axis /speed_kmh=29,30 --backend cpu --out grid.json --progress");
+    let out = s.output(
+        "sweep car.json --axis /speed_kmh=29,30 --backend cpu --out grid.json --progress",
+        "",
+    );
     assert_eq!(parse(&out.stdout), s.json("grid.json"));
     let lines: Vec<_> = out.stderr.split(|&b| b == b'\n').collect();
     let (end, lines) = lines.split_last().unwrap();
@@ -260,7 +213,7 @@ fn broken_json_is_named_as_such_for_every_model() {
     let s = Sandbox::new();
     for source in ["quarter/bump.json", "full/bump.json"] {
         s.case("good.json", source, &[]);
-        let good = fs::read_to_string(s.0.path().join("good.json")).unwrap();
+        let good = s.read("good.json");
         let open = good.strip_suffix('}').unwrap();
         let space = " ".repeat(1024 * 1024);
         for (text, message) in [
@@ -300,7 +253,7 @@ fn an_impossible_output_file_stops_a_sweep_before_it_starts() {
     s.case("car.json", "full/bump.json", &[]);
     let axis = "car.json --axis /speed_kmh=29,30 --progress";
     for command in ["sweep --backend cpu", "benchmark"] {
-        let out = s.output(&format!("{command} {axis} --out missing/grid.json"));
+        let out = s.output(&format!("{command} {axis} --out missing/grid.json"), "");
         let body = parse(&out.stdout);
         assert_eq!(out.status.code(), Some(6), "{body}");
         assert_eq!(body["error"]["code"], "IO_ERROR");
@@ -322,5 +275,5 @@ fn a_failed_sweep_leaves_no_output_file() {
     );
     let sweep = "sweep spin.json --axis /speed_kmh=30 --backend cpu --out grid.json";
     s.fail(sweep, 5, "NUMERICAL_FAILURE");
-    assert!(!s.0.path().join("grid.json").exists());
+    assert!(!s.path("grid.json").exists());
 }

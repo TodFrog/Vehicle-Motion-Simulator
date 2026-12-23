@@ -1,116 +1,12 @@
 //! Black-box CLI tests. Every child process and artifact lives in its own test's sandbox.
+mod common;
+use common::*;
 use serde_json::{Value, json};
 use std::fs;
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use tempfile::TempDir;
-
-const BUMP: &str = include_str!("../../../examples/quarter/bump.json");
-const REPLAY: &str = include_str!("../../../examples/quarter/replay.json");
-const SI: &str = include_str!("../../../examples/quarter/si.map.json");
-const DAT: &str = include_str!("../../../examples/quarter/synthetic.dat");
-const MAP: &str = include_str!("../../../examples/quarter/text.map.json");
-const HEADER: &str = "time_s,road_z_m,body_z_m,body_vz_mps,wheel_z_m,wheel_vz_mps,body_az_mps2,wheel_az_mps2,susp_compression_m,tire_fz_n";
-
-fn parse(text: &str) -> Value {
-    serde_json::from_str(text).unwrap()
-}
-
-struct Sandbox(TempDir);
-impl Sandbox {
-    fn new() -> Self {
-        let s = Self(tempfile::tempdir().unwrap());
-        for (file, contents) in [
-            ("bump.json", BUMP),
-            ("replay.json", REPLAY),
-            ("si.json", SI),
-            ("source.dat", DAT),
-            ("text.json", MAP),
-        ] {
-            s.write(file, contents);
-        }
-        s
-    }
-
-    fn path(&self, file: &str) -> PathBuf {
-        self.0.path().join(file)
-    }
-    fn write(&self, file: &str, data: impl AsRef<[u8]>) {
-        fs::write(self.path(file), data).unwrap()
-    }
-    fn read(&self, file: &str) -> String {
-        fs::read_to_string(self.path(file)).unwrap()
-    }
-
-    fn invoke(&self, args: &[&str], stdin: &str, exit: i32) -> Value {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_vms"))
-            .current_dir(self.0.path())
-            .args(["--json", "--runs-dir", "결과 폴더"])
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(stdin.as_bytes())
-            .unwrap();
-        let output = child.wait_with_output().unwrap();
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        assert_eq!(
-            output.status.code(),
-            Some(exit),
-            "{args:?}: {stdout} {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let response = parse(&stdout);
-        assert!(response.is_object());
-        if exit != 0 {
-            assert_eq!(response["kind"], "error");
-            assert!(matches!(
-                response["status"].as_str(),
-                Some("failed" | "rejected")
-            ));
-            assert!(
-                response["error"]["message"]
-                    .as_str()
-                    .is_some_and(|s| !s.is_empty())
-            );
-        }
-        response
-    }
-
-    fn ok(&self, args: &[&str]) -> Value {
-        self.invoke(args, "", 0)
-    }
-    fn fail(&self, args: &[&str], exit: i32, code: &str) {
-        let response = self.invoke(args, "", exit);
-        assert_eq!(response["error"]["code"], code, "{response}");
-    }
-
-    fn run_short(&self, mode: &str) -> Value {
-        let mut case = parse(REPLAY);
-        case["solver"]["duration_us"] = json!(4000);
-        case["road"]["interpolation"] = json!(mode);
-        self.write("short.json", case.to_string());
-        self.ok(&[
-            "run",
-            "short.json",
-            "--source",
-            "source.dat",
-            "--map",
-            "text.json",
-        ])
-    }
-}
 
 #[test]
 fn discovery_schema_and_stdin_are_non_mutating() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     assert_eq!(
         s.ok(&["schema", "mapping"]),
         parse(include_str!(
@@ -151,25 +47,25 @@ fn discovery_schema_and_stdin_are_non_mutating() {
         "UNSUPPORTED_MODEL",
     );
     assert_eq!(
-        s.invoke(&["validate", "-"], &format!("\u{feff}{BUMP}"), 0)["status"],
+        s.invoke(&["validate", "-"], format!("\u{feff}{BUMP}"), 0)["status"],
         "valid"
     );
     let plan = s.ok(&["plan", "bump.json"]);
     assert_eq!(plan["samples"], 2401);
     assert_eq!(plan["ticks"], 2400);
-    assert_eq!(plan, s.invoke(&["plan", "-"], &parse(BUMP).to_string(), 0));
+    assert_eq!(plan, s.invoke(&["plan", "-"], parse(BUMP).to_string(), 0));
     assert!(!s.path("결과 폴더").exists());
     assert!(!s.path("runs").exists());
 }
 
 #[test]
 fn rejects_malformed_or_unsupported_requests_before_run() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let mut incompatible = parse(include_str!(
         "../../../docs/architecture/examples/bump.json"
     ));
     incompatible["model"]["version"] = json!("99.0.0");
-    s.invoke(&["run", "-"], &incompatible.to_string(), 2);
+    s.invoke(&["run", "-"], incompatible.to_string(), 2);
     for text in [
         format!("{BUMP}{{}}"),
         "{".to_string(),
@@ -192,15 +88,15 @@ fn rejects_malformed_or_unsupported_requests_before_run() {
     ] {
         let mut case = parse(BUMP);
         *case.pointer_mut(pointer).unwrap() = value;
-        let response = s.invoke(&["run", "-"], &case.to_string(), 2);
+        let response = s.invoke(&["run", "-"], case.to_string(), 2);
         assert_eq!(response["error"]["code"], "INVALID_INPUT", "{pointer}");
     }
     let mut case = parse(BUMP);
     case["model"]["id"] = json!("full-car-14");
-    s.invoke(&["run", "-"], &case.to_string(), 2);
+    s.invoke(&["run", "-"], case.to_string(), 2);
     let mut case = parse(BUMP);
     case["vehicle"]["mass_typo"] = json!(123);
-    s.invoke(&["validate", "-"], &case.to_string(), 2);
+    s.invoke(&["validate", "-"], case.to_string(), 2);
     s.fail(
         &["run", "bump.json", "--request-id", " "],
         2,
@@ -243,7 +139,7 @@ fn rejects_malformed_or_unsupported_requests_before_run() {
 
 #[test]
 fn architecture_example_executes_as_full_car_not_quarter() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let data = include_str!("../../../docs/architecture/examples/bump.json");
     let p = s.invoke(&["plan", "-"], data, 0);
     assert_eq!(p["model"], "full-car-14@1.0.0");
@@ -273,7 +169,7 @@ fn architecture_example_executes_as_full_car_not_quarter() {
 
 #[test]
 fn scripted_sweeps_bind_the_input_and_preserve_outputs() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let full = include_str!("../../../examples/full/bump.json");
     s.write("car.json", full);
     let cmd = [
@@ -298,7 +194,7 @@ fn scripted_sweeps_bind_the_input_and_preserve_outputs() {
     assert_eq!(parse(&original)["rows"].as_array().unwrap().len(), 6);
     s.fail(&args, 3, "ALREADY_EXISTS");
     assert_eq!(s.read("grid.json"), original);
-    let best = s.invoke(&["run", "-"], &body["selected_input"].to_string(), 0);
+    let best = s.invoke(&["run", "-"], body["selected_input"].to_string(), 0);
     assert_eq!(
         best["summary"]["peak_az_mps2"],
         body["rows"][0]["metrics"]["peak_az_mps2"]
@@ -310,7 +206,7 @@ fn scripted_sweeps_bind_the_input_and_preserve_outputs() {
 
 #[test]
 fn rebound_dominated_sweep_replays_with_identical_summary() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let mut case = parse(include_str!("../../../examples/full/bump.json"));
     case["solver"]["duration_us"] = json!(700000);
     let sweep = s.invoke(
@@ -322,10 +218,10 @@ fn rebound_dominated_sweep_replays_with_identical_summary() {
             "--backend",
             "cpu",
         ],
-        &case.to_string(),
+        case.to_string(),
         0,
     );
-    let run = s.invoke(&["run", "-"], &sweep["selected_input"].to_string(), 0);
+    let run = s.invoke(&["run", "-"], sweep["selected_input"].to_string(), 0);
     let metrics = &sweep["rows"][0]["metrics"];
     // At 700 ms the wheels are in rebound. The positive peak is nearly zero.
     assert!(run["summary"]["max_compression_m"].as_f64().unwrap() > 0.04);
@@ -344,14 +240,14 @@ fn rebound_dominated_sweep_replays_with_identical_summary() {
 
 #[test]
 fn explicit_gpu_never_silently_falls_back() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let mut case = parse(BUMP);
     case["compute"] = json!({"backend":"gpu","precision":"f32"});
-    let response = s.invoke(&["run", "-"], &case.to_string(), 4);
+    let response = s.invoke(&["run", "-"], case.to_string(), 4);
     assert_eq!(response["error"]["code"], "BACKEND_UNAVAILABLE");
     assert!(!s.path("결과 폴더").exists());
     case["compute"] = json!({"backend":"auto","precision":"auto"});
-    let plan = s.invoke(&["plan", "-"], &case.to_string(), 0);
+    let plan = s.invoke(&["plan", "-"], case.to_string(), 0);
     assert_eq!(plan["backend"], "cpu");
     assert_eq!(plan["precision"], "f64");
     assert_eq!(plan["reason"], "only_qualified_backend");
@@ -359,7 +255,7 @@ fn explicit_gpu_never_silently_falls_back() {
 
 #[test]
 fn request_identity_and_plan_guard() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let plan = s.ok(&["plan", "bump.json"]);
     let hash = plan["plan_hash"].as_str().unwrap();
     assert_eq!(hash.len(), 64);
@@ -391,7 +287,7 @@ fn request_identity_and_plan_guard() {
 
 #[test]
 fn result_export_si_compare_and_sampled_replay() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let run = s.ok(&["run", "bump.json"]);
     let id = run["run_id"].as_str().unwrap();
     let result = s.ok(&["result", id]);
@@ -454,7 +350,7 @@ fn result_export_si_compare_and_sampled_replay() {
 
 #[test]
 fn mapped_dat_units_hashes_and_observation_timing() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let source = s.ok(&["inspect", "source.dat", "--map", "text.json"]);
     assert_eq!(source["source"]["samples"], 5);
     let import = [
@@ -528,7 +424,7 @@ fn mapped_dat_units_hashes_and_observation_timing() {
 
 #[test]
 fn compare_requires_matching_time_and_road_and_an_output() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let run = s.run_short("linear");
     let id = run["run_id"].as_str().unwrap();
     let args = [
@@ -564,7 +460,7 @@ fn compare_requires_matching_time_and_road_and_an_output() {
 
 #[test]
 fn modified_summary_and_plan_bytes_fail_integrity_checks() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let run = ["run", "bump.json", "--request-id", "integrity"];
     let receipt = s.ok(&run);
     let id = receipt["run_id"].as_str().unwrap();
@@ -586,7 +482,7 @@ fn modified_summary_and_plan_bytes_fail_integrity_checks() {
 
 #[test]
 fn incomplete_and_modified_runs_are_not_reused_or_exported() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     s.fail(&["result", "run-absent"], 3, "NO_COMPLETE_RUN");
     s.fail(&["result", "../run-absent"], 2, "INVALID_INPUT");
     let run = ["run", "bump.json", "--request-id", "once"];
@@ -623,7 +519,7 @@ fn incomplete_and_modified_runs_are_not_reused_or_exported() {
 
 #[test]
 fn road_datum_and_force_phase_are_part_of_the_comparison() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let hold = s.run_short("hold");
     let id = hold["run_id"].as_str().unwrap();
     let compare = [
@@ -662,7 +558,7 @@ fn road_datum_and_force_phase_are_part_of_the_comparison() {
 
 #[test]
 fn keyed_job_distinguishes_busy_failed_and_interrupted() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let run = ["run", "bump.json", "--request-id", "shared"];
     let done = s.ok(&run);
     let dir = s
@@ -694,7 +590,7 @@ fn keyed_job_distinguishes_busy_failed_and_interrupted() {
 
 #[test]
 fn road_export_keeps_originals_and_rejects_sampled_road() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     for rev in ["1.4", "1.6"] {
         let file = format!("test-{rev}.xodr");
         let args = [
@@ -731,13 +627,11 @@ fn road_export_keeps_originals_and_rejects_sampled_road() {
     assert!(!s.path("fake.xodr").exists());
 }
 
-const ADVANCED: &str = include_str!("../../../examples/full/advanced.json");
-
 const FORCE_TEST: &str = include_str!("../../../examples/full/tire-test.csv");
 
 #[test]
 fn tire_comparison_keeps_directions_axles_and_groups_separate() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     s.write("force.csv", FORCE_TEST);
     let args = [
         "tire",
@@ -784,7 +678,7 @@ fn tire_comparison_keeps_directions_axles_and_groups_separate() {
 
 #[test]
 fn tire_comparison_rejects_incomplete_or_unsupported_data_without_writing() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let args = [
         "tire",
         "compare",
@@ -823,7 +717,7 @@ const LEGACY: &str = include_str!("../../../examples/full/bump.json");
 
 #[test]
 fn extended_road_round_trip_preserves_profile_and_entire_trace() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     s.write("car.json", ADVANCED);
     let generate = ["road", "generate", "car.json", "--out", "nodes.csv"];
     let generated = s.ok(&generate);
@@ -870,7 +764,7 @@ fn extended_road_round_trip_preserves_profile_and_entire_trace() {
             receipt["plan_hash"].as_str().unwrap(),
         ]);
         let id = run["run_id"].as_str().unwrap();
-        let manifest = parse(&s.read(run["results"].as_str().unwrap()));
+        let manifest = s.json(run["results"].as_str().unwrap());
         assert_eq!(manifest["plan"]["profile"], generated["profile"]);
         assert_eq!(s.ok(&["result", id])["model"], "full-car-14@1.1.0");
         s.ok(&["export", id, "--out", out]);
@@ -884,7 +778,7 @@ fn extended_road_round_trip_preserves_profile_and_entire_trace() {
 
 #[test]
 fn extended_mm_tracks_upgrade_only_the_road_and_reject_invalid_grids() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     s.write("legacy.json", LEGACY);
     let args = [
         "road",
@@ -933,7 +827,7 @@ fn extended_mm_tracks_upgrade_only_the_road_and_reject_invalid_grids() {
 
 #[test]
 fn extended_profile_corruption_blocks_replay_export_and_id_reuse() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     s.write("car.json", ADVANCED);
     let cmd = ["run", "car.json", "--request-id", "profile-check"];
     let run = s.ok(&cmd);
@@ -965,12 +859,12 @@ fn extended_profile_corruption_blocks_replay_export_and_id_reuse() {
 
 #[test]
 fn extended_noise_seed_identifies_the_resolved_road() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let mut case = parse(include_str!("../../../examples/full/rough.json"));
     let generate = |name: &str, case: &Value| {
         s.invoke(
             &["road", "generate", "-", "--out", name],
-            &case.to_string(),
+            case.to_string(),
             0,
         )
     };
@@ -988,7 +882,7 @@ fn extended_noise_seed_identifies_the_resolved_road() {
 
 #[test]
 fn extended_sweeps_share_one_road_and_only_change_active_parameters() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     s.write("car.json", ADVANCED);
     for axis in [
         "/road/spacing_m=0.05,0.1",
@@ -1030,7 +924,7 @@ fn extended_sweeps_share_one_road_and_only_change_active_parameters() {
     assert_eq!(sweep["count"], 4);
     assert_eq!(sweep["profile"]["sha256"], plan["profile"]["sha256"]);
     assert_eq!(sweep["selected_input"]["road"], plan["input"]["road"]);
-    let run = s.invoke(&["run", "-"], &sweep["selected_input"].to_string(), 0);
+    let run = s.invoke(&["run", "-"], sweep["selected_input"].to_string(), 0);
     for key in [
         "peak_az_mps2",
         "min_fz_n",
@@ -1047,11 +941,11 @@ fn extended_sweeps_share_one_road_and_only_change_active_parameters() {
 
 #[test]
 fn extended_contact_warns_at_refinement_limit_and_keeps_output_grid() {
-    let s = Sandbox::new();
+    let s = Sandbox::quarter();
     let mut case = parse(include_str!("../../../examples/full/contact.json"));
     for (step, limited) in [(1000, true), (250, false)] {
         case["solver"]["step_us"] = json!(step);
-        let run = s.invoke(&["run", "-"], &case.to_string(), 0);
+        let run = s.invoke(&["run", "-"], case.to_string(), 0);
         let result = s.ok(&["result", run["run_id"].as_str().unwrap()]);
         assert_eq!(result["summary"], run["summary"]);
         let ticks = case["solver"]["duration_us"].as_u64().unwrap() / step;
@@ -1075,7 +969,7 @@ fn extended_contact_warns_at_refinement_limit_and_keeps_output_grid() {
                 "--top",
                 "1",
             ],
-            &case.to_string(),
+            case.to_string(),
             0,
         );
         assert_eq!(sweep.get("refinement").is_some(), limited);

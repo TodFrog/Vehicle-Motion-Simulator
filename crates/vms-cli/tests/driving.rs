@@ -1,48 +1,11 @@
 //! An agent can go from the catalog to stored results with the CLI alone.
+mod common;
+use common::*;
 use serde_json::{Value, json};
 use std::fs;
-use std::io::Write;
-use std::process::{Command, Stdio};
-use tempfile::TempDir;
 
-struct Sandbox(TempDir);
-impl Sandbox {
-    fn new() -> Self {
-        Self(tempfile::tempdir().unwrap())
-    }
-    fn invoke(&self, args: &[&str], stdin: &str, exit: i32) -> Value {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_vms"))
-            .current_dir(self.0.path())
-            .args(args)
-            .arg("--json")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(stdin.as_bytes())
-            .unwrap();
-        let output = child.wait_with_output().unwrap();
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        assert_eq!(output.status.code(), Some(exit), "{args:?}: {stdout}");
-        serde_json::from_str(&stdout).unwrap()
-    }
-    fn ok(&self, args: &[&str]) -> Value {
-        self.invoke(args, "", 0)
-    }
-    fn fail(&self, args: &[&str], code: &str) -> Value {
-        let body = self.invoke(args, "", 2);
-        assert_eq!(body["kind"], "error");
-        assert_eq!(body["error"]["code"], code, "{args:?}: {body}");
-        body
-    }
-    fn first_scenario(&self) -> String {
-        text(&self.ok(&["catalog"])["scenarios"][0]["id"]).into()
-    }
+fn first_scenario(s: &Sandbox) -> String {
+    text(&s.ok("catalog")["scenarios"][0]["id"]).into()
 }
 fn text(v: &Value) -> &str {
     v.as_str().unwrap()
@@ -54,7 +17,7 @@ fn rows(v: &Value) -> &Vec<Value> {
 #[test]
 fn every_scenario_resolves_through_the_pipe_with_its_recommendation() {
     let s = Sandbox::new();
-    let catalog = s.ok(&["catalog"]);
+    let catalog = s.ok("catalog --json");
     assert!(!rows(&catalog["scenarios"]).is_empty());
     for scenario in rows(&catalog["scenarios"]) {
         let id = text(&scenario["id"]);
@@ -68,12 +31,12 @@ fn every_scenario_resolves_through_the_pipe_with_its_recommendation() {
             case["solver"]["duration_us"].as_f64().unwrap() / 1e6,
             scenario["recommended"]["duration_s"].as_f64().unwrap()
         );
-        let plan = s.invoke(&["plan", "-"], &case.to_string(), 0);
+        let plan = s.invoke(&["plan", "-"], case.to_string(), 0);
         assert_eq!(plan["input"], case, "{id}");
         assert_eq!(plan["model"], catalog["model"], "{id}");
     }
     // Reading the catalog and piping cases leave nothing behind.
-    assert_eq!(fs::read_dir(s.0.path()).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(s.path(".")).unwrap().count(), 0);
 }
 
 #[test]
@@ -115,7 +78,7 @@ fn every_catalog_choice_is_accepted_and_recorded() {
         if rows(&item["axles"]).contains(&json!("front")) {
             assert_eq!(s.ok(&args)["vehicle"]["design"]["linkage"][0], item["id"]);
         } else {
-            s.fail(&args, "INVALID_INPUT");
+            s.fail(&args, 2, "INVALID_INPUT");
         }
     }
 }
@@ -168,7 +131,7 @@ fn reference_method_is_kept_or_rejected_but_never_replaced() {
     let case = s.ok(&create("bump-both", &[]));
     assert_eq!(case["solver"]["method"], "rk4");
     // A locking wheel on low grip is too stiff for the default 50 us substep.
-    let error = s.fail(&create("slippery-brake", &[]), "INVALID_INPUT");
+    let error = s.fail(&create("slippery-brake", &[]), 2, "INVALID_INPUT");
     assert!(text(&error["error"]["message"]).contains("rk4"));
     let fine = s.ok(&create(
         "slippery-brake",
@@ -180,7 +143,7 @@ fn reference_method_is_kept_or_rejected_but_never_replaced() {
 #[test]
 fn saved_cases_keep_existing_files_and_run_alone_or_in_a_batch() {
     let s = Sandbox::new();
-    let id = s.first_scenario();
+    let id = first_scenario(&s);
     let create = [
         "create",
         "--scenario",
@@ -195,7 +158,7 @@ fn saved_cases_keep_existing_files_and_run_alone_or_in_a_batch() {
     assert_eq!(made["file"], "시험 1.json");
     assert_eq!(made["case_id"], id);
     assert_eq!(made["summary"]["duration_s"], 1.0);
-    let path = s.0.path().join("시험 1.json");
+    let path = s.path("시험 1.json");
     let saved = fs::read(&path).unwrap();
     let stdout = s.ok(&create[..5]);
     assert_eq!(serde_json::from_slice::<Value>(&saved).unwrap(), stdout);
@@ -213,7 +176,7 @@ fn saved_cases_keep_existing_files_and_run_alone_or_in_a_batch() {
         s.ok(&["result", text(&run["run_id"])])["summary"],
         run["summary"]
     );
-    let piped = s.invoke(&["run", "-"], &stdout.to_string(), 0);
+    let piped = s.invoke(&["run", "-"], stdout.to_string(), 0);
     assert_eq!(piped["plan_hash"], hash);
     assert_eq!(piped["summary"], run["summary"]);
 
@@ -230,13 +193,14 @@ fn saved_cases_keep_existing_files_and_run_alone_or_in_a_batch() {
 #[test]
 fn rejects_unknown_choices_and_impossible_conditions_without_a_file() {
     let s = Sandbox::new();
-    let id = s.first_scenario();
+    let id = first_scenario(&s);
     let unknown = s.fail(
         &["create", "--scenario", "nope", "--out", "x.json"],
+        2,
         "UNKNOWN_SCENARIO",
     );
     assert!(text(&unknown["error"]["message"]).contains(&id));
-    s.fail(&["create"], "INVALID_ARGUMENT");
+    s.fail(&["create"], 2, "INVALID_ARGUMENT");
     for (option, value, code) in [
         ("--vehicle", "truck", "INVALID_ARGUMENT"),
         ("--ride", "FIRM", "INVALID_ARGUMENT"),
@@ -261,10 +225,11 @@ fn rejects_unknown_choices_and_impossible_conditions_without_a_file() {
                 "--out",
                 "x.json",
             ],
+            2,
             code,
         );
     }
-    assert_eq!(fs::read_dir(s.0.path()).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(s.path(".")).unwrap().count(), 0);
 }
 
 #[test]
@@ -279,12 +244,12 @@ fn ioniq5_is_a_versioned_suv_and_retains_its_identity_without_drag() {
     let no_drag = s.ok(&[&args[..], &["--aero", "off"]].concat());
     assert!(no_drag["vehicle"].get("aero").is_none());
     for example in [case, no_drag] {
-        let plan = s.invoke(&["plan", "-"], &example.to_string(), 0);
+        let plan = s.invoke(&["plan", "-"], example.to_string(), 0);
         assert_eq!(plan["model"], "full-car-14@1.4.0");
         assert_eq!(plan["input"], example);
     }
     for option in [["--drive", "all"], ["--power", "gasoline"]] {
-        s.fail(&[&args[..], &option].concat(), "INVALID_INPUT");
+        s.fail(&[&args[..], &option].concat(), 2, "INVALID_INPUT");
     }
 }
 
@@ -308,7 +273,7 @@ fn drag_is_explicit_and_uses_the_selected_vehicle() {
         let case = s.ok(&[&args[..], &["--aero", "on"]].concat());
         assert_eq!(case["model"]["version"], "1.3.0");
         assert_eq!(case["vehicle"]["aero"], vehicle["aero"]);
-        let plan = s.invoke(&["plan", "-"], &case.to_string(), 0);
+        let plan = s.invoke(&["plan", "-"], case.to_string(), 0);
         assert_eq!(plan["input"], case);
         assert_eq!(plan["model"], catalog["aero"]["model"]);
     }
@@ -354,6 +319,7 @@ fn drag_overrides_cannot_be_ignored_or_silently_clamped() {
     let base = ["create", "--scenario", "bump-both", "--out", "bad.json"];
     s.fail(
         &[&base[..], &["--aero", "auto"]].concat(),
+        2,
         "INVALID_ARGUMENT",
     );
     for (flag, bad) in [
@@ -362,15 +328,20 @@ fn drag_overrides_cannot_be_ignored_or_silently_clamped() {
         ("--density-kg-m3", "NaN"),
     ] {
         for mode in [&[][..], &["--aero", "off"]] {
-            let result = s.fail(&[&base[..], mode, &[flag, "1"]].concat(), "INVALID_INPUT");
+            let result = s.fail(
+                &[&base[..], mode, &[flag, "1"]].concat(),
+                2,
+                "INVALID_INPUT",
+            );
             assert_eq!(result["error"]["path"], flag);
         }
         s.fail(
             &[&base[..], &["--aero", "on", flag, bad]].concat(),
+            2,
             "INVALID_INPUT",
         );
     }
-    assert!(!s.0.path().join("bad.json").exists());
+    assert!(!s.path("bad.json").exists());
 }
 
 #[test]
@@ -389,13 +360,13 @@ fn driving_schema_and_model_are_discoverable() {
     let case = s.ok(&[
         "create",
         "--scenario",
-        &s.first_scenario(),
+        &first_scenario(&s),
         "--duration-s",
         "0.1",
     ]);
-    let run = s.invoke(&["run", "-"], &case.to_string(), 0);
+    let run = s.invoke(&["run", "-"], case.to_string(), 0);
     s.ok(&["export", text(&run["run_id"]), "--out", "signals.csv"]);
-    let csv = fs::read_to_string(s.0.path().join("signals.csv")).unwrap();
+    let csv = fs::read_to_string(s.path("signals.csv")).unwrap();
     assert_eq!(
         json!(csv.lines().next().unwrap().split(',').collect::<Vec<_>>()),
         row["signals"]

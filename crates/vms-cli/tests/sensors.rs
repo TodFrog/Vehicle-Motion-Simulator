@@ -1,77 +1,27 @@
 //! Sensors of a session, changed with the CLI alone.
+mod common;
+use common::*;
 use serde_json::{Value, json};
-use std::fs;
-use std::io::Write;
-use std::process::{Command, Stdio};
-use tempfile::TempDir;
 
-struct Sandbox(TempDir);
-impl Sandbox {
-    /// Holds s.json: a braking car ahead, one radar, an ACC and a controller
-    /// clock, so there is much that must survive.
-    fn new() -> Self {
-        let s = Self(tempfile::tempdir().unwrap());
-        s.ok(&[
-            "create",
-            "--scenario",
-            "bump-both",
-            "--speed-kmh",
-            "50",
-            "--duration-s",
-            "2",
-            "--out",
-            "case.json",
-        ]);
-        s.ok(&[
-            "lab-init",
-            "case.json",
-            "--scene",
-            "brake",
-            "--acc",
-            "--ecu-period-us",
-            "10000",
-            "--vehicle-label",
-            "시험차 A",
-            "--out",
-            "s.json",
-        ]);
-        s
-    }
-    fn invoke(&self, args: &[&str], stdin: &[u8]) -> (i32, Value, String) {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_vms"))
-            .current_dir(self.0.path())
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        // A rejected command may close stdin first.
-        let _ = child.stdin.take().unwrap().write_all(stdin);
-        let out = child.wait_with_output().unwrap();
-        (
-            out.status.code().unwrap(),
-            serde_json::from_slice(&out.stdout).unwrap(),
-            String::from_utf8(out.stderr).unwrap(),
-        )
-    }
-    fn ok(&self, args: &[&str]) -> Value {
-        let (exit, body, _) = self.invoke(args, b"");
-        assert_eq!(exit, 0, "{args:?}: {body}");
-        body
-    }
-    fn fail(&self, args: &[&str], code: &str) -> String {
-        let (exit, body, _) = self.invoke(args, b"");
-        assert_ne!(exit, 0, "{args:?}");
-        assert_eq!(body["error"]["code"], code, "{args:?}: {body}");
-        body["error"]["message"].as_str().unwrap().to_owned()
-    }
-    fn text(&self, name: &str) -> Vec<u8> {
-        fs::read(self.0.path().join(name)).unwrap()
-    }
-    fn json(&self, name: &str) -> Value {
-        serde_json::from_slice(&self.text(name)).unwrap()
-    }
+/// Holds s.json: a braking car ahead, one radar, an ACC and a controller
+/// clock, so there is much that must survive.
+fn sandbox() -> Sandbox {
+    let s = Sandbox::new();
+    s.ok("create --scenario bump-both --speed-kmh 50 --duration-s 2 --out case.json");
+    s.ok(&[
+        "lab-init",
+        "case.json",
+        "--scene",
+        "brake",
+        "--acc",
+        "--ecu-period-us",
+        "10000",
+        "--vehicle-label",
+        "시험차 A",
+        "--out",
+        "s.json",
+    ]);
+    s
 }
 fn sensors(session: &Value) -> &Vec<Value> {
     session["lab"]["world"]["sensors"].as_array().unwrap()
@@ -84,7 +34,7 @@ fn rest(mut session: Value) -> Value {
 
 #[test]
 fn the_list_names_everything_the_commands_accept() {
-    let s = Sandbox::new();
+    let s = sandbox();
     let list = s.ok(&["sensors", "list"]);
     assert_eq!(list["max_sensors"], 12);
     for layout in list["layouts"].as_array().unwrap() {
@@ -110,8 +60,8 @@ fn the_list_names_everything_the_commands_accept() {
 
 #[test]
 fn single_changes_keep_the_rest_of_the_session() {
-    let s = Sandbox::new();
-    let (old, text) = (s.json("s.json"), s.text("s.json"));
+    let s = sandbox();
+    let (old, text) = (s.json("s.json"), s.bytes("s.json"));
     let made = s.ok(&[
         "sensors",
         "add",
@@ -192,10 +142,10 @@ fn single_changes_keep_the_rest_of_the_session() {
         "--out",
         "e.json",
     ]);
-    assert_eq!(s.text("e.json"), s.text("b.json"));
+    assert_eq!(s.bytes("e.json"), s.bytes("b.json"));
     assert_eq!(sensors(&edited)[0], sensors(&old)[0]);
     assert_eq!(rest(edited), rest(old));
-    assert_eq!(s.text("s.json"), text);
+    assert_eq!(s.bytes("s.json"), text);
     s.ok(&["lab", "e.json", "--check"]);
     let shown = s.ok(&["sensors", "inspect", "e.json"]);
     assert_eq!(shown["summary"]["count"], 2);
@@ -205,7 +155,7 @@ fn single_changes_keep_the_rest_of_the_session() {
 
 #[test]
 fn a_pipe_carries_the_same_session_as_a_file() {
-    let s = Sandbox::new();
+    let s = sandbox();
     let made = s.ok(&[
         "sensors",
         "apply",
@@ -216,11 +166,13 @@ fn a_pipe_carries_the_same_session_as_a_file() {
     ]);
     assert_eq!(made["summary"]["layout"], "tesla-model-3");
     assert_eq!(made["notes"][0], "the ACC now follows sensor front-camera");
-    let (exit, piped, notes) = s.invoke(
+    let out = s.output(
         &["sensors", "apply", "-", "tesla-model-3"],
-        &s.text("s.json"),
+        s.bytes("s.json"),
     );
-    assert_eq!((exit, &piped), (0, &s.json("a.json")));
+    let (piped, notes) = (parse(&out.stdout), String::from_utf8(out.stderr).unwrap());
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(piped, s.json("a.json"));
     assert!(notes.contains("front-camera"), "{notes}");
     let mut old = rest(s.json("s.json"));
     old["lab"]["world"]["acc"]["sensor"] = json!("front-camera");
@@ -229,14 +181,14 @@ fn a_pipe_carries_the_same_session_as_a_file() {
 
 #[test]
 fn refused_changes_write_nothing() {
-    let s = Sandbox::new();
-    let text = s.text("s.json");
+    let s = sandbox();
+    let text = s.bytes("s.json");
     let out = ["--out", "x.json"];
     let fail = |args: &[&str], code: &str| {
         let args = [&["sensors"], args, &out[..]].concat();
-        let message = s.fail(&args, code);
-        assert!(!s.0.path().join("x.json").exists(), "{args:?}");
-        message
+        let body = s.fail(&args, 2, code);
+        assert!(!s.path("x.json").exists(), "{args:?}");
+        body["error"]["message"].as_str().unwrap().to_owned()
     };
     for args in [
         &["remove", "s.json", "front-radar"][..],
@@ -256,11 +208,8 @@ fn refused_changes_write_nothing() {
     let known = fail(&["apply", "s.json", "model-3"], "INVALID_ARGUMENT");
     assert!(known.contains("tesla-model-3"), "{known}");
     // Only sessions, and never over a file.
-    s.fail(&["sensors", "inspect", "case.json"], "INVALID_INPUT");
-    let (exit, ..) = s.invoke(
-        &["sensors", "apply", "s.json", "general", "--out", "s.json"],
-        b"",
-    );
-    assert_ne!(exit, 0);
-    assert_eq!(s.text("s.json"), text);
+    s.fail(&["sensors", "inspect", "case.json"], 2, "INVALID_INPUT");
+    let own = "sensors apply s.json general --out s.json";
+    s.fail(own, 3, "ALREADY_EXISTS");
+    assert_eq!(s.bytes("s.json"), text);
 }
