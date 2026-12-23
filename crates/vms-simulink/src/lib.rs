@@ -59,26 +59,20 @@ impl Block {
     }
     fn advance(&mut self, t: f64, u: [f64; 20]) -> Result<i32, i32> {
         let t = self.time(t)?;
-        let c = &self.case;
         let env = self.environment(u)?;
-        let rk4 = c.method == "rk4";
-        env.validate(&c.params, &c.input, c.step_us, rk4)
-            .map_err(|_| INPUT)?;
-        if self.tick == c.ticks() {
+        let stepper = self.case.stepper();
+        stepper.validate(&env).map_err(|_| INPUT)?;
+        if self.tick == self.case.ticks() {
             return Ok(0);
         }
-        let mut next = self.state;
+        let (next, report) = stepper
+            .evaluate(env, t, &self.state)
+            .advance()
+            .map_err(|_| RANGE)?;
         let mut status = 0;
-        if rk4 {
-            vehicle::try_step_rk4_with(&c.params, &c.input, t, self.dt, &mut next, env)
-                .map_err(|_| RANGE)?;
-        } else {
-            let report = vehicle::try_step_with(&c.params, &c.input, t, self.dt, &mut next, env)
-                .map_err(|_| RANGE)?;
-            if report.limit_reached && !self.warned {
-                self.warned = true;
-                status = LIMIT_WARNING;
-            }
+        if report.limit_reached && !self.warned {
+            self.warned = true;
+            status = LIMIT_WARNING;
         }
         self.state = next;
         self.held = u;
@@ -87,19 +81,14 @@ impl Block {
     }
     fn observations(&self, t: f64) -> Result<[f64; 43], i32> {
         let t = self.time(t)?;
-        let c = &self.case;
-        let obs = vehicle::observe_with(
-            &c.params,
-            &c.input,
-            t,
-            &self.state,
-            self.environment(self.held)?,
-        )
-        .channels();
-        if !obs.iter().all(|x| x.is_finite()) {
+        let env = self.environment(self.held)?;
+        let stepper = self.case.stepper();
+        let stage = stepper.evaluate(env, t, &self.state);
+        let obs = stage.observations();
+        if !obs.is_finite() {
             return Err(RANGE);
         }
-        Ok(obs)
+        Ok(obs.channels())
     }
 }
 
