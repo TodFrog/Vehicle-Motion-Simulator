@@ -58,7 +58,7 @@ impl Timing {
         }
     }
 
-    pub fn measure(
+    pub(super) fn measure(
         &mut self,
         ctx: &Context,
         frame: &eframe::Frame,

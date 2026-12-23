@@ -75,7 +75,7 @@ pub(super) struct View {
 }
 
 impl View {
-    pub fn cancel_drag(&mut self) {
+    pub(super) fn cancel_drag(&mut self) {
         self.drag = None
     }
     pub fn focus(&mut self, p: [f64; 2]) {

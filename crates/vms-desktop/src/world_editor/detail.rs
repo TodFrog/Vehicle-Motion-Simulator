@@ -12,7 +12,7 @@ fn lane(lateral_m: f64) -> String {
 }
 
 /// Short lines about the motion of one vehicle.
-pub fn describe(t: &Traffic) -> Vec<String> {
+pub(super) fn describe(t: &Traffic) -> Vec<String> {
     match &t.motion {
         Motion::Drive {
             gap_m,
@@ -258,7 +258,7 @@ pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32, used: bool) {
     note(ui, "거리, 각도, 속도 잡음은 표준편차입니다.", DIM);
 }
 
-pub fn acc_sensor(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], step_us: u32) {
+pub(super) fn acc_sensor(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], step_us: u32) {
     note(ui, "앞차를 볼 센서", SOFT);
     if let Some(i) = chips(
         ui,

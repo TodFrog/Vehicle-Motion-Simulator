@@ -141,7 +141,7 @@ impl Workbench {
         Ok(())
     }
 
-    pub(crate) fn load_map(&mut self, path: &Path, osm: bool) -> Result<(), String> {
+    fn load_map(&mut self, path: &Path, osm: bool) -> Result<(), String> {
         let bytes = runner::read_file(
             path,
             if osm {

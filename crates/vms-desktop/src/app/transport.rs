@@ -94,7 +94,7 @@ impl Workbench {
         line(&p, r.left_bottom(), r.right_bottom(), BORDER);
     }
 
-    pub(crate) fn waiting_bar(&mut self, ui: &mut Ui, r: Rect) {
+    fn waiting_bar(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         let mid = r.center().y;
         let pending = self.busy();

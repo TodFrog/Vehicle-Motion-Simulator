@@ -11,7 +11,7 @@ impl Workbench {
             .min(self.run.samples.len() - 1)
     }
 
-    pub fn toggle_play(&mut self) {
+    pub(super) fn toggle_play(&mut self) {
         if !self.has_trace() {
             self.note("시험 실행(F5) 후 재생할 수 있습니다.");
             return;
@@ -22,7 +22,7 @@ impl Workbench {
         self.playing = !self.playing;
     }
 
-    pub fn advance(&mut self, direction: i32) {
+    pub(super) fn advance(&mut self, direction: i32) {
         self.playing = false;
         let idx = (self.tick() as i32 + direction).clamp(0, self.run.samples.len() as i32 - 1);
         self.time = self.run.samples[idx as usize].time_s;

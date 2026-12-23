@@ -8,7 +8,7 @@ pub fn heading(ui: &mut Ui, text: &str) {
     let r = ui.allocate_space(vec2(ui.available_width(), 1.)).1;
     line(ui.painter(), r.left_center(), r.right_center(), BORDER);
 }
-pub fn sub(ui: &mut Ui, text: &str) {
+pub(super) fn sub(ui: &mut Ui, text: &str) {
     ui.add_space(4.);
     ui.label(RichText::new(text).font(bold(13.)).color(WHITE));
 }
@@ -67,7 +67,7 @@ pub fn segments<T: Copy + PartialEq>(
 }
 
 /// Numbered buttons, six in a row. Returns the clicked index.
-pub fn chips(
+pub(super) fn chips(
     ui: &mut Ui,
     id: &str,
     count: usize,
@@ -123,7 +123,7 @@ pub fn chips(
 }
 
 /// Count with one-step buttons at both sides.
-pub fn stepper(ui: &mut Ui, count: usize, range: RangeInclusive<usize>) -> usize {
+pub(super) fn stepper(ui: &mut Ui, count: usize, range: RangeInclusive<usize>) -> usize {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::hover());
     let on = ui.is_enabled();
     let less = rect(r.left(), r.top(), 40., r.height());
@@ -199,7 +199,7 @@ pub fn field<T: emath::Numeric>(
 }
 
 /// Microseconds shown in ms and kept on the grid of the solver step.
-pub fn millis(ui: &mut Ui, name: &str, us: &mut u32, step_us: u32, low: u32) -> bool {
+pub(super) fn millis(ui: &mut Ui, name: &str, us: &mut u32, step_us: u32, low: u32) -> bool {
     let whole = us.is_multiple_of(1000) && step_us.is_multiple_of(1000);
     let mut ms = f64::from(*us) / 1000.;
     let speed = (f64::from(step_us) / 1000.).max(1.);

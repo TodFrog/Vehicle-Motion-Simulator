@@ -19,7 +19,7 @@ impl Workbench {
         self.selected_preset.map(|i| &PRESETS[i])
     }
 
-    pub fn remember_scenario(&mut self) {
+    pub(super) fn remember_scenario(&mut self) {
         self.studio
             .edits
             .remember(self.selected_preset, &self.draft, &self.initial);
@@ -157,7 +157,7 @@ impl Workbench {
         self.dragging_since = Some(Instant::now());
     }
 
-    pub(crate) fn apply_edit(&mut self, old: &Case) {
+    pub(super) fn apply_edit(&mut self, old: &Case) {
         if self.studio.named_error.is_none()
             && self.draft.params == self.initial.params
             && self.draft.input.speed_kmh == self.initial.input.speed_kmh
@@ -214,7 +214,7 @@ impl Workbench {
         self.edited();
     }
 
-    pub fn refresh_validation(&mut self) {
+    pub(super) fn refresh_validation(&mut self) {
         self.equipment.check(&self.draft, &self.setup);
     }
 
@@ -285,7 +285,7 @@ impl Workbench {
         self.lab_changed();
     }
 
-    pub fn clear_vehicle_name(&mut self) {
+    fn clear_vehicle_name(&mut self) {
         if self.setup.vehicle_label.is_some() {
             Arc::make_mut(&mut self.setup).vehicle_label = None;
             self.lab_changed();

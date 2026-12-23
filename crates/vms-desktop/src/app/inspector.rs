@@ -155,7 +155,7 @@ impl Workbench {
         }
     }
 
-    pub(super) fn repair(&mut self, ui: &mut Ui) {
+    fn repair(&mut self, ui: &mut Ui) {
         if !(1..=1000).contains(&self.draft.step_us) {
             if action(ui, "fix-dt", "간격을 1 ms로 변경", true) {
                 self.draft.step_us = 1000;

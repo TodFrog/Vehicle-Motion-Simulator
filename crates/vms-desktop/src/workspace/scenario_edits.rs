@@ -54,7 +54,7 @@ impl ScenarioEdits {
     }
 
     /// Every edited test is one of the built-in ones.
-    pub fn is_known(&self) -> bool {
+    pub(super) fn is_known(&self) -> bool {
         self.0.keys().all(|key| scenarios::find(key).is_some())
     }
 

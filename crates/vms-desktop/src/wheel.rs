@@ -58,7 +58,7 @@ impl WheelPanel {
     }
     /// Latest controls for a live simulation on another thread.
     #[allow(dead_code)]
-    pub fn live(&self) -> LiveInput {
+    fn live(&self) -> LiveInput {
         self.monitor.live()
     }
 

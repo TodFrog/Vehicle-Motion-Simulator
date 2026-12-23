@@ -43,7 +43,7 @@ fn ms(us: u64) -> String {
 }
 
 /// Things to know before trusting the result.
-pub fn cautions(run: &Run, trace: &ExperimentTrace) -> Vec<String> {
+fn cautions(run: &Run, trace: &ExperimentTrace) -> Vec<String> {
     let (stats, lab) = (&trace.stats, &trace.setup.lab);
     let mut out = Vec::new();
     if stats.overlap_ticks > 0 {

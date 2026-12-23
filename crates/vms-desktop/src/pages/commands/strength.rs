@@ -268,7 +268,7 @@ impl Reference {
 
     /// Whether the time of this command is already set, by the test, its own
     /// wave or the common ramp of an original case.
-    pub(super) fn scheduled(&self, kind: Kind, c: &Controls) -> bool {
+    fn scheduled(&self, kind: Kind, c: &Controls) -> bool {
         let own = kind.wave(&mut c.program.unwrap_or_default()).is_some();
         own || self.used[kind as usize] || c.start_s > 0.
     }

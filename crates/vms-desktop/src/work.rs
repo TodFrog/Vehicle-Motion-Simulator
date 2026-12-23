@@ -59,7 +59,7 @@ impl Default for SweepConfig {
     }
 }
 impl SweepConfig {
-    pub fn specs(&self, case: &Case) -> [String; 2] {
+    fn specs(&self, case: &Case) -> [String; 2] {
         let (axis, range) = if case.params.suspension.is_some() {
             (batch::DAMPING_SCALE, self.scale)
         } else {

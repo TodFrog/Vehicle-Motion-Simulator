@@ -476,7 +476,7 @@ fn grasp(
 }
 
 /// Card with a small road seen from above, driving to the right.
-pub fn situation(ui: &mut Ui, r: Rect, scene: Scene, selected: bool, enabled: bool) -> bool {
+pub(super) fn situation(ui: &mut Ui, r: Rect, scene: Scene, selected: bool, enabled: bool) -> bool {
     let (name, hint) = match scene {
         Scene::Example(Example::Following) => {
             ("앞차 따라가기", "앞차가 내 시험 속도로 일정하게 달립니다.")

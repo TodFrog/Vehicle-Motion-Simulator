@@ -6,7 +6,7 @@ use super::*;
 mod tests;
 
 impl Workbench {
-    pub(crate) fn can_request_run(&self) -> bool {
+    pub(super) fn can_request_run(&self) -> bool {
         !matches!(self.exit, Exit::Leaving { .. })
             && self.requested_run.is_none()
             && self.job.as_ref().is_none_or(|job| job.preview)
@@ -332,7 +332,7 @@ impl Workbench {
         }
     }
 
-    pub(super) fn prepare_pose(&mut self, ctx: &Context) {
+    fn prepare_pose(&mut self, ctx: &Context) {
         match Run::initial_pose(self.draft.clone(), &self.setup) {
             Ok(pose) => {
                 self.run = pose;

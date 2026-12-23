@@ -13,7 +13,7 @@ use catalog::SIGNALS;
 pub use catalog::Signal;
 
 impl Workbench {
-    pub fn graphs(&mut self, ui: &mut Ui, r: Rect) {
+    pub(super) fn graphs(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         let name_width = if r.width() < 700. { 144. } else { 168. };
         let chart = rect(

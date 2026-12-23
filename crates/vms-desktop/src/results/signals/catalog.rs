@@ -19,7 +19,7 @@ macro_rules! signals {
         pub enum Signal {
             $($id,)*
         }
-        pub const SIGNALS: &[Row] = &[$(Row {
+        pub(super) const SIGNALS: &[Row] = &[$(Row {
             id: Signal::$id,
             name: $name,
             unit: $unit,
@@ -113,7 +113,7 @@ impl Signal {
     }
     /// Match the catalog's "what to watch" to the completed run. An explicit
     /// choice always wins and a custom case falls back to its actual inputs.
-    pub fn for_scenario(case: &Case) -> Option<[Self; 2]> {
+    pub(super) fn for_scenario(case: &Case) -> Option<[Self; 2]> {
         use Signal::*;
         let rear = if case.input.controls.program.is_some_and(|p| p.pedal > 0.) {
             case.params

@@ -1,6 +1,6 @@
 # 센서 배치와 실차 참고 배치
 
-2026-12-23 | 코드: `crates/vms-lab/src/layouts.rs`와 `layouts/`, `crates/vms-desktop/src/lab_panel/editor.rs` | 시험: `crates/vms-lab/tests/layouts.rs`
+2026-12-23 | 코드: `crates/vms-lab/src/layouts.rs`와 `layouts/`, `crates/vms-desktop/src/world_editor/editor.rs` | 시험: `crates/vms-lab/tests/layouts.rs`
 
 센서를 더한 다음 위치, 방향, 종류를 사용자가 정한다. 하나를 옮기거나 지워도 나머지 센서는 바뀌지 않는다. 배치 결과는 기존 `world.sensors` 목록이므로 이전 시험 파일을 그대로 읽고 쓴다. 센서 모델과 좌표는 [virtual-sensors.md](virtual-sensors.md)를 따른다.
 

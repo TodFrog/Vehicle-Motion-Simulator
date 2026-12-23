@@ -19,7 +19,7 @@ pub(crate) enum Exit {
 
 impl Workbench {
     /// In every frame, after the result of a finished job has been taken over.
-    pub(crate) fn poll_exit(&mut self, ctx: &Context) {
+    pub(super) fn poll_exit(&mut self, ctx: &Context) {
         let requested = ctx.input(|i| i.viewport().close_requested());
         if requested {
             // A recording that is still running counts as well.
@@ -50,7 +50,7 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn confirm_exit(&mut self, ctx: &Context) {
+    pub(super) fn confirm_exit(&mut self, ctx: &Context) {
         if self.exit != Exit::Asking {
             return;
         }
