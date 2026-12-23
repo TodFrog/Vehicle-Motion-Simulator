@@ -1,6 +1,4 @@
-// ---------------------------------------------------------------- roads of a map
-//
-// Drawn flat into `layer` before the scene, one kind of area after the other for all roads, so
+// Roads of a map, drawn flat into `layer` before the scene, one kind of area after the other for all roads, so
 // crossing and touching roads join up and nothing depends on their order.
 
 struct Lane {

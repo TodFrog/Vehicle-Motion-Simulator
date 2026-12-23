@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- sensor
+// Area that the sensor covers.
 
 struct Beam { @builtin(position) clip: vec4<f32>, @location(0) at: vec3<f32> }
 const FAN = 64u;

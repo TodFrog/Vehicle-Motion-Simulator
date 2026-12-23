@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- car body
+// Windows, shut lines, lamps and trim on the smooth skin of a body, from `Globals.style`.
 
 /// Signed distance to the wheel openings; negative inside.
 fn arch(p: vec3<f32>) -> f32 {
@@ -12,13 +12,6 @@ fn opening(p: vec3<f32>) -> f32 {
     let bed = max(max(b.x - p.x, p.x - b.y), max(abs(p.y) - b.z, 1.0 - p.z));
     return min(arch(p), bed);
 }
-
-fn box2(p: vec2<f32>, h: vec2<f32>, r: f32) -> f32 {
-    let q = abs(p) - h + r;
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-}
-fn cover(d: f32, px: f32) -> f32 { return clamp(d / px + 0.5, 0.0, 1.0); }
-fn line(d: f32, half: f32, px: f32) -> f32 { return clamp((half - abs(d)) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * half / px + 0.25); }
 
 struct Shell { surface: Surface, glass: f32, tint: f32 }
 

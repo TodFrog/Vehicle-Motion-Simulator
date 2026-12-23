@@ -1,18 +1,4 @@
-// ---------------------------------------------------------------- entry points
-
-/// True-scale heights are small, so fine cross lines and a faint tint make them readable:
-/// lower than the flat ground is cooler and darker, higher is lighter.
-fn uneven(p: vec3<f32>, wx: vec2<f32>) -> Surface {
-    var s = ground(p, wx);
-    let line = repeated(p.x, 0.5, 0.008, max(wx.x, 1e-4)) * (1.0 - smoothstep(0.03, 0.15, wx.x));
-    let level = smoothstep(0.0, 0.3, min(p.y - g.area.z - g.road.z, g.area.w - g.road.z - p.y));
-    s.color = mix(s.color, vec3(0.42, 0.44, 0.45), 0.45 * line * level);
-    let h = clamp(p.z / 0.06, -1.0, 1.0);
-    s.color *= mix(vec3(1.0), select(vec3(0.52, 0.64, 0.86), vec3(1.42, 1.36, 1.22), h > 0.0), abs(h));
-    return s;
-}
-
-struct Output { @location(0) color: vec4<f32> }
+// Everything solid, and the windows of the vehicles.
 
 @fragment fn fs_main(i: Varying, @builtin(front_facing) front: bool) -> Output {
     let kind = u32(i.data.x + 0.5);
@@ -119,15 +105,4 @@ struct Output { @location(0) color: vec4<f32> }
     c += 0.05 * min(lobe(n, v, 0.06), 90.0) * sun() * sunlight(i.world, n, i.clip.xy);
     let alpha = clamp(body.tint + f, 0.0, 1.0);
     return Output(vec4(finish(c), alpha) * body.glass);
-}
-
-struct SkyVarying { @builtin(position) clip: vec4<f32>, @location(0) ndc: vec2<f32> }
-
-@vertex fn vs_sky(@builtin(vertex_index) k: u32) -> SkyVarying {
-    let p = vec2(f32((k << 1u) & 2u), f32(k & 2u)) * 2.0 - 1.0;
-    return SkyVarying(vec4(p, 0.0, 1.0), p);
-}
-@fragment fn fs_sky(i: SkyVarying) -> Output {
-    let d = normalize(g.forward.xyz + g.right.xyz * i.ndc.x + g.up.xyz * i.ndc.y);
-    return Output(vec4(finish(sky(d)), 1.0));
 }

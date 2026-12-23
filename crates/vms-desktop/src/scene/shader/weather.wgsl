@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- water, snow and ice
+// Water, snow and ice on the ground.
 
 /// Slope that the road condition adds to the surface. Only the lighting sees it, never a height.
 var<private> tilt: vec2<f32>;

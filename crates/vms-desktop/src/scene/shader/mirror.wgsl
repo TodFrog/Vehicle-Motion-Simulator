@@ -1,3 +1,5 @@
+// Vehicles mirrored in a wet or icy road.
+
 /// Soft hit of a ray with a box in the frame of a vehicle standing on the road.
 fn box_hit(p: vec3<f32>, r: vec3<f32>, low: vec3<f32>, high: vec3<f32>) -> f32 {
     let i = 1.0 / (r + vec3(1e-5));

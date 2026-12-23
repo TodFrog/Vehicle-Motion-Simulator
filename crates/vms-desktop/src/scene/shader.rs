@@ -11,6 +11,6 @@ macro_rules! join {
 }
 
 pub const SCENE: &str = join!(
-    "globals", "vertex", "noise", "sky", "light", "car", "road", "weather", "mirror", "ground",
-    "main", "map", "track", "fall", "sensor",
+    "globals", "vertex", "noise", "shapes", "sky", "light", "car", "road", "weather", "mirror",
+    "ground", "main", "map", "track", "fall", "sensor",
 );

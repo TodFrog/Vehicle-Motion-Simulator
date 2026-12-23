@@ -1,3 +1,5 @@
+// What every part shares: the uniforms, the kinds of material and the records between the stages.
+
 // World space is metres: x along the lane, y to the left, z up. Lighting is linear.
 struct Globals {
     view_proj: mat4x4<f32>,
@@ -67,3 +69,4 @@ struct Varying {
     @location(3) data: vec4<f32>,   // kind, metalness, surface parameters
     @location(4) local: vec3<f32>,
 }
+struct Output { @location(0) color: vec4<f32> }

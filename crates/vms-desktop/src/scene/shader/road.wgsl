@@ -1,13 +1,4 @@
-// ---------------------------------------------------------------- road
-
-fn stripe(x: f32, center: f32, half: f32, px: f32) -> f32 {
-    return clamp((half - abs(x - center)) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * half / px);
-}
-/// Coverage of marks of width 2*half repeated every `period`.
-fn repeated(x: f32, period: f32, half: f32, px: f32) -> f32 {
-    let d = abs(fract(x / period + 0.5) - 0.5) * period;
-    return mix(clamp((half - d) / px + 0.5, 0.0, 1.0), 2.0 * half / period, clamp(px / period * 1.5 - 0.3, 0.0, 1.0)) * min(1.0, 2.0 * half / px);
-}
+// The straight road and the open proving ground, dry.
 
 fn turf(q: vec2<f32>, blur: f32) -> vec3<f32> {
     let blades = noise(q * vec2(28.0, 34.0)) * (1.0 - smoothstep(0.01, 0.08, blur)) + 0.5 * smoothstep(0.01, 0.08, blur);

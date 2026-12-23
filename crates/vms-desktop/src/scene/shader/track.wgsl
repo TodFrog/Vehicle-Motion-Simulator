@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- wheel tracks
+// Tracks of the wheels in water, snow and ice.
 
 /// One piece of a wheel track between two rows: position and distance, then the direction to the
 /// left, half width and time, then contact and the side of the vehicle.

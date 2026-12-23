@@ -1,3 +1,5 @@
+// Places for the meshes, the uneven road and the standing cars.
+
 fn bump_height(p: vec2<f32>) -> vec2<f32> {
     let e = (p.x - g.bump.x) / g.bump.y;
     if e <= 0.0 || e >= 1.0 || p.y < g.bump_y.x || p.y > g.bump_y.y { return vec2(0.0); }

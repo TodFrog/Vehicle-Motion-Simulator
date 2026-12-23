@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- noise
+// Noise from 0 to 1 that depends on the place only.
 
 fn hash(p: vec2<f32>) -> f32 {
     var q = fract(vec3(p.xyx) * 0.1031);

@@ -1,3 +1,5 @@
+// The ground below everything: which road it shows, its bump and the shade under the vehicles.
+
 /// Roads of the map on grass. The passes below have already sorted out which road is on top.
 fn terrain(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     let blur = max(max(wx.x, wx.y), 1e-4);
@@ -72,5 +74,17 @@ fn hump(p: vec3<f32>, wx: vec2<f32>) -> Surface {
     let scuff = smoothstep(0.35, 0.75, fbm(p.xy * vec2(5.0, 11.0)));
     s.color = mix(vec3(0.030, 0.031, 0.034) * (0.8 + 0.5 * grain), vec3(0.74, 0.74, 0.72) * mix(1.0, 0.80, scuff), band);
     s.rough = 0.60;
+    return s;
+}
+
+/// True-scale heights are small, so fine cross lines and a faint tint make them readable:
+/// lower than the flat ground is cooler and darker, higher is lighter.
+fn uneven(p: vec3<f32>, wx: vec2<f32>) -> Surface {
+    var s = ground(p, wx);
+    let line = repeated(p.x, 0.5, 0.008, max(wx.x, 1e-4)) * (1.0 - smoothstep(0.03, 0.15, wx.x));
+    let level = smoothstep(0.0, 0.3, min(p.y - g.area.z - g.road.z, g.area.w - g.road.z - p.y));
+    s.color = mix(s.color, vec3(0.42, 0.44, 0.45), 0.45 * line * level);
+    let h = clamp(p.z / 0.06, -1.0, 1.0);
+    s.color *= mix(vec3(1.0), select(vec3(0.52, 0.64, 0.86), vec3(1.42, 1.36, 1.22), h > 0.0), abs(h));
     return s;
 }

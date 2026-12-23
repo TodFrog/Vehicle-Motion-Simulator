@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- falling rain and snow
+// Falling rain and snow in front of the picture.
 
 /// A function of the simulation time only, so a paused or repeated moment looks the same.
 @fragment fn fs_fall(i: SkyVarying) -> Output {

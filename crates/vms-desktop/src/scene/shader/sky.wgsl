@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- sky
+// Sky with clouds and hills, and the light that comes from it.
 
 /// Snow on the surroundings: only where both sides of the road have it.
 fn snowy() -> f32 { return min(g.cover[0].y, g.cover[1].y); }
@@ -57,4 +57,15 @@ fn ambient(n: vec3<f32>) -> vec3<f32> {
     // Clouds spread the light and snow sends it back up.
     let cloudy = mix(vec3(0.16) + 0.30 * snowy(), vec3(0.62, 0.65, 0.69), smoothstep(-0.7, 0.75, n.z));
     return mix(clear, cloudy, g.weather.x);
+}
+
+struct SkyVarying { @builtin(position) clip: vec4<f32>, @location(0) ndc: vec2<f32> }
+
+@vertex fn vs_sky(@builtin(vertex_index) k: u32) -> SkyVarying {
+    let p = vec2(f32((k << 1u) & 2u), f32(k & 2u)) * 2.0 - 1.0;
+    return SkyVarying(vec4(p, 0.0, 1.0), p);
+}
+@fragment fn fs_sky(i: SkyVarying) -> Output {
+    let d = normalize(g.forward.xyz + g.right.xyz * i.ndc.x + g.up.xyz * i.ndc.y);
+    return Output(vec4(finish(sky(d)), 1.0));
 }

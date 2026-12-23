@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- lighting
+// Shadows, the sun, mirrored surroundings and haze.
 
 fn cascade(p: vec3<f32>, layer: i32, texel: f32, turn: f32) -> f32 {
     let q = g.light[layer] * vec4(p, 1.0);
