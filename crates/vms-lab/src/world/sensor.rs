@@ -1,7 +1,8 @@
 //! The virtual sensors: their kinds, settings and usual places.
 
-use super::Outline;
+use super::{MAX_SENSORS, Spot};
 use crate::kinds::kinds;
+use SensorKind::{Camera, Lidar, Radar, Ultrasonic};
 use serde::{Deserialize, Serialize};
 use vms_vehicle::Params;
 
@@ -137,56 +138,31 @@ impl Sensor {
     }
 }
 
+/// The usual sensors, in the order in which they are added.
+const USUAL: [(&str, SensorKind, Spot); MAX_SENSORS] = [
+    ("front-radar", Radar, Spot::Front),
+    ("front-camera", Camera, Spot::Windshield),
+    ("roof-lidar", Lidar, Spot::Roof),
+    ("rear-radar", Radar, Spot::Rear),
+    ("front-left-radar", Radar, Spot::FrontLeftCorner),
+    ("front-right-radar", Radar, Spot::FrontRightCorner),
+    ("rear-left-radar", Radar, Spot::RearLeftCorner),
+    ("rear-right-radar", Radar, Spot::RearRightCorner),
+    ("front-left-ultrasonic", Ultrasonic, Spot::FrontLeft),
+    ("front-right-ultrasonic", Ultrasonic, Spot::FrontRight),
+    ("rear-left-ultrasonic", Ultrasonic, Spot::RearLeft),
+    ("rear-right-ultrasonic", Ultrasonic, Spot::RearRight),
+];
+
 /// Suggested placement of the first `count` sensors, at most twelve. A larger
 /// count keeps the sensors of a smaller one.
 pub fn default_sensors(count: usize, params: &Params) -> Vec<Sensor> {
-    use SensorKind::{Camera, Lidar, Radar, Ultrasonic};
-    let car = Outline::of(params);
-    let (front, rear) = (car.front_m, car.rear_m);
-    let (side, corner) = (0.45 * car.width_m, 0.3 * car.width_m);
-    let roof = car.height_m + 0.1;
-    let windshield = 0.4 * params.a_m;
-    [
-        ("front-radar", Radar, [front, 0., 0.5], 0.),
-        (
-            "front-camera",
-            Camera,
-            [windshield, 0., 0.9 * car.height_m],
-            0.,
-        ),
-        ("roof-lidar", Lidar, [0., 0., roof], 0.),
-        ("rear-radar", Radar, [rear, 0., 0.5], 180.),
-        ("front-left-radar", Radar, [front - 0.2, side, 0.5], 60.),
-        ("front-right-radar", Radar, [front - 0.2, -side, 0.5], -60.),
-        ("rear-left-radar", Radar, [rear + 0.2, side, 0.5], 120.),
-        ("rear-right-radar", Radar, [rear + 0.2, -side, 0.5], -120.),
-        (
-            "front-left-ultrasonic",
-            Ultrasonic,
-            [front, corner, 0.5],
-            0.,
-        ),
-        (
-            "front-right-ultrasonic",
-            Ultrasonic,
-            [front, -corner, 0.5],
-            0.,
-        ),
-        (
-            "rear-left-ultrasonic",
-            Ultrasonic,
-            [rear, corner, 0.5],
-            180.,
-        ),
-        (
-            "rear-right-ultrasonic",
-            Ultrasonic,
-            [rear, -corner, 0.5],
-            180.,
-        ),
-    ]
-    .into_iter()
-    .take(count)
-    .map(|(id, kind, position, yaw)| Sensor::new(id, kind, position, yaw))
-    .collect()
+    let usual = USUAL.into_iter().take(count);
+    usual
+        .map(|(id, kind, spot)| {
+            let m = spot.mount(params, kind);
+            // Mirroring a spot that looks ahead gives -0, and files keep the sign.
+            Sensor::new(id, kind, m.position_m, m.yaw_deg + 0.)
+        })
+        .collect()
 }
