@@ -10,7 +10,7 @@ From the repository root in MATLAB with the Rust toolchain and Cargo dependencie
 root = pwd;
 addpath(fullfile(root,'simulink'))
 build_vms
-addpath(fullfile(root,'target','vms05-mex'))
+addpath(fullfile(root,'target','vms06-mex'))
 vms_case_json = fileread(fullfile(root,'examples','full','bump.json'));
 vms_mode = 0;
 cfg = jsondecode(vms_case_json);
@@ -30,8 +30,9 @@ For CLI CSV comparison use one row per sample, time in seconds in column vector 
 | 1.1.0 | advanced.json | `[t, x(:,1:28), y, x(:,29:36)]` |
 | 1.2.0 | driving.json | `[t, x(:,1:28), y, x(:,29:36)]` |
 | 1.3.0 | aero.json | `[t, x(:,1:28), y, x(:,29:36)]` |
+| 1.4.0 | ioniq5.json | `[t, x(:,1:28), y, x(:,29:36)]` |
 
-The input is a standalone `full-car-14` case. Drag in still air is enabled only for 1.3.0, where `vehicle.aero` supplies `cd`, `front_area_m2` and `density_kg_m3`. Replacing the wheel commands does not disable drag. The block rejects a `vms-lab` session. It does not run the lab controller and sensors or replay stored frames. Keep the original JSON text for integer microseconds and seeds. MATLAB re-encoding can turn integers into exponential notation rejected by the strict integer parser.
+The input is a standalone `full-car-14` case. Drag in still air is enabled when the case contains `vehicle.aero`, which models 1.3.0 and 1.4.0 accept. It supplies `cd`, `front_area_m2` and `density_kg_m3`. Replacing the wheel commands does not disable drag. The block rejects a `vms-lab` session. It does not run the lab controller and sensors or replay stored frames. Keep the original JSON text for integer microseconds and seeds. MATLAB re-encoding can turn integers into exponential notation rejected by the strict integer parser.
 
 ## Input port (20)
 

@@ -1,6 +1,6 @@
 # 명령줄에서 주변 차량과 제어 주기 시험하기
 
-VMS 0.5.0 | [센서와 주변 차량](virtual-sensors.md) / [제어 주기와 운전자 기록](controller.md) / [외부 교통 기록](external-simulation.md)
+VMS 0.6.0 | [센서와 주변 차량](virtual-sensors.md) / [제어 주기와 운전자 기록](controller.md) / [외부 교통 기록](external-simulation.md)
 
 `vms lab-init`은 차량 시험 파일에 주변 차량, 센서와 제어 설정을 더해 **세션 파일 하나**로 만든다. `vms lab`은 그 파일을 CPU 배정밀도(f64)로 실행한다. 교통 기록과 운전자 기록도 세션에 들어가므로 실행할 때 원본 CSV가 필요 없다.
 
@@ -23,6 +23,10 @@ VMS 0.5.0 | [센서와 주변 차량](virtual-sensors.md) / [제어 주기와 �
 | `--scene follow` / `brake` / `cut-in` | 앞차 따라가기 / 앞차 급제동 / 끼어들기. 시험 속도에 맞춰 배치 | 주변 차량 없음 |
 | `--traffic 파일.csv` | `vms-traffic@1` 기록. `--scene`과 함께 쓸 수 없음 | 주변 차량 없음 |
 | `--sensors N` | 권장 위치의 센서 0~12개. 첫 번째는 앞 레이더 | 주변 차량이나 `--acc`가 있으면 1, 없으면 0 |
+| `--layout 이름` | [실차 참고 배치](sensor-layouts.md)의 센서. `--sensors`와 함께 쓸 수 없음 | `--sensors`를 따름 |
+| `--map 파일.json` | [`vms map`](map-cli.md)으로 만든 지도. 세션에 함께 저장 | 지도 없음 |
+| `--route 도로` | `--map`의 도로 ID. 그 도로를 출발 위치와 방향으로 삼고 중심선을 따라 조향. 구동과 제동은 유지. `--driver`와 함께 쓸 수 없음 | 시험의 조향 사용 |
+| `--reverse` | `--route`의 양방향 도로를 끝점에서 거꾸로 따라감 | 첫 점에서 출발 |
 | `--acc` | 예제 앞차 추종 제어. 목표 속도는 시험의 초기 속도 | 사용 안 함 |
 | `--ecu-period-us` | 명령 계산 주기 [µs] | 20000 |
 | `--delay-us` | 계산부터 적용까지의 지연 [µs] | 1000 |
@@ -93,7 +97,7 @@ Python에서는 `vms.lab_init(case, traffic="lead.csv", sensors=1)`과 `vms.lab(
 | 2 | `INVALID_INPUT` | 메시지와 `error.path`가 가리키는 조건 수정 |
 | 3 | `ALREADY_EXISTS` | 다른 `--out` 이름 사용 |
 | 5 | `MODEL_RANGE` | 계산이 모델 범위를 벗어남. 결과 폴더를 만들지 않음 |
-| 6 | `INTEGRITY_ERROR` | 결과 파일이 바뀌었거나 없음. 다른 VMS 버전의 결과도 거절 |
+| 6 | `INTEGRITY_ERROR` | 결과 파일이 바뀌었거나 없음. 0.5.0과 0.6.0이 아닌 버전의 결과도 거절 |
 | 6 | `IO_ERROR` | 입력 파일, 폴더와 쓰기 권한 확인. 저장 도중 실패하면 미완성 폴더가 남을 수 있음 |
 
 ## 한계

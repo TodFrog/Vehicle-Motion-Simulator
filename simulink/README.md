@@ -98,9 +98,9 @@ disp(report.maxScaledError)
 
 [검사 코드](verify_vms.m)는 임시 폴더에서 같은 버전의 CLI를 호출한다. 검사용으로만 CLI를 별도 실행하며, S-Function은 스텝마다 프로세스를 만들지 않는다. 두 결과는 시간 이동과 보간 없이 같은 행에서 비교한다. 각 열의 최대 절대 차이를 해당 CLI 열의 최대 절댓값과 1 중 큰 값으로 나눈 뒤 전체 열의 최대값을 취한다. 기준은 10⁻¹⁰이다.
 
-[Windows 0.5.0 시험 기록](../docs/benchmarks/simulink-0.5.0.json)에는 공기저항 예제를 포함한 10개 실행, 총 46,110개 시각이 있다. 기본 예제는 71개 신호, 확장 예제는 상태 36개와 관측 43개를 비교했다. 최대 정규화 차이는 0이었다. 시각 [s], 각 바퀴 조향각 [rad]과 바퀴 토크 [N m]의 최대 절대 차이도 모두 0이었다. 입력 모드 4종, 잘못된 입력 5건, 오류 후 재실행과 별도의 실험 세션 입력 거부를 확인했다. 두 경로는 같은 물리 엔진을 공유한다. 이 비교는 연동과 수치 전달을 검증하며 실차 정확도를 평가하지 않는다.
+[Windows 0.6.0 시험 기록](../docs/benchmarks/simulink-0.6.0.json)에는 공기저항과 아이오닉 5 예제를 포함한 11개 실행, 총 55,111개 시각이 있다. 기본 예제는 71개 신호, 확장 예제는 상태 36개와 관측 43개를 비교했다. 최대 정규화 차이는 0이었다. 시각 [s], 각 바퀴 조향각 [rad]과 바퀴 토크 [N m]의 최대 절대 차이도 모두 0이었다. 입력 모드 4종, 잘못된 입력 5건, 오류 후 재실행과 별도의 실험 세션 입력 거부를 확인했다. 두 경로는 같은 물리 엔진을 공유한다. 이 비교는 연동과 수치 전달을 검증하며 실차 정확도를 평가하지 않는다.
 
-모드 1에서 SUV 예제에 외부 조향과 토크를 모두 0으로 주면 5초 후 종방향 속도가 13.1573 m/s였다. 같은 상태에서 공기저항 계수만 0으로 바꾸면 13.4109 m/s였다. 이 두 감속 시험은 위 10개 실행의 표본 수에 포함하지 않았다. 실행 파일과 MEX, 모델 중 하나라도 변경하면 새 파일 이름으로 다시 검증한다.
+모드 1에서 SUV 예제에 외부 조향과 토크를 모두 0으로 주면 5초 후 종방향 속도가 13.1573 m/s였다. 같은 상태에서 공기저항 계수만 0으로 바꾸면 13.4109 m/s였다. 이 두 감속 시험은 위 11개 실행의 표본 수에 포함하지 않았다. 실행 파일과 MEX, 모델 중 하나라도 변경하면 새 파일 이름으로 다시 검증한다.
 
 ROS2-W에서 타이어 접촉의 분할 한계에 도달하면 블록이 실행당 한 번 경고한다. 더 짧은 시간 간격을 지정하고 같은 시간축으로 입력을 다시 만들어 비교한다. 불안정한 RK4 단계와 범위 밖 명령은 중단한다. 하드 실시간, 코드 생성, Accelerator, Fast Restart, 운영점 복원과 서브시스템 재초기화는 지원 범위 밖이다. 전차량 연동은 이 MEX를 사용한다. `exchange/`의 FMI 2.0 FMU는 1/4 차량 전용이다.
 
@@ -114,4 +114,4 @@ build_vms
 verify_vms
 ```
 
-`build_vms.m`은 배치 실행 기능을 끈 Rust 정적 라이브러리와 C 코드로 `target/vms05-mex/vms_vehicle_sfun.mexw64`를 만든다. 어댑터나 물리 모델 소스가 바뀌면 다시 빌드한다. [MathWorks의 입력 의존성 규칙](https://www.mathworks.com/help/simulink/sfg/sssetinputportdirectfeedthrough.html), [상태 갱신](https://www.mathworks.com/help/simulink/sfg/mdlupdate.html), [S-Function 경고](https://www.mathworks.com/help/simulink/sfg/sswarning.html)를 따른다.
+`build_vms.m`은 배치 실행 기능을 끈 Rust 정적 라이브러리와 C 코드로 `target/vms06-mex/vms_vehicle_sfun.mexw64`를 만든다. 어댑터나 물리 모델 소스가 바뀌면 다시 빌드한다. [MathWorks의 입력 의존성 규칙](https://www.mathworks.com/help/simulink/sfg/sssetinputportdirectfeedthrough.html), [상태 갱신](https://www.mathworks.com/help/simulink/sfg/mdlupdate.html), [S-Function 경고](https://www.mathworks.com/help/simulink/sfg/sswarning.html)를 따른다.
