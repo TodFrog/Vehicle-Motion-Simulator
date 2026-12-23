@@ -546,7 +546,7 @@ impl Workbench {
         self.draft = new;
         self.selected_preset = preset_id;
         let flat = self.draft.profile().is_none() && self.draft.input.road.height_m == 0.;
-        self.time = if flat { 0.85 } else { 0.48 };
+        self.time = 0.;
         self.tab = Tab::Signals;
         self.section = if flat {
             Section::Controls

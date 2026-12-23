@@ -19,3 +19,23 @@ fn an_input_that_is_refused_changes_nothing() {
     assert_eq!(app.work.draft, case);
     assert_eq!(app.work.setup, setup);
 }
+
+#[test]
+fn a_chosen_test_opens_at_its_start() {
+    for argv in [["vms", "--fresh"], ["vms", "--preview"]] {
+        let mut app = App::open(&argv);
+        app.finish();
+        for id in ["bump-both", "rough-broken", "lane-double"] {
+            let index = PRESETS.iter().position(|s| s.id == id).unwrap();
+            app.work.time = 1.;
+            app.work.select_scenario(&app.window.ctx, index);
+            app.finish();
+            assert_eq!(app.work.time, 0., "{id} from the list");
+            app.work.time = 1.;
+            app.work
+                .apply_input(&app.window.ctx, preset(index), None, Default::default());
+            app.finish();
+            assert_eq!(app.work.time, 0., "{id} from a file");
+        }
+    }
+}

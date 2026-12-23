@@ -373,11 +373,7 @@ impl Workbench {
                 self.studio.named_error = None;
                 self.playing = false;
                 self.error = None;
-                self.time = if self.draft.input.road.height_m.abs() > 0. {
-                    0.48
-                } else {
-                    0.85
-                };
+                self.time = 0.;
                 self.detach_trace();
                 if self.draft.validate().is_ok() {
                     self.stage_or_preview(ctx);
