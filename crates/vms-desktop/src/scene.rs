@@ -1,6 +1,7 @@
 //! Animated 3D view of the vehicle on the test road.
 //! The scene is rendered offscreen with its own depth buffer and shown as an egui image.
 mod body;
+mod bump;
 mod camera;
 mod gpu;
 mod map;
@@ -20,7 +21,7 @@ use glam::{Vec2, Vec3, vec2, vec4};
 use pose::Pose;
 use uniforms::Frame;
 use vms_runner::full::{Case, Sample};
-use vms_vehicle::{Params, Road, State, Track, VehicleKind, idx};
+use vms_vehicle::{Params, VehicleKind, idx};
 
 /// Most vehicles drawn besides the simulated one.
 pub const MAX_ACTORS: usize = uniforms::ACTORS;
@@ -111,7 +112,7 @@ impl Scene {
             view: View::Orbit,
             camera: View::Orbit.camera(framing),
             framing,
-            band: (-2.2, 2.2),
+            band: bump::WHOLE_ROAD,
             open: false,
             road: None,
             schematic_road: false,
@@ -194,26 +195,16 @@ impl Scene {
         self.camera = view.camera(self.framing);
     }
 
-    /// Resolve one static mesh from the *whole* trace, never from a playback
-    /// frame. A one-sided track is assigned to wheels by the solver. If the
-    /// paths overlap the same world coordinates, no static rectangle can
-    /// represent the input exactly. Surface this explicitly in the viewport.
+    /// Everything that depends on the whole run and not on the shown moment.
     pub fn prepare(&mut self, case: &Case, samples: &[Sample]) {
         let p = &case.params;
-        let u = &case.input;
-        self.schematic_road = false;
         self.reframe(p);
-        // Read the resolved angles, because steering can also follow a time program.
-        let steered = samples.iter().any(|s| s.obs.steer_rad != [0.; 4]);
-        // Split friction or a one-sided bump can also push the car off the 22 m wide road.
-        let (low, high) = samples.iter().fold((0.0_f64, 0.0_f64), |r, s| {
-            let y = s.state[idx::Y];
-            (r.0.min(y), r.1.max(y))
-        });
+        let path = bump::Path::new(samples);
         let table = case.profile();
-        // The uneven lane is narrower than the road and has cones beside it.
+        // Split friction or a one-sided bump can also push the car off the 22 m wide road. The uneven
+        // lane is narrower and has cones beside it.
         let room = if table.is_some() { 1.0 } else { 7.0 };
-        self.open = steered || low.min(-high) < -room;
+        self.open = path.steered || path.low.min(-path.high) < -room;
         self.road = table.and_then(|table| {
             let width = p.vehicle_size().wheel_width_m;
             road::Road::new(p, table, samples, width, self.open)
@@ -227,62 +218,9 @@ impl Scene {
             gpu.drawn = None;
         }
         self.trail = Some(trail);
-        let Some(first) = samples.first() else {
-            self.band = (-2.2, 2.2);
-            return;
-        };
-        self.band = strip(p, &u.road, &first.state, steered);
-        if self.open && u.road.track == Track::Both {
-            // The model's bump has no lateral end, so the drawn one spans the whole path.
-            let margin = 4.0 + 0.05 * (high - low);
-            self.band.0 = self.band.0.min((low - margin) as f32);
-            self.band.1 = self.band.1.max((high + margin) as f32);
-        }
-        if u.road.track == Track::Both || u.road.height_m == 0. || !steered {
-            return;
-        }
-        let start = p.a_m + u.road.front_distance_m;
-        let end = start + u.road.length_m;
-        let mut near = [f64::INFINITY; 2];
-        let mut far = [f64::NEG_INFINITY; 2];
-        for sample in samples {
-            let s = &sample.state;
-            let (sn, cs) = s[idx::YAW].sin_cos();
-            for axle in [p.a_m, -p.b_m] {
-                for (i, side) in [0.5 * p.track_m, -0.5 * p.track_m].into_iter().enumerate() {
-                    let x = s[idx::X] + axle * cs - side * sn;
-                    if (start..=end).contains(&x) {
-                        let y = s[idx::Y] + axle * sn + side * cs;
-                        near[i] = near[i].min(y);
-                        far[i] = far[i].max(y);
-                    }
-                }
-            }
-        }
-        let id = usize::from(u.road.track == Track::Right);
-        if !near[id].is_finite() {
-            return;
-        }
-        let half = (0.5 * p.track_m + 0.4).max(2.2);
-        let boundary = if far[1].is_finite() && near[0].is_finite() {
-            self.schematic_road = near[0] - far[1] < 0.25;
-            near[0].midpoint(far[1])
-        } else if id == 0 {
-            near[0] - 0.5 * p.track_m
-        } else {
-            far[1] + 0.5 * p.track_m
-        };
-        self.band = if id == 0 {
-            (
-                (boundary + 0.12).min(near[0] - 0.13) as f32,
-                (boundary + half).max(far[0] + 0.2) as f32,
-            )
-        } else {
-            (
-                (boundary - half).min(near[1] - 0.2) as f32,
-                (boundary - 0.12).max(far[1] + 0.13) as f32,
-            )
-        };
+        let strip = bump::Strip::new(case, samples, &path, self.open);
+        self.band = strip.band;
+        self.schematic_road = strip.schematic;
     }
 
     /// Whether `show` can draw the road table of the prepared run. False without a table, and false
@@ -521,30 +459,6 @@ fn draw(
 fn screen(rect: egui::Rect, at: egui::Pos2) -> Vec2 {
     let p = (at - rect.center()) / (0.5 * rect.size());
     vec2(p.x, -p.y)
-}
-
-/// Lateral edges of the drawn bump. The model picks wheels by vehicle side, not by global position,
-/// so a steered run needs a strip that stays under the wheels the model actually lifts.
-fn strip(params: &Params, road: &Road, state: &State, steered: bool) -> (f32, f32) {
-    let half = (0.5 * params.track_m + 0.4).max(2.2);
-    let (right, left) = match road.track {
-        Track::Both => (-half, half),
-        Track::Left => (0.12, half),
-        Track::Right => (-half, -0.12),
-    };
-    let (right, left) = match (steered, road.track) {
-        (false, _) => (right, left),
-        // `prepare` widens this to the driven path.
-        (true, Track::Both) => (-11.2, 11.2),
-        // Follow the vehicle centreline to where it meets the bump.
-        (true, _) => {
-            let middle = params.a_m + road.front_distance_m + 0.5 * road.length_m;
-            let ahead = (middle - state[idx::X]).clamp(-params.b_m - 1.0, params.a_m + 1.0);
-            let center = state[idx::Y] + ahead * state[idx::YAW].clamp(-0.8, 0.8).tan();
-            (right + center, left + center)
-        }
-    };
-    (right as f32, left as f32)
 }
 
 fn vehicle(case: &Case, sample: &Sample, band: (f32, f32)) -> Pose {

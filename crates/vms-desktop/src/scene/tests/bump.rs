@@ -1,5 +1,6 @@
 //! The drawn bump lies where the model lifts the wheels.
 use super::*;
+use crate::scene::bump::edges;
 use vms_vehicle::Input;
 
 #[test]
@@ -62,7 +63,7 @@ fn one_sided_bump_stays_under_the_wheels_the_model_lifts() {
             let y = side * 0.5 * params.track_m;
             state[idx::X] = middle - axle * yaw.cos() + y * yaw.sin();
             let wheel = |y: f64| (3.0 + axle * yaw.sin() + y * yaw.cos()) as f32;
-            let (right, left) = strip(&params, &input.road, &state, true);
+            let (right, left) = edges(&params, &input.road, &state, true);
             assert!(right < wheel(y) && wheel(y) < left);
             assert!(!(right < wheel(-y) && wheel(-y) < left));
         }

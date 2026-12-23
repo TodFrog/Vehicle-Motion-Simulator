@@ -5,7 +5,7 @@ use super::{
     mesh::{CHUNK, WHEEL_RADIUS},
     road::{LIP, SKIRT},
     surface::Divide,
-    uniforms::{ACTORS, Frame, MODELS},
+    uniforms::{ACTORS, Frame, MODELS, SHADOW_SIZE},
 };
 use glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec3, vec4};
 use std::f32::consts::PI;
@@ -69,7 +69,7 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
     let light = |center: Vec3, half: f32| {
         let view = Mat4::look_at_rh(center + sun * 90.0, center, Vec3::Y);
         // Whole-texel steps keep shadow edges still while the car moves.
-        let texel = 2.0 * half / 2048.0;
+        let texel = 2.0 * half / SHADOW_SIZE as f32;
         let c = view.transform_point3(Vec3::ZERO);
         let snap = vec3(
             (c.x / texel).round() * texel - c.x,

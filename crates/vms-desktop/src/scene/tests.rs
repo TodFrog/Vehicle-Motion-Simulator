@@ -17,7 +17,7 @@ mod town;
 use super::*;
 use glam::vec3;
 use vms_runner::full;
-use vms_vehicle::{VehicleKind, catalog::Design};
+use vms_vehicle::{Track, VehicleKind, catalog::Design};
 
 fn scenario(id: &str, kind: VehicleKind) -> Case {
     let one = full::scenarios::find(id).unwrap();
