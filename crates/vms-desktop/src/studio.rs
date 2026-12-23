@@ -1,7 +1,6 @@
 //! The built-in tests share a vehicle and a clock. Only local road and command
 //! edits follow a scenario. No selection is merged into a file or a replay.
 use crate::{
-    args::Args,
     pages::{Open, Section},
     signals::Signal,
     work::SweepConfig,
@@ -49,31 +48,6 @@ pub fn vehicle_edits(design: Design, current: &Params) -> Vec<&'static str> {
         base.aero = Some(design.aero());
     }
     catalog::edited_fields(&base, current)
-}
-pub fn startup(args: &Args) -> runner::Result<(Case, usize)> {
-    let mut c = base();
-    let invalid = |msg| runner::Error::new(2, "INVALID_INPUT", "selection", msg);
-    if args.vehicle.as_deref() == Some("ioniq5") {
-        c.params = vms_vehicle::ioniq5();
-    } else if let Some(id) = &args.vehicle {
-        let kind = VehicleKind::ALL
-            .into_iter()
-            .find(|kind| kind.id() == id)
-            .ok_or_else(|| invalid("차종 ID를 확인하세요. vms catalog --json"))?;
-        c.params = Design::standard(kind).params();
-    }
-    let i = if let Some(id) = &args.scenario {
-        let i = ALL
-            .iter()
-            .position(|test| test.id == id)
-            .ok_or_else(|| invalid("시험 ID를 확인하세요. vms catalog --json"))?;
-        c.input.speed_kmh = ALL[i].speed_kmh;
-        c.duration_us = ALL[i].duration_us;
-        i
-    } else {
-        0
-    };
-    Ok((scenarios::apply(&ALL[i], &c)?, i))
 }
 
 /// The settings file has two fields for the pages with open details, in this order. The details of

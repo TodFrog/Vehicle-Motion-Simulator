@@ -145,7 +145,7 @@ impl Workbench {
                     Ok(Output::Simulation(run)) => {
                         let suitable = |r: &Run| {
                             let trace = r.experiment.as_ref();
-                            trace.map_or(View::Orbit, |e| automatic_view(&e.setup.lab))
+                            trace.map_or(View::Orbit, |e| startup::automatic_view(&e.setup.lab))
                         };
                         let view = suitable(&run);
                         if self.movie.auto_camera && suitable(&self.run) != view {

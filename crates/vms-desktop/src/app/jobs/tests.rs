@@ -1,6 +1,5 @@
 use crate::{
-    app::Workbench,
-    exit::Exit,
+    app::{Exit, Workbench},
     pages::Section,
     studio::Panel,
     testkit::App,

@@ -1,6 +1,9 @@
 use super::*;
 use crate::{app::preset, pages::Section, studio::Panel, testkit::App};
-use vms_lab::{experiment::Ecu, map::Map};
+use vms_lab::{
+    experiment::{Ecu, Lab},
+    map::Map,
+};
 
 const RESUME: &str = "실험 설정 다시 켜기";
 const SUSPEND: &str = "실험 설정을 잠시 끄기";

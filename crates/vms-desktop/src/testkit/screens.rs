@@ -9,7 +9,7 @@ use super::{
     *,
 };
 use crate::{
-    exit::Exit,
+    app::Exit,
     pages::{PAGES, Section},
     results::{Needs, RESULTS, Tab},
     studio::Panel,
