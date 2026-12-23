@@ -10,15 +10,14 @@ use vms_vehicle::{Controls, Input, Method, Params, Road, Stepper};
 
 pub mod models;
 pub mod scenarios;
+mod signals;
 pub mod terrain;
 pub mod tire_test;
 mod trace;
 pub use models::{AERO, DRIVING, EXTENDED, MODEL, REFERENCE};
+pub use signals::{Sample, columns, extended_columns};
 use terrain::Terrain;
-pub use trace::{
-    Sample, columns, extended_columns, load_trace, load_trace_with_warning, preview,
-    preview_with_warning,
-};
+pub use trace::{load_trace, load_trace_with_warning, preview, preview_with_warning};
 
 const GARAGE: &str = "garage@1.0.0";
 /// Up to 65,536 pairs of SI heights, including round-trip decimals.
