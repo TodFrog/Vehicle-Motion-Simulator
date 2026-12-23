@@ -3,12 +3,21 @@
 //! whether to continue, yield to rendering or stop.
 use crate::{Batch, Deviation, Device, Metrics};
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::time::{Duration, Instant};
 use std::{env, thread};
+pub use vms_gpu::MAX_FULL_GPU_US;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+/// Only full-car runs through 10 s are eligible for a sampled CPU audit.
+pub const SAMPLED_FULL_GPU_US: u32 = 10_000_000;
+
+fn full_audit(batch: &Batch) -> bool {
+    !matches!(batch.cases, crate::Cases::Quarter(_))
+        && u64::from(batch.steps) * u64::from(batch.step_us) > u64::from(SAMPLED_FULL_GPU_US)
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Backend {
     Cpu,
@@ -17,7 +26,7 @@ pub enum Backend {
     Auto,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Budget {
     Background,
@@ -41,7 +50,8 @@ pub struct Progress {
 }
 type Notify<'a> = &'a mut dyn FnMut(Progress) -> Decision;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Options {
     pub backend: Backend,
     pub budget: Budget,
@@ -284,8 +294,35 @@ fn selected(values: &[Metrics]) -> usize {
         .unwrap()
         .0
 }
-fn audit(batch: &Batch, values: &[Metrics], notify: Notify<'_>) -> Result<Vec<Check>> {
+fn audit(
+    batch: &Batch,
+    values: &[Metrics],
+    threads: usize,
+    notify: Notify<'_>,
+) -> Result<Vec<Check>> {
     let n = values.len();
+    if n != batch.count() {
+        return Err(Failure::new(
+            "GPU_EXECUTION_FAILED",
+            "incomplete GPU audit input",
+        ));
+    }
+    if full_audit(batch) {
+        // Reuse the budgeted CPU path with cancellation at each work boundary.
+        let references = cpu(batch, n, threads, "recheck", notify)?;
+        if references.len() != n {
+            return Err(Failure::new("GPU_EXECUTION_FAILED", "incomplete CPU audit"));
+        }
+        return Ok(references
+            .into_iter()
+            .enumerate()
+            .map(|(index, cpu_f64)| Check {
+                index,
+                delta: Deviation::between(&cpu_f64, &values[index]),
+                cpu_f64,
+            })
+            .collect());
+    }
     let mut indices = vec![0, n / 2, n - 1, selected(values)];
     indices.sort_unstable();
     indices.dedup();
@@ -414,7 +451,11 @@ pub fn execute(batch: &Batch, requested: Options, notify: Notify<'_>) -> Result<
         results: Vec::new(),
     };
     let auto = requested.backend == Backend::Auto;
-    if auto && !pilot_eligible(batch) {
+    // A mandatory full CPU pass already costs at least the direct CPU work.
+    // Avoid both pilots and never extrapolate a four-case audit to this path.
+    if auto && full_audit(batch) {
+        report.reason = "long_full_car_direct_cpu".into();
+    } else if auto && !pilot_eligible(batch) {
         report.reason = "small_batch".into();
     } else if requested.backend != Backend::Cpu {
         let attempt = (|| -> Result<()> {
@@ -468,13 +509,18 @@ pub fn execute(batch: &Batch, requested: Options, notify: Notify<'_>) -> Result<
             );
             report.timings.compute_ms = elapsed(t);
             let values = values?;
+            // Release the device and exclusive GPU lease before CPU verification.
+            drop(hardware);
             let t = Instant::now();
-            let checks = audit(batch, &values, notify);
+            let checks = audit(batch, &values, report.cpu_threads, notify);
             report.timings.verification_ms = elapsed(t);
             report.cpu_rechecks = checks?;
             let result = require_tolerance(&report.cpu_rechecks);
             report.rechecks_passed = Some(result.is_ok());
             result?;
+            if full_audit(batch) {
+                report.reason = "explicit_gpu_all_cases_cpu_verified".into();
+            }
             report.results = values;
             report.backend = Backend::Gpu;
             report.precision = "f32";
@@ -500,6 +546,10 @@ pub fn execute(batch: &Batch, requested: Options, notify: Notify<'_>) -> Result<
 
 #[derive(Debug, Serialize)]
 pub struct Benchmark {
+    /// The speed ratios compare separate backend passes. A long GPU run
+    /// additionally incurs the full CPU pass in the user-facing dispatcher.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speedup_scope: Option<&'static str>,
     pub adapter: String,
     pub cases: usize,
     pub steps_per_case: u32,
@@ -606,6 +656,8 @@ pub fn benchmark(
     let gpu_median_ms = median(&gpu_ms);
     let gpu_cold_ms = timing.device_setup_ms + gpu_first_dispatch_ms;
     Ok(Benchmark {
+        speedup_scope: full_audit(batch)
+            .then_some("backend_only_excludes_mandatory_full_cpu_audit"),
         adapter: hardware.device.name().to_owned(),
         cases: batch.count(),
         steps_per_case: batch.steps,
@@ -680,7 +732,7 @@ mod tests {
 
     #[test]
     fn preflight_distinguishes_invalid_and_cpu_only() {
-        for batch in [full(1, 99, 200), full(1, 1000, 10001), full(1, 100, 40001)] {
+        for batch in [full(1, 99, 200), full(1, 1000, 15001), full(1, 100, 40001)] {
             for b in [Backend::Cpu, Backend::Auto] {
                 preflight(&batch, b).unwrap();
             }
@@ -721,6 +773,55 @@ mod tests {
             assert!(preflight(&full(1, 1001, 100), b).is_err());
             preflight(&full(1, 1000, 10000), b).unwrap();
         }
+    }
+
+    #[test]
+    fn extended_full_car_gpu_requires_complete_cancellable_verification() {
+        let short = full(6, 1000, 10_000);
+        let long = full(6, 1000, 10_001);
+        for b in [&short, &long, &full(1, 375, 40_000), &full(1, 1000, 15_000)] {
+            preflight(b, Backend::Gpu).unwrap();
+        }
+        assert!(!full_audit(&short));
+        assert!(full_audit(&long));
+        let mut go = |_: Progress| Decision::Proceed;
+        let mut values = cpu(&long, long.count(), 2, "cpu", &mut go).unwrap();
+        let missing = audit(&long, &values[..5], 2, &mut go).unwrap_err();
+        assert_eq!(missing.code, "GPU_EXECUTION_FAILED");
+        let cancelled = audit(&long, &values, 1, &mut |p| {
+            assert_eq!(p.phase, "recheck");
+            if p.done > 0 {
+                assert!(p.done < p.total);
+                Decision::Cancel
+            } else {
+                Decision::Proceed
+            }
+        })
+        .unwrap_err();
+        assert_eq!(cancelled.code, "CANCELLED");
+        // A case outside the former first/middle/last/selected sample.
+        let bad = if selected(&values) == 1 { 2 } else { 1 };
+        values[bad].final_state[0] += 0.02;
+        let checked = audit(&long, &values, 2, &mut go).unwrap();
+        assert!(checked.iter().map(|c| c.index).eq(0..long.count()));
+        assert_eq!(
+            require_tolerance(&checked).unwrap_err().code,
+            "GPU_TOLERANCE_FAILED"
+        );
+        let report = execute(&long, Options::default(), &mut |p| {
+            assert_eq!(p.phase, "cpu");
+            Decision::Proceed
+        })
+        .unwrap();
+        assert_eq!(report.backend, Backend::Cpu);
+        assert_eq!(report.reason, "long_full_car_direct_cpu");
+        assert_eq!(report.timings.pilot_cases, 0);
+        let err = execute(&full(2048, 1000, 13_000), Options::default(), &mut |p| {
+            assert_eq!(p.phase, "cpu");
+            Decision::Cancel
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "CANCELLED");
     }
 
     #[test]

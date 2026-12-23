@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use vms_runner::{self as vms, Error, Import, Result, batch, full};
 
+mod driving;
 mod sweep;
 
 /// Vehicle Motion Simulator. Offline experiments and hardware-accelerated sweeps.
@@ -34,6 +35,10 @@ enum Cmd {
         #[command(subcommand)]
         command: Models,
     },
+    /// List vehicles, equipment and driving scenarios with recommended values.
+    Catalog,
+    /// Create a full-car case from catalog choices, on stdout or in a new file.
+    Create(driving::Create),
     /// Generate or import stationary left and right wheel tracks.
     Road {
         #[command(subcommand)]
@@ -276,6 +281,8 @@ fn execute(cli: Cli) -> Result<Value> {
             revision,
             out,
         } => vms::export_road(case.plan()?.quarter()?.as_ref(), &revision, &out),
+        Cmd::Catalog => Ok(driving::catalog()),
+        Cmd::Create(c) => c.execute(),
         Cmd::Sweep(s) => s.execute(),
         Cmd::Benchmark(b) => b.execute(),
         Cmd::Version => {
@@ -293,7 +300,11 @@ fn execute(cli: Cli) -> Result<Value> {
             {"id":"full-car-14","version":"1.1.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
              "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
              "extensions":["transient_combined","nonlinear_suspension","two_track_road"],
-             "signals":full::extended_columns()}]})),
+             "signals":full::extended_columns()},
+            {"id":"full-car-14","version":"1.2.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
+             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
+             "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program"],
+             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()}]})),
         Cmd::Devices => {
             let adapter = vms_compute::adapter_info();
             Ok(
@@ -310,16 +321,18 @@ fn execute(cli: Cli) -> Result<Value> {
                 vms::MODEL => vms::SCHEMA,
                 full::MODEL => full::SCHEMA,
                 full::EXTENDED => full::EXTENDED_SCHEMA,
+                full::DRIVING => full::DRIVING_SCHEMA,
                 _ => {
                     return Err(Error::new(
                         2,
                         "UNSUPPORTED_MODEL",
                         "schema",
                         format!(
-                            "expected {}, {} or {}",
+                            "expected {}, {}, {} or {}",
                             vms::MODEL,
                             full::MODEL,
-                            full::EXTENDED
+                            full::EXTENDED,
+                            full::DRIVING
                         ),
                     ));
                 }

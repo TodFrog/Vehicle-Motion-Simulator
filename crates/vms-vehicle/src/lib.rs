@@ -5,13 +5,18 @@
 //! limits, and is the contract that other backends implement. The hot path
 //! ([`step`], [`step_rk4`], [`observe`]) neither allocates nor keeps hidden state.
 
+pub mod catalog;
 mod check;
 mod model;
 pub mod ports;
+pub mod powertrain;
 pub mod profile;
 pub mod suspension;
 pub mod tire;
 mod types;
+pub mod wave;
+
+pub use catalog::VehicleKind;
 
 pub use check::{check_state, validate, validate_rk4};
 pub use model::{

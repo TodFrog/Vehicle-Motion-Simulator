@@ -64,7 +64,7 @@ pub fn extended_columns() -> Vec<String> {
     names
 }
 fn columns_for(case: &Case) -> Vec<String> {
-    if case.model() == EXTENDED {
+    if case.model() != MODEL {
         extended_columns()
     } else {
         columns()
@@ -254,7 +254,8 @@ pub fn load_trace_with_warning(root: &Path, id: &str) -> Result<(Case, Vec<Sampl
     } = store::full_data(root, id)?;
     let case = parse_inner(plan["input"].to_string().as_bytes(), profile.as_deref())
         .map_err(Error::integrity)?;
-    let previous = version == "0.2.0" && case.model() == MODEL;
+    let previous = (version == "0.2.0" && case.model() == MODEL)
+        || (version == "0.3.0" && matches!(case.model(), MODEL | EXTENDED));
     if !(previous || version == APP_VERSION)
         || plan["model"] != case.model()
         || plan["plan_hash"] != case.hash_for(&version)

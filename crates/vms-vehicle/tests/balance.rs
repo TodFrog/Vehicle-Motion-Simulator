@@ -77,6 +77,7 @@ fn newton_and_euler_balances_close_for_the_whole_car() {
 fn assert_newton_and_euler(v: Params) {
     let mut input = flat(50.0);
     input.controls = Controls {
+        program: None,
         front_steer_deg: 8.0,
         rear_steer_deg: -5.0,
         front_drive_nm: 300.0,

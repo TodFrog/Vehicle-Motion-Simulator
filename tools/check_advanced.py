@@ -1,4 +1,4 @@
-"""Full-car CPU/GPU summaries and a separate contact time-grid study, VMS 0.3."""
+"""Full-car CPU/GPU summaries and a separate contact time-grid study, VMS 0.4."""
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -78,7 +78,7 @@ def benchmark(exe, item, repeats):
         row["profile"] = data["profile"]
         row["expanded_axes"] = data["axes"]
         require(data["status"] == "completed" and data["model"] == MODEL
-                and data["app_version"] == "0.3.0" and data["count"] == cmp["cases"] == count
+                and data["app_version"] == "0.4.0" and data["count"] == cmp["cases"] == count
                 and data["steps_per_case"] == cmp["steps_per_case"] == steps
                 and data["step_us"] == cmp["step_us"] == step, "wrong grid")
         for backend in ("cpu", "gpu"):
@@ -153,7 +153,7 @@ def compare_contact(exe):
     study = dict(common_step_us=1000, samples=501, reference="same force law, CPU f64 RK4 25 us",
                  runs=[], status="passed")
     ref = None
-    with TemporaryDirectory(dir=ROOT/"target", prefix="vms03-advanced-pilot-") as tmp:
+    with TemporaryDirectory(dir=ROOT/"target", prefix="vms04-advanced-pilot-") as tmp:
         for step in (25, 1000, 500, 250, 125):
             method = "rk4" if step == 25 else "ros2w"
             row = dict(step_us=step, method=method)
@@ -192,7 +192,7 @@ def audit(exe, repeats):
         report["exe_sha256"] = sha256(exe.read_bytes()).hexdigest()
         report["version"] = cli(exe, "version")[0]["app_version"]
         report["devices"] = cli(exe, "devices")[0]
-        require(report["version"] == "0.3.0", "wrong VMS version")
+        require(report["version"] == "0.4.0", "wrong VMS version")
         for item in GRIDS:
             row = benchmark(exe, item, repeats)
             report["results"].append(row)

@@ -6,12 +6,18 @@ use vms_vehicle::{Input, Params, State, check_state, profile::Profile, validate}
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
 mod model;
+mod program;
 use model::Packet;
+use program::ProgramPacket;
 
 // Work bounds, not latency guarantees. The shared profile is uploaded once per run.
 const TILE: usize = 8192;
 const MAX_TICKS: u32 = 128;
 const MAX_CASE_STEPS: u32 = 262144;
+
+/// Full-car f32 time stays below the 16 s binade boundary. The dispatch
+/// layer requires an independent f64 check of every lane above 10 s.
+pub const MAX_FULL_GPU_US: u32 = 15_000_000;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Outcome {
@@ -161,9 +167,9 @@ pub fn preflight_with(
     }
     if !(100..=1000).contains(&step_us)
         || steps > 40_000
-        || u64::from(step_us) * u64::from(steps) > 10_000_000
+        || u64::from(step_us) * u64::from(steps) > u64::from(MAX_FULL_GPU_US)
     {
-        return Err("GPU f32 supports 100..=1000 us, at most 40000 steps and at most 10 s. Use the CPU f64 path for other valid workloads.".into());
+        return Err("GPU f32 supports 100..=1000 us, at most 40000 steps and at most 15 s. Use the CPU f64 path for other valid workloads.".into());
     }
     for (i, (p, u)) in cases.iter().enumerate() {
         validate(p, u, step_us)
@@ -172,7 +178,11 @@ pub fn preflight_with(
                 if let Some(road) = profile {
                     road.validate_step(u.speed_kmh / 3.6, f64::from(step_us) * 1e-6)?;
                 }
-                Packet::new(p, u, 0.).map(|_| ())
+                Packet::new(p, u, 0.)?;
+                if u.controls.program.is_some() {
+                    ProgramPacket::new(p, u)?;
+                }
+                Ok(())
             })
             .map_err(|e| format!("case {i}: {e}"))?;
     }
@@ -185,15 +195,30 @@ pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     module: wgpu::ShaderModule,
-    pipelines: [Option<wgpu::ComputePipeline>; 2],
+    pipelines: [Option<wgpu::ComputePipeline>; 4],
     name: String,
     failure: Failure,
 }
 
-fn uses_advanced(cases: &[(Params, Input)]) -> bool {
-    cases
-        .iter()
-        .any(|(p, _)| p.tire.is_some() || p.suspension.is_some())
+#[derive(Clone, Copy)]
+struct Features {
+    advanced: bool,
+    programmed: bool,
+}
+
+impl Features {
+    fn for_cases(cases: &[(Params, Input)]) -> Self {
+        Self {
+            advanced: cases
+                .iter()
+                .any(|(p, _)| p.tire.is_some() || p.suspension.is_some()),
+            programmed: cases.iter().any(|(_, u)| u.controls.program.is_some()),
+        }
+    }
+
+    fn key(self) -> usize {
+        usize::from(self.advanced) + 2 * usize::from(self.programmed)
+    }
 }
 
 impl Gpu {
@@ -220,17 +245,17 @@ impl Gpu {
             device,
             queue,
             module,
-            pipelines: [None, None],
+            pipelines: [const { None }; 4],
             name,
             failure,
         };
-        let advanced = uses_advanced(cases);
-        gpu.pipelines[usize::from(advanced)] = Some(gpu.compile(advanced));
+        let features = Features::for_cases(cases);
+        gpu.pipelines[features.key()] = Some(gpu.compile(features));
         gpu.check()?;
         Ok(gpu)
     }
 
-    fn compile(&self, advanced: bool) -> wgpu::ComputePipeline {
+    fn compile(&self, features: Features) -> wgpu::ComputePipeline {
         self.device
             .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("14DOF W-method"),
@@ -239,7 +264,13 @@ impl Gpu {
                 entry_point: Some("main"),
                 compilation_options: wgpu::PipelineCompilationOptions {
                     constants: &std::collections::HashMap::from([
-                        ("ADVANCED".to_owned(), f64::from(advanced)),
+                        ("ADVANCED".to_owned(), f64::from(features.advanced)),
+                        ("PROGRAMMED".to_owned(), f64::from(features.programmed)),
+                        ("SPIN_FLOOR".to_owned(), vms_vehicle::powertrain::SPIN_FLOOR),
+                        (
+                            "TORQUE_CAP".to_owned(),
+                            vms_vehicle::powertrain::WHEEL_TORQUE_MAX_NM,
+                        ),
                         (
                             "SUBDIVISIONS".to_owned(),
                             f64::from(vms_vehicle::MAX_SUBDIVISIONS),
@@ -290,10 +321,10 @@ impl Gpu {
             return Err("CANCELLED".into());
         }
         // Specialize the common brush/linear batch to reduce register pressure.
-        let advanced = uses_advanced(cases);
-        let key = usize::from(advanced);
+        let features = Features::for_cases(cases);
+        let key = features.key();
         if self.pipelines[key].is_none() {
-            self.pipelines[key] = Some(self.compile(advanced));
+            self.pipelines[key] = Some(self.compile(features));
             self.check()?;
         }
         let pipeline = self.pipelines[key].as_ref().unwrap();
@@ -318,7 +349,7 @@ impl Gpu {
         // and at most 63 retries. Bound both lane and dispatch work.
         let (max_ticks, max_work) = if cases.iter().any(|(p, _)| p.tire.is_some()) {
             (32, 16384)
-        } else if advanced {
+        } else if features.advanced || features.programmed {
             (MAX_TICKS, MAX_CASE_STEPS / 2)
         } else {
             (MAX_TICKS, MAX_CASE_STEPS)
@@ -338,6 +369,24 @@ impl Gpu {
                     contents: bytemuck::cast_slice(&packets),
                     usage: Usage::STORAGE,
                 });
+            // A disabled program never reads binding 4. Alias the read-only
+            // base packet in that case to avoid a dummy allocation or upload.
+            let programs = if features.programmed {
+                let data = cases
+                    .iter()
+                    .map(|(p, u)| ProgramPacket::new(p, u))
+                    .collect::<Result<Vec<_>, String>>()?;
+                Some(
+                    self.device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("control programs"),
+                            contents: bytemuck::cast_slice(&data),
+                            usage: Usage::STORAGE,
+                        }),
+                )
+            } else {
+                None
+            };
             let buffer = |label, size, usage| {
                 self.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some(label),
@@ -369,6 +418,10 @@ impl Gpu {
                     wgpu::BindGroupEntry {
                         binding: 3,
                         resource: road.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: programs.as_ref().unwrap_or(&input).as_entire_binding(),
                     },
                 ],
             });

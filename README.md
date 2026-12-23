@@ -1,16 +1,34 @@
 # Vehicle Motion Simulator
 
-**Rust 차량 동역학 시뮬레이터 0.3.0** | Windows x64 | [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
+**Rust 차량 동역학 시뮬레이터 0.4.0** | Windows x64 | [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
 
-14자유도 전차량의 방지턱 통과, 4륜 조향과 제동을 재생하고, 같은 입력을 명령줄에서 실행한다. 단일 시험에는 CPU f64를 사용한다. 여러 조건을 동시에 시험할 때는 CPU 병렬 처리 또는 GPU f32 물리 계산을 선택한다. 브라우저, 서버, MCP, 상용 차량 솔버 없이 동작한다.
+차량 그림에서 차종을 고르고 주행 조건을 바꿔 가며 14자유도 전차량의 움직임을 확인하는 Windows 앱이다. 차량 선택, 시나리오, 물리 계산과 기록 형식을 CLI와 공유한다. 브라우저, 서버, 상용 솔버 없이 동작한다.
 
-**0.3.0에서** 하중과 슬립에 따른 타이어의 과도 응답, 비선형 현가장치, 좌우 노면 생성 및 CSV 입력을 추가했다. [같은 차로 두 현가 제어를 비교하는 예제](simulink/demo.png)는 실제 Simulink 실행 결과다. [복합 슬립 시험표 대조](docs/tire-test.md)는 Rust CLI에서 실행한다. [타이어 보정](docs/tire-fit.md)과 [댐퍼 보정](docs/damper-fit.md)은 선택 기능이다.
+**0.4.0**에서 [6차종](docs/preview/vehicles.png), [주행 시험 50종](docs/scenarios.md), 승차감과 동력원 선택, 설정 유지, 두 결과 비교와 [AI가 직접 사용하는 명령어](docs/catalog-cli.md)를 추가했다. 직접 고른 신호와 계산 간격을 유지하면서 여러 시험을 오갈 수 있다. 0.2.0과 0.3.0의 전차량 기록을 계속 열 수 있다.
 
 [![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench.png)](docs/preview/workbench.png)
 
 ## 바로 사용하기
 
-Windows 묶음의 압축을 모두 풀고 **VMS-Desktop.exe**를 연다. 스페이스바로 재생하고 오른쪽에서 속도나 현가 감쇠계수를 바꾼다. **F5**로 실행 기록을 만든다. **배치 시험**에서는 속도와 감쇠계수를 탐색한 뒤 한 행을 CPU로 열 수 있다. [GPU 배치 화면](docs/preview/gpu-sweep.png)과 [조향 중 바퀴 상태](docs/preview/steer.png)는 앱에서 캡처했다.
+1. 압축을 모두 풀고 **VMS-Desktop.exe**를 실행한다. 오른쪽 차량 그림을 눌러 차종을 고른다. **부드럽게 / 균형 / 탄탄하게** 중 하나를 선택해 스페이스바로 재생한다.
+2. **전체 시나리오**에서 주행 시험을 바꾼다. 현재 속도, 시간, 계산 간격, 마찰계수와 차량은 그대로 남는다. 필요할 때만 **권장 조건 적용**을 누른다.
+3. 평소에는 **빠른 계산**을 사용한다. **비교 → 두 계산 방법 비교**를 누르면 같은 입력으로 다른 계산법을 실행한다. **F5**로 결과를 기록하고 **Ctrl+S**로 입력을 저장한다.
+4. [여러 조건 비교](docs/preview/gpu-sweep.png)에서 속도와 감쇠를 조합하고 관심 있는 행을 열어 CPU로 다시 계산한다. [조향 중 바퀴 상태](docs/preview/steer.png)도 살펴볼 수 있다.
+
+### CLI로 같은 시험 만들기
+
+압축을 푼 폴더의 PowerShell에서 전기 사륜구동 SUV의 이중 차로 변경을 실행한다. `create`는 속도와 시간을 지정하지 않으면 권장 조건으로 새 입력을 만든다.
+
+```powershell
+.\vms.exe catalog --json
+.\vms.exe create --vehicle suv --power electric --drive all --ride soft --scenario lane-double --out suv.json --json
+.\vms.exe run suv.json --json
+.\VMS-Desktop.exe --case suv.json
+```
+
+파일 없이 바로 실행하려면 `.\vms.exe create --scenario lane-double --vehicle suv | .\vms.exe run - --json`을 쓴다. [조합과 검증 규칙](docs/catalog-cli.md), [주행 입력 예제](examples/full/driving.json), [JSON 스키마](examples/full/driving.schema.json)를 제공한다.
+
+### 작업별 실행 경로
 
 | 작업 | 실행 경로 | 결과 |
 |---|---|---|
@@ -33,7 +51,7 @@ Windows 묶음의 압축을 모두 풀고 **VMS-Desktop.exe**를 연다. 스페�
 .\vms.exe sweep examples/full/advanced.json --axis /speed_kmh=36,54 --axis /vehicle/suspension/0/spring_n_per_m=26000,31000 --backend cpu --top 2 --json
 ```
 
-앱에서 `examples/full/advanced.json`을 열면 노면과 각 바퀴 응답을 볼 수 있다. 공간 프로파일은 4개 바퀴의 노면 높이 그래프로 표시한다. 비선형 계수는 JSON에서 수정하고 CLI에서 탐색한다. 기본 방지턱 예제에는 기존 3D 화면을 사용한다.
+앱에서 `examples/full/advanced.json`을 열면 좌우 노면의 실제 높이와 네 바퀴 응답을 볼 수 있다. 궤적과 표면의 높이를 일관되게 표현할 수 없으면 그래프로 전환한다. 비선형 현가와 타이어 계수는 **차량과 현가장치 → 세부 설정**에서 편집한다. [복합 슬립 시험표 대조](docs/tire-test.md)는 CLI로, [실측 타이어](docs/tire-fit.md)와 [댐퍼](docs/damper-fit.md) 보정은 선택 도구로 실행한다. [Simulink 현가 제어 비교](simulink/demo.png)는 같은 차로 두 제어 설정을 실행한 예다.
 
 ## AI 또는 PowerShell에서 한 대 실행
 
@@ -90,18 +108,21 @@ cargo test --release --workspace --locked
 
 `vms-vehicle`과 `vms-engine`이 각각 전차량과 1/4 차량의 물리식을 제공한다. `vms-gpu`와 `vms-compute`가 병렬 계산, 장치 선택과 CPU 대조를 담당한다. `vms-runner`에서 입력, 계획, 시계열과 결과 저장을 관리한다. `vms-cli`와 `vms-desktop`은 이 실행기를 공유한다. `vms-simulink`는 같은 전차량 모델을 호출하며 단독 빌드에서 GPU 의존성을 제외한다. `vms-exchange`와 `vms-fmi2`는 1/4 차량 교환을 담당한다. 소스의 `docs/architecture/`에는 초기 설계와 당시 시안이 있다. 현재 명령은 `vms.exe --help`에서 확인한다.
 
-소스에서 Windows 묶음을 만들려면 [Simulink 빌드와 검증](simulink/README.md) 후 [같은 실행 파일의 검증 기록](docs/advanced.md)을 준비한다. Python 3.11과 Rust 고지 파일을 사용한다. `fetch_notices.py`는 로컬 의존성에 없는 고지문을 원본 리비전에서 받기 때문에 최초 실행에 네트워크가 필요할 수 있다. 묶음 생성은 기존 출력 경로를 덮어쓰지 않는다.
+소스에서 Windows 묶음을 만들려면 [Simulink 빌드와 검증](simulink/README.md) 후 [같은 실행 파일의 검증 기록](docs/advanced.md)을 준비한다. Python 3.11과 Rust 고지 파일을 사용한다. `fetch_notices.py`는 로컬 의존성에 없는 고지문을 원본 리비전에서 받기 때문에 최초 실행에 네트워크가 필요할 수 있다. 묶음 생성은 기존 출력 경로를 덮어쓰지 않는다. 아래 명령은 데스크톱에 경량 프로필을 적용한다. 기본 릴리스 실행 파일을 쓰려면 `--compact`를 생략한다. `--fit` 검사에는 NumPy와 SciPy가 필요하다.
 
 ```powershell
 cargo build --release --locked -p vms-vehicle --examples
-python -B tools/package_fmu.py --out dist/vms-quarter-0.3.0-win64.fmu
+cargo build --profile compact --locked -p vms-desktop
+python -B tools/package_fmu.py --out dist/vms-quarter-0.4.0-win64.fmu
 python -B tools/fetch_notices.py
-python -B tools/package_windows.py --advanced-report target/advanced-local.json --simulink-report target/simulink-local.json --out dist/VMS-0.3.0-win64.zip
-python -B tools/check_kit.py dist/VMS-0.3.0-win64.zip --gpu
+python -B tools/package_windows.py --compact --advanced-report target/advanced-local.json --simulink-report target/simulink-local.json --driving-report target/driving-local.json --out dist/VMS-0.4.0-win64.zip
+python -B tools/check_kit.py dist/VMS-0.4.0-win64.zip --gpu --desktop --fit --all-scenarios
 ```
 
 ## 적용 범위와 라이선스
 
+[주행 시험](docs/scenarios.md)은 미리 정한 조향과 가감속을 재생한다. 주행 경로를 추종하는 운전자와 교통 참여자, 공인 시험 판정은 포함하지 않는다. [차종별 현가 및 동력 모델](crates/vms-vehicle/CATALOG.md)은 합성 제원과 휠 기준 등가 특성을 사용한다. 실제 하드포인트의 링크 운동, 변속 과정, 배터리 에너지와 공기 저항은 계산하지 않는다. [CPU와 GPU 350건 비교](docs/benchmarks/driving-0.4.0.json)는 최종 상태와 요약값의 장치 간 차이를 확인했다.
+
 [기본 모델](crates/vms-vehicle/MODEL.md)과 [확장 모델](crates/vms-vehicle/ADVANCED.md)은 점 접촉과 작은 롤각 및 피치각을 가정한다. 기본 차량 계수는 합성값이다. 공개 시험과의 비교 범위는 [순수 미끄럼](docs/slip.md), [횡력 응답](docs/lateral.md), [댐퍼 단품](docs/components.md)이다. 실차 전차량 정확도, 전복 판정, 하드 실시간 제어와 상용 솔버의 직접 호환성은 확인하지 않았다. 상용 프로젝트나 고유 파일을 직접 여는 기능은 없다.
 
-이 프로젝트의 자체 코드에는 [MIT 라이선스](LICENSE)를 적용한다. [MIT 원문](https://opensource.org/license/mit)을 참조할 수 있다. 의존성, 글꼴과 외부 데이터에는 각 권리자의 조건이 적용된다. Windows 묶음의 `notices/dependencies.txt`에서 버전과 고지 위치를 확인할 수 있다. 상용 매뉴얼과 데이터는 포함하지 않았다.
+[참고한 공개 구현과 직접 사용한 코드](docs/design-sources.md)를 구분했다. 이 프로젝트의 자체 코드에는 [MIT 라이선스](LICENSE)를 적용한다. [MIT 원문](https://opensource.org/license/mit)을 참조할 수 있다. 의존성, 글꼴과 외부 데이터에는 각 권리자의 조건이 적용된다. Windows 묶음의 `notices/dependencies.txt`에서 버전과 고지 위치를 확인할 수 있다. 상용 매뉴얼과 데이터는 포함하지 않았다.

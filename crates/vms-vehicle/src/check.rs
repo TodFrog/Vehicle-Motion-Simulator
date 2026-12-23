@@ -1,3 +1,4 @@
+use crate::powertrain::Powertrain;
 use crate::tire::LOAD_FLOOR;
 use crate::types::idx::*;
 use crate::{BRAKE_SPIN, GRAVITY, Input, Params, State, Suspension, Tire, rk4_substeps};
@@ -196,6 +197,15 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
     ] {
         within(name, value, low, high)?;
     }
+    if let Some(design) = &v.design {
+        // Lead with the JSON path below /vehicle.
+        design
+            .check()
+            .map_err(|e| format!("design/linkage is not valid: {e}"))?;
+    }
+    if let Some(program) = &input.controls.program {
+        program.check(&input.controls, v)?;
+    }
     for (i, axle) in ["front", "rear"].into_iter().enumerate() {
         if let Some(tires) = &v.tire {
             check_tire(axle, &tires[i])?;
@@ -284,12 +294,20 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
             )
         }
     };
+    // Drive torque falls with speed. That feedback on the spin is explicit.
+    let drive = match (&v.design, &input.controls.program) {
+        (Some(design), Some(program)) if program.pedal > 0.0 => {
+            dt * program.pedal * drive_slope(&design.powertrain()) / v.wheel_spin_inertia_kg_m2
+        }
+        _ => 0.0,
+    };
     // Brake reaction on the body: all of it in pitch, and up to sin^2(45 deg)
     // of it in roll when the wheels are steered.
     let reaction = dt * 4.0 * input.controls.brake_nm / BRAKE_SPIN
         * (1.0 / v.pitch_inertia_kg_m2 + 0.5 / v.roll_inertia_kg_m2);
     for (name, value, limit) in [
         ("brake reaction on the body", reaction, 0.5),
+        ("drive torque over wheel speed", drive, 0.5),
         ("wheel hop frequency", hop, 0.5),
         ("suspension damping", damping, 0.5),
         ("low-speed tire slip", slip, 1.0),
@@ -303,6 +321,25 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
         }
     }
     Ok(())
+}
+
+/// Bound on the drop of one wheel's torque per axle speed at full pedal,
+/// N m s/rad. A source leaves its torque limit T for its power limit P at
+/// P/T, where P/w falls fastest, by T^2/P. The fade adds its own slope.
+fn drive_slope(p: &Powertrain) -> f64 {
+    let steepest = |torque: f64, power: f64| {
+        if torque > 0.0 && power > 0.0 {
+            torque * torque / power
+        } else {
+            0.0
+        }
+    };
+    let sources: f64 = (0..2).map(|i| steepest(p.torque_nm[i], p.power_w[i])).sum();
+    let torque = p.torque_nm[0] + p.torque_nm[1];
+    let limited = sources.max(steepest(torque, p.total_power_w));
+    let fade =
+        torque.min(p.total_power_w / p.fade_start_rad_s) / (p.fade_end_rad_s - p.fade_start_rad_s);
+    0.5 * p.front_share.max(1.0 - p.front_share) * (limited + fade)
 }
 
 /// As [`validate`], and also rejects wheel-spin stiffness that the explicit
@@ -333,7 +370,9 @@ pub fn validate_rk4(params: &Params, input: &Input, step_us: u32) -> Result<(), 
 /// locked wheel that barely touches the road; RK4 is stable up to about 2.78.
 fn rk4_tire(t: &Tire, v: &Params, input: &Input, h: f64) -> Result<(), String> {
     let load = LOAD_FLOOR * t.nominal_load_n;
-    let (stiffness, peak) = (t.slip_stiffness_n(load), t.peak_n(load, v.mu));
+    // Low grip saturates the tire earlier and speeds up its relaxation.
+    let friction = v.mu * input.controls.program.map_or(1.0, |p| p.min_grip());
+    let (stiffness, peak) = (t.slip_stiffness_n(load), t.peak_n(load, friction));
     let carcass = [t.carcass_x_n_per_m, t.carcass_y_n_per_m];
     let speed = (input.speed_kmh / 3.6).max(1.0);
     let relaxation = (0..2)

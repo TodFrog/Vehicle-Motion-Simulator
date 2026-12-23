@@ -15,10 +15,11 @@ CLI = ROOT / "target/release/vms.exe"
 DESKTOP = ROOT / "target/release/VMS-Desktop.exe"
 COMPONENTS = ROOT / "target/release/examples/bench.exe"
 COMPONENTS_MEMBER = "vms-components.exe"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 KIT_NAME = f"VMS-{VERSION}-win64.zip"
 FMU_NAME = f"vms-quarter-{VERSION}-win64.fmu"
 ADVANCED_BENCHMARK = f"docs/benchmarks/advanced-{VERSION}.json"
+DRIVING_BENCHMARK = f"docs/benchmarks/driving-{VERSION}.json"
 SIMULINK_BENCHMARK = f"docs/benchmarks/simulink-{VERSION}.json"
 MEX_NAME = "vms_vehicle_sfun.mexw64"
 MEX_MEMBER = "simulink/bin/" + MEX_NAME
@@ -31,12 +32,18 @@ DOCS = ("README.md", "LICENSE", "docs/pilot.md", "docs/workbench.md", "docs/comp
         "docs/preview/steer.png", "docs/benchmarks/windows-rtx4060.json",
         "docs/benchmarks/full-car-check.json", "docs/benchmarks/maneuvers-rtx4060.json",
         "docs/benchmarks/wall-rtx4060.json", ADVANCED_BENCHMARK,
+        "docs/benchmarks/advanced-0.3.0.json",
         "docs/advanced.md", "docs/components.md", "docs/lateral.md", "docs/slip.md", "docs/tire-fit.md",
-        f"docs/benchmarks/slip-{VERSION}.json", SIMULINK_BENCHMARK, "tools/fit_tire.py",
+        "docs/benchmarks/slip-0.3.0.json", SIMULINK_BENCHMARK, "tools/fit_tire.py",
+        DRIVING_BENCHMARK, "docs/catalog-cli.md", "docs/scenarios.md", "docs/design-sources.md",
+        "docs/preview/vehicles.png", "docs/preview/scenarios.png",
+        "crates/vms-vehicle/CATALOG.md", "crates/vms-vehicle/WAVES.md",
         "docs/damper-fit.md", "tools/fit_damper.py", "docs/tire-test.md",
         # Reference sources linked by the documentation. Rebuild from a checkout.
         "crates/vms-engine/src/lib.rs", "crates/vms-fmi2/modelDescription.xml",
         "crates/vms-runner/src/road.rs", "crates/vms-runner/src/simulate.rs",
+        "crates/vms-runner/src/full/scenarios/list.rs", "crates/vms-runner/src/full/scenarios/setup.rs",
+        "crates/vms-runner/tests/scenarios.rs",
         "crates/vms-vehicle/examples/lateral.rs", "crates/vms-vehicle/src/tire.rs",
         "tools/check_dynamics.py", "tools/check_road.py", "tools/check_fmu.py", "tools/check_lateral.py",
         "crates/vms-vehicle/ADVANCED.md", "crates/vms-vehicle/ROAD.md",
@@ -48,7 +55,8 @@ EXAMPLES = {
                 "mapping.schema.json", "request.schema.json"),
     "full": ("bump.json", "left.json", "right.json", "steer.json", "brake.json", "request.schema.json",
              "advanced.json", "lateral.json", "rig.json", "contact.json", "rough.json",
-             "advanced.schema.json", "tracks.csv", "slip.json", "tire-test.csv"),
+             "advanced.schema.json", "tracks.csv", "slip.json", "tire-test.csv",
+             "driving.json", "driving.schema.json"),
 }
 
 
@@ -77,6 +85,46 @@ def check_benchmark(data, cli_sha256):
             "Missing or unsuccessful comparison")
 
 
+def check_driving_benchmark(data, catalog):
+    """Check the full Cartesian product, rejecting prefix-only or repeated rows."""
+    report = json.loads(data)
+    summary = report["summary"]
+    fleet = report["fleet"]
+    tests = {s["id"]: s["recommended"] for s in catalog["scenarios"]}
+    def key(design):
+        return json.dumps(design, sort_keys=True)
+    stock = {}
+    for vehicle in catalog["vehicles"]:
+        spec = vehicle["recommended"]
+        stock[vehicle["id"]] = dict(kind=vehicle["id"], power=spec["power"], driven=spec["drive"],
+                                    ride=spec["ride"], linkage=[spec["front_suspension"], spec["rear_suspension"]])
+    designs = {key(d) for d in stock.values()} | {key(dict(stock["sedan"], power="electric", driven="all"))}
+    expected = {(name, key(d)) for name in tests for d in fleet}
+    require(summary["version"] == VERSION and summary["model"] == catalog["model"]
+            and summary["catalog"] == catalog["catalog"] and summary["passed_within_scope"]
+            and len(tests) == 50 and len(fleet) == 7 and len(expected) == 350
+            and designs == {key(d) for d in fleet} and len(report["comparisons"]) == 350
+            and summary["errors"] == summary["warning_rows"] == summary["gpu_prefix"] == 0
+            and summary["reference"] == "CPU f64" and summary["candidate"] == "GPU f32"
+            and summary["requested"] == summary["cpu_full"] == summary["gpu_full"] == len(expected)
+            and not any(report[k] for k in ["errors", "warnings", "exclusions"]),
+            "Incorrect or incomplete full-car driving benchmark")
+    for row in report["comparisons"]:
+        c = row["case"]
+        item = c["scenario"], key(c["design"])
+        require(item in expected and not row["prefix"], "Unknown, repeated or truncated trial")
+        expected.remove(item)
+        rec = tests[item[0]]
+        require(c["speed_kmh"] == rec["speed_kmh"] and c["step_us"] == 1000 and c["seed"] == 42
+                and c["duration_us"] == round(rec["duration_s"] * 1e6)
+                and 0 <= row["delta"]["max_scaled_error"] <= 1,
+                f"Invalid trial for {item[0]}")
+    require(not expected, "Missing driving trials")
+    for name, value in summary["max_errors"].items():
+        require(max(row["delta"][name] for row in report["comparisons"]) == value,
+                f"Incorrect maximum for {name}")
+
+
 def check_simulink_benchmark(data, cli_sha256, mex_sha256, model_sha256):
     report = json.loads(data)
     require(report["version"] == VERSION and report["status"] == "passed",
@@ -98,7 +146,7 @@ def check_example_receipts(advanced, simulink, checksums):
     grids, replays = json.loads(advanced)["results"], json.loads(simulink)["replay"]
     expected = {"advanced", "rough", "contact", "lateral", "slip"}
     require({row["case"] for row in grids} >= expected, "Missing full-car example in benchmark")
-    require({r["labels"] for r in replays} >= expected | {"bump", "rig", "rk4"},
+    require({r["labels"] for r in replays} >= expected | {"bump", "rig", "rk4", "driving"},
             "Missing full-car example in Simulink replay")
     pairs = [(r["case"], r["source_sha256"]) for r in grids]
     # verify_vms creates its shortened RK4 input in a temporary directory.
@@ -185,11 +233,15 @@ def read_licenses(files, notice_dir=ROOT / "target/vms-notices", find_missing=Fa
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DIST / KIT_NAME)
+    parser.add_argument("--compact", action="store_true",
+                        help="package the desktop built with cargo --profile compact")
     parser.add_argument("--fmu", type=Path, default=DIST / FMU_NAME)
     parser.add_argument("--advanced-report", type=Path, default=ROOT / ADVANCED_BENCHMARK,
                         help="GPU/CPU benchmark for this build")
     parser.add_argument("--simulink-report", type=Path, default=ROOT / SIMULINK_BENCHMARK,
                         help="Simulink replay for this CLI, MEX and model")
+    parser.add_argument("--driving-report", type=Path, default=ROOT / DRIVING_BENCHMARK,
+                        help="Complete CPU and hardware GPU comparison for the catalog")
     parser.add_argument("--notice-dir", type=Path, default=ROOT / "target/vms-notices",
                         help="verified originals in <crate>-v<version>/ with upstream URLs in SOURCE.txt")
     args = parser.parse_args()
@@ -197,12 +249,16 @@ def main():
     files = {"START_HERE.md": (
         f"# Vehicle Motion Simulator {VERSION} | Windows x64\n\n"
         "1. 쓰기 가능한 폴더에 압축을 모두 풀고 **VMS-Desktop.exe**를 실행하세요.\n"
-        "2. 양쪽 방지턱에서 스페이스바로 재생하거나 시간을 드래그하세요. "
-        "F5를 누르면 CPU로 시험하고 실행 기록을 남깁니다.\n"
-        "3. 배치 시험에서 GPU를 선택하면 여러 속도와 감쇠계수를 동시에 계산합니다. "
-        "결과의 열기를 눌러 선택한 조건을 CPU로 다시 계산하세요.\n\n"
+        "2. 오른쪽 차량 그림을 눌러 차종을 고르세요. 승차감에서 부드럽게, 균형, 탄탄하게 중 하나를 선택하세요.\n"
+        "3. 왼쪽 전체 시나리오에서 50개 시험을 찾을 수 있습니다. 속도, 시간, 계산 간격은 유지됩니다. "
+        "시험이 일찍 끝나면 오른쪽의 권장 조건 적용 또는 시간 연장을 누르세요.\n"
+        "4. 스페이스바로 재생하고 F5로 결과를 기록하세요. 아래 비교 탭에서 기준을 저장한 뒤 승차감을 바꿔보세요. "
+        "평소에는 빠른 계산을 쓰고 수치 차이를 확인할 때만 정밀 비교를 선택하세요.\n"
+        "5. 여러 조건 비교에서는 GPU로 속도와 감쇠 조건을 함께 살펴볼 수 있습니다. "
+        "배치 결과의 열기로 관심 있는 조건을 CPU에서 다시 계산하세요.\n\n"
         "터미널에서는 이 폴더의 PowerShell에서 "
-        "`.\\vms.exe run examples/full/bump.json --json`을 실행하세요. "
+        "`.\\vms.exe catalog --json`으로 시험을 찾고 "
+        "`.\\vms.exe create --vehicle suv --scenario lane-double | .\\vms.exe run - --json`으로 실행하세요. "
         "비선형 현가와 양쪽 노면 프로파일은 "
         "`.\\vms.exe run examples/full/advanced.json --json`로 체험할 수 있습니다.\n\n"
         "전차량 Simulink 예제에는 Windows x64용 MATLAB과 Simulink가 필요합니다. "
@@ -215,14 +271,18 @@ def main():
         "[연산 성능과 한계](docs/compute.md) / [1/4 차량 연동](docs/interop.md) / "
         "[확장 전차량 예제](docs/advanced.md) / [전차량 Simulink](simulink/README.md)\n"
     ).encode("utf-8")}
-    for binary, name in ((CLI, CLI.name), (DESKTOP, DESKTOP.name), (COMPONENTS, COMPONENTS_MEMBER)):
+    desktop = ROOT / "target/compact" / DESKTOP.name if args.compact else DESKTOP
+    require(check_output([desktop, "--version"], timeout=30).decode().split()[-1] == VERSION,
+            f"Expected VMS {VERSION} desktop")
+    for binary, name in ((CLI, CLI.name), (desktop, DESKTOP.name), (COMPONENTS, COMPONENTS_MEMBER)):
         exe = binary.read_bytes()
         check_pe(exe, binary)
         files[name] = exe
-    mex = (ROOT / "target/vms03-mex" / MEX_NAME).read_bytes()
+    mex = (ROOT / "target/vms04-mex" / MEX_NAME).read_bytes()
     check_pe(mex, MEX_MEMBER)
     files[MEX_MEMBER] = mex
-    receipts = {ADVANCED_BENCHMARK: args.advanced_report, SIMULINK_BENCHMARK: args.simulink_report}
+    receipts = {ADVANCED_BENCHMARK: args.advanced_report, SIMULINK_BENCHMARK: args.simulink_report,
+                DRIVING_BENCHMARK: args.driving_report}
     for name in DOCS:
         files[name] = receipts.get(name, ROOT / name).read_bytes()
     check_benchmark(files[ADVANCED_BENCHMARK], sha256(files[CLI.name]).hexdigest())
@@ -250,6 +310,7 @@ def main():
             return json.loads(check_output([CLI, *parts, "--json"], cwd=work, timeout=30))
 
         require(invoke("version")["app_version"] == VERSION, f"Expected VMS {VERSION} CLI")
+        check_driving_benchmark(files[DRIVING_BENCHMARK], invoke("catalog"))
         for rev in ("1.4", "1.6"):
             name = f"quarter-{rev}.xodr"
             reply = invoke("export-road", case, "--revision", rev, "--out", name)

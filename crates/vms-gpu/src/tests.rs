@@ -158,6 +158,7 @@ fn trajectories() {
         ..flat
     };
     let steering = Controls {
+        program: None,
         front_steer_deg: 2.,
         rear_steer_deg: -0.5,
         front_drive_nm: 90.,
@@ -228,7 +229,7 @@ fn trajectories() {
         ),
     ];
     let mut yes = |_, _| true;
-    for (dt, ticks) in [(99, 1), (100, 40_001), (1000, 10_001)] {
+    for (dt, ticks) in [(99, 1), (100, 40_001), (1000, 15_001)] {
         assert!(gpu.run(&sample, dt, ticks, &mut yes).is_err());
     }
     assert!(
@@ -246,12 +247,12 @@ fn trajectories() {
             ..flat
         },
     );
-    for (dt, ticks) in [(1000, 10_000), (250, 40_000)] {
+    for (dt, ticks) in [(1000, 10_000), (250, 40_000), (375, 40_000), (1000, 15_000)] {
         let got = gpu.run(&[coast], dt, ticks, &mut yes).unwrap()[0];
-        let expected = 237. / 3.6 * 10.;
+        let expected = 237. / 3.6 * f64::from(dt * ticks) * 1e-6;
         assert!(
             (got.state[0] - expected).abs() < 0.01,
-            "10s position {:?}",
+            "{ticks} ticks at {dt} us, position {:?}",
             got.state
         );
         assert!((got.state[10] - expected / p.wheel_radius_m).abs() < 0.01);

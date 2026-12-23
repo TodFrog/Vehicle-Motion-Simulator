@@ -1,12 +1,23 @@
 use crate::{
-    app::{PRESETS, Section, Tab, Workbench, backend_name, preset},
+    app::{Section, Tab, Workbench, backend_name},
+    studio::{self, Panel},
     theme::*,
+    vehicle_art,
     work::{Request, SweepConfig},
 };
 use eframe::egui::*;
 use vms_compute::{Backend, Budget};
 use vms_runner::full::Case;
-use vms_vehicle::Track;
+use vms_runner::full::scenarios::ALL;
+use vms_vehicle::{
+    Track, VehicleKind,
+    catalog::{Design, Driven, Linkage, Power, Ride},
+};
+mod commands;
+mod pickers;
+mod simple;
+mod tire;
+use simple::*;
 
 fn heading(p: &Painter, y: f32, text: &str) {
     label(p, pos2(19., y), Align2::LEFT_CENTER, text, bold(13.), DIM);
@@ -21,6 +32,9 @@ fn side_item(
     suffix: &str,
 ) -> Response {
     let response = click(ui, id, r);
+    response.widget_info(|| {
+        WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, name)
+    });
     let p = ui.painter_at(r);
     if selected {
         p.rect_filled(r, 5., ACTIVE);
@@ -134,14 +148,15 @@ impl Workbench {
             &p,
             pos2(model_x, mid),
             Align2::LEFT_CENTER,
-            "전차량 14 DOF",
+            "차량 실험실",
             bold(14.),
             WHITE,
         );
         icon(&p, pos2(model_x + 114., mid), 13., DIM, Icon::Arrow);
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
-        let blocked = is_batch && self.draft.params.suspension.is_some();
+        let blocked =
+            (is_batch && self.draft.method != "ros2w") || self.studio.named_error.is_some();
         let label_run = if self.busy() {
             "계산 중"
         } else if is_batch {
@@ -191,7 +206,7 @@ impl Workbench {
             SOFT,
             Icon::Terminal,
         );
-        let ok = self.draft.validate().is_ok();
+        let ok = self.studio.named_error.is_none() && self.draft.validate().is_ok();
         let chk = rect(cli.left() - 106., mid - 17., 96., 34.);
         let color = if ok { MINT } else { BAD };
         icon(
@@ -219,8 +234,9 @@ impl Workbench {
             &clip,
             pos2(model_x + 131., mid),
             Align2::LEFT_CENTER,
-            &self.draft.case_id,
-            mono(13.5),
+            self.active_scenario()
+                .map_or(self.draft.case_id.as_str(), |t| t.title),
+            bold(14.),
             SOFT,
         );
     }
@@ -230,40 +246,52 @@ impl Workbench {
         let w = r.width();
         let row_h = (r.height() * 0.0475).clamp(29., 40.);
         let y0 = r.top();
-        icon(&p, pos2(25., y0 + 25.), 18., WHITE, Icon::Grid);
-        label(
-            &p,
-            pos2(44., y0 + 25.),
-            Align2::LEFT_CENTER,
-            "프로젝트",
-            bold(15.),
-            WHITE,
-        );
-        line(&p, pos2(0., y0 + 49.), pos2(w, y0 + 49.), BORDER);
+        let all = rect(11., y0 + 11., w - 22., 36.);
+        if button(
+            ui,
+            "browse-scenarios",
+            all,
+            &format!("     전체 시나리오  {}", ALL.len()),
+            false,
+            !self.busy(),
+        )
+        .on_hover_text("시험을 검색하고 조건별로 살펴봅니다")
+        .clicked()
+        {
+            self.studio.panel = Some(Panel::Scenarios);
+        }
+        icon(&p, all.left_center() + vec2(19., 0.), 16., MINT, Icon::Grid);
         let mut y = y0 + 69.;
-        heading(&p, y, "시험 시나리오");
+        heading(&p, y, "빠른 선택");
         y += 17.;
-        for (i, title) in PRESETS.iter().enumerate() {
+        let find = |id| ALL.iter().position(|s| s.id == id).unwrap_or(0);
+        let mut quick = [0, 1, find("lane-double"), 3, 4];
+        if let Some(i) = self.studio.last_custom
+            && !quick.contains(&i)
+            && self.selected_preset != Some(1)
+        {
+            quick[1] = i;
+        }
+        if let Some(i) = self.selected_preset
+            && !quick.contains(&i)
+        {
+            quick[1] = i;
+        }
+        for i in quick {
+            let test = &ALL[i];
             let area = rect(10., y, w - 20., row_h - 2.);
-            let ico = if i < 3 {
-                Icon::Road
-            } else if i == 3 {
-                Icon::Chart
-            } else {
-                Icon::Car
+            let ico = match test.group {
+                "승차감" => Icon::Road,
+                "가감속" => Icon::Car,
+                _ => Icon::Chart,
             };
-            if side_item(
-                ui,
-                area,
-                ("scenario", i),
-                ico,
-                title,
-                self.selected_preset == Some(i),
-                &format!("{:02}", i + 1),
-            )
-            .clicked()
+            let chosen = self.selected_preset == Some(i);
+            if side_item(ui, area, ("scenario", i), ico, test.title, chosen, "")
+                .on_hover_text(format!("{}\n{}", test.description, test.watch))
+                .clicked()
+                && !self.busy()
             {
-                self.set_draft(&ctx, preset(i), Some(i));
+                self.select_scenario(&ctx, i);
             }
             y += row_h;
         }
@@ -273,10 +301,10 @@ impl Workbench {
         heading(&p, y, "설정");
         y += 17.;
         for (i, (page, ico, name)) in [
-            (Section::Experiment, Icon::Sliders, "노면과 시험 조건"),
+            (Section::Experiment, Icon::Sliders, "시험 조건"),
             (Section::Vehicle, Icon::Car, "차량과 현가장치"),
-            (Section::Controls, Icon::Chart, "조향과 구동계"),
-            (Section::Batch, Icon::Grid, "배치 시험"),
+            (Section::Controls, Icon::Chart, "조향과 가감속"),
+            (Section::Batch, Icon::Grid, "여러 조건 비교"),
         ]
         .into_iter()
         .enumerate()
@@ -373,7 +401,7 @@ impl Workbench {
                 if let Some(id) = load
                     && !self.busy()
                 {
-                    self.selected_preset = None;
+                    self.remember_scenario();
                     self.tab = Tab::Signals;
                     self.start(&ctx, Request::Load(id));
                 }
@@ -441,8 +469,8 @@ impl Workbench {
         let title = match self.section {
             Section::Experiment => "시험 조건",
             Section::Vehicle => "차량 제원",
-            Section::Controls => "조향과 구동계",
-            Section::Batch => "배치 설정",
+            Section::Controls => "조향과 가감속",
+            Section::Batch => "여러 조건 비교",
         };
         let pos = r.left_top();
         icon(&p, pos + vec2(22., 25.), 17., SOFT, Icon::Sliders);
@@ -454,22 +482,38 @@ impl Workbench {
             bold(15.),
             WHITE,
         );
+        let enabled = !self.busy();
+        let advanced = &mut self.studio.detail[self.section as usize];
+        if button(
+            ui,
+            "detail-top",
+            rect(r.right() - 129., pos.y + 10., 80., 29.),
+            if *advanced {
+                "간편 설정"
+            } else {
+                "세부 설정"
+            },
+            false,
+            enabled,
+        )
+        .clicked()
+        {
+            *advanced = !*advanced;
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(Id::new("focus-details"), *advanced));
+        }
         if icon_button(
             ui,
             "restore",
             rect(r.right() - 44., pos.y + 10., 30., 30.),
             Icon::Reset,
-            "현재 시나리오의 기본값으로 복원",
+            "되돌릴 조건 선택",
             false,
         )
         .clicked()
             && !self.busy()
         {
-            if self.section == Section::Batch {
-                self.config = SweepConfig::default();
-            } else {
-                self.draft = self.initial.clone();
-            }
+            self.studio.panel = Some(Panel::Reset);
         }
         line(&p, pos + vec2(0., 49.), pos + vec2(r.width(), 49.), BORDER);
         let content = rect(
@@ -492,18 +536,44 @@ impl Workbench {
         let mut submit = false;
         ScrollArea::vertical()
             .id_salt(("inspector", self.section as u8))
+            .animated(false)
             .auto_shrink([false; 2])
             .show(&mut child, |ui| {
                 ui.set_width((content.width() - 9.).max(170.));
+                if ui
+                    .ctx()
+                    .data(|d| d.get_temp::<bool>(Id::new("focus-details")))
+                    == Some(false)
+                {
+                    ui.scroll_to_rect(
+                        Rect::from_min_size(ui.cursor().min, Vec2::splat(1.)),
+                        Some(Align::Min),
+                    );
+                    ui.ctx()
+                        .data_mut(|d| d.remove::<bool>(Id::new("focus-details")));
+                }
+                if let Err(e) = self.draft.validate() {
+                    ui.label(
+                        RichText::new(studio::issue(&self.draft, &e))
+                            .font(font(13.))
+                            .color(BAD),
+                    )
+                    .on_hover_text(e.to_string());
+                    self.repair(ui);
+                }
+                if let Some(problem) = &self.studio.named_error {
+                    ui.label(RichText::new(problem).color(BAD));
+                }
                 match self.section {
-                    Section::Experiment => experiment(ui, &mut self.draft),
-                    Section::Vehicle => vehicle(ui, &mut self.draft),
-                    Section::Controls => controls(ui, &mut self.draft),
-                    Section::Batch => submit = search(ui, &mut self.config, &self.draft),
+                    Section::Experiment => self.experiment(ui),
+                    Section::Vehicle => self.vehicle_setup(ui),
+                    Section::Controls => self.commands(ui),
+                    Section::Batch => submit = self.search(ui),
                 }
                 ui.add_space(14.);
             });
-        if self.draft != old {
+        if self.draft != old && !self.busy() {
+            self.apply_edit(&old);
             self.edited();
         }
         if submit && !muted {
@@ -593,6 +663,9 @@ fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], curr
         let a = rect(r.left() + i as f32 * w, r.top(), w - 3., r.height());
         let selected = *current == *v;
         let response = click(ui, (id, i), a);
+        response.widget_info(|| {
+            WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, *s)
+        });
         ui.painter().rect_filled(
             a,
             4.,
@@ -619,38 +692,6 @@ fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], curr
             *current = *v;
         }
     }
-}
-fn experiment(ui: &mut Ui, c: &mut Case) {
-    group(ui, "차량");
-    pair(ui, "기본 모델", "세단  /  14 DOF");
-    pair(
-        ui,
-        "축거",
-        &format!("{:.2}  m", c.params.a_m + c.params.b_m),
-    );
-    field(ui, "진입 속도", &mut c.input.speed_kmh, 0.5, "km/h", 1);
-    if c.params.suspension.is_some() {
-        pair(ui, "현가장치", "축별 비선형 / JSON");
-    } else {
-        field(
-            ui,
-            "감쇠계수",
-            &mut c.params.damper_n_s_per_m,
-            25.,
-            "N s/m",
-            0,
-        );
-    }
-    ui.add_space(7.);
-    group(ui, "노면");
-    if let Some(profile) = c.profile() {
-        pair(ui, "좌우 프로파일", &format!("{:.3} m", profile.length_m()));
-        pair(ui, "표본 간격", &format!("{:.4} m", profile.spacing_m()));
-        note(ui, "노면과 시드는 JSON 파일에서 수정하세요.");
-    } else {
-        bump(ui, c);
-    }
-    solver(ui, c);
 }
 fn bump(ui: &mut Ui, c: &mut Case) {
     choice(
@@ -716,28 +757,6 @@ fn bump(ui: &mut Ui, c: &mut Case) {
         SOFT,
     );
 }
-fn solver(ui: &mut Ui, c: &mut Case) {
-    ui.add_space(4.);
-    group(ui, "계산 조건");
-    let mut method = if c.method == "rk4" { 1 } else { 0 };
-    choice(ui, "method", &[(0, "ROS2-W"), (1, "RK4 기준")], &mut method);
-    c.method = if method == 1 { "rk4" } else { "ros2w" }.into();
-    field(ui, "계산 간격", &mut c.step_us, 50., "µs", 0);
-    let mut duration = c.duration_us as f64 / 1e6;
-    if field(ui, "시험 시간", &mut duration, 0.05, "s", 3).changed() {
-        c.duration_us = (duration * 1e6).round() as u32;
-    }
-    if c.profile().is_some() {
-        pair(ui, "시드", &c.seed.to_string());
-    } else {
-        field(ui, "시드", &mut c.seed, 1., "", 0);
-    }
-    ui.add_space(3.);
-    note(ui, "값을 드래그하거나 클릭해 직접 입력하세요.");
-    if let Err(e) = c.validate() {
-        ui.label(RichText::new(e.to_string()).color(BAD).size(12.));
-    }
-}
 fn vehicle(ui: &mut Ui, c: &mut Case) {
     let p = &mut c.params;
     group(ui, "차체와 바퀴");
@@ -750,13 +769,13 @@ fn vehicle(ui: &mut Ui, c: &mut Case) {
     field(ui, "휠 반지름", &mut p.wheel_radius_m, 0.001, "m", 3);
     group(ui, "현가장치와 타이어");
     if p.suspension.is_some() {
-        pair(ui, "현가장치", "축별 비선형 / JSON");
+        note(ui, "바퀴 기준 수치입니다. 앞뒤 축을 따로 바꿀 수 있습니다.");
     } else {
         field(ui, "스프링 강성", &mut p.spring_n_per_m, 100., "N/m", 0);
         field(ui, "감쇠계수", &mut p.damper_n_s_per_m, 25., "N s/m", 0);
     }
-    field(ui, "타이어 강성", &mut p.tire_n_per_m, 1000., "N/m", 0);
-    field(ui, "마찰계수", &mut p.mu, 0.01, "", 3);
+    field(ui, "수직 강성", &mut p.tire_n_per_m, 1000., "N/m", 0);
+    field(ui, "노면 마찰계수", &mut p.mu, 0.01, "", 3);
     if p.tire.is_none() {
         field(ui, "저속 기준", &mut p.slip_speed_mps, 0.02, "m/s", 2);
     }
@@ -772,12 +791,9 @@ fn vehicle(ui: &mut Ui, c: &mut Case) {
         "kg m²",
         2,
     );
-    if p.tire.is_some() {
+    if let Some(axles) = &mut p.tire {
         group(ui, "타이어 접지 모델");
-        note(
-            ui,
-            "축별 타이어 특성과 저속 기준은 JSON 파일에서 수정하세요.",
-        );
+        tire::editor(ui, axles, p.mu);
     } else {
         group(ui, "하중당 타이어 강성");
         field(
@@ -806,117 +822,4 @@ fn vehicle(ui: &mut Ui, c: &mut Case) {
         );
     }
     note(ui, "비현가 질량과 현가장치 제원은 바퀴 한 개 기준입니다.");
-}
-fn controls(ui: &mut Ui, c: &mut Case) {
-    group(ui, "초기 조건과 명령 시점");
-    field(ui, "진입 속도", &mut c.input.speed_kmh, 0.5, "km/h", 1);
-    let a = &mut c.input.controls;
-    field(ui, "명령 시작", &mut a.start_s, 0.01, "s", 3);
-    field(ui, "상승 시간", &mut a.ramp_s, 0.01, "s", 3);
-    ui.add_space(8.);
-    group(ui, "4륜 조향");
-    field(ui, "전륜 조향각", &mut a.front_steer_deg, 0.05, "°", 2);
-    field(ui, "후륜 조향각", &mut a.rear_steer_deg, 0.05, "°", 2);
-    note(ui, "실제 바퀴의 각도이며 양수이면 왼쪽으로 조향합니다.");
-    ui.add_space(8.);
-    group(ui, "구동과 제동");
-    field(ui, "전륜 구동", &mut a.front_drive_nm, 5., "N m", 1);
-    field(ui, "후륜 구동", &mut a.rear_drive_nm, 5., "N m", 1);
-    field(ui, "전체 제동", &mut a.brake_nm, 5., "N m", 1);
-    note(
-        ui,
-        "바퀴 한 개에 가하는 토크입니다. 제동은 모든 바퀴에 적용합니다.",
-    );
-    ui.add_space(14.);
-    group(ui, "명령 크기");
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 80.), Sense::hover());
-    let p = ui.painter_at(r);
-    p.rect_filled(r, 4., BG);
-    let duration = c.duration_us as f64 / 1e6;
-    let line = (0..=120)
-        .map(|j| {
-            let x = j as f64 / 120.;
-            let v = ((duration * x - a.start_s) / a.ramp_s.max(1e-6)).clamp(0., 1.);
-            pos2(
-                r.left() + 10. + (r.width() - 20.) * x as f32,
-                r.bottom() - 12. - (v * v * (3. - 2. * v)) as f32 * 54.,
-            )
-        })
-        .collect();
-    p.add(Shape::line(line, Stroke::new(2_f32, BLUE)));
-    pair(ui, "명령 도달", &format!("{:.3} s", a.start_s + a.ramp_s));
-}
-fn search(ui: &mut Ui, s: &mut SweepConfig, c: &Case) -> bool {
-    if c.params.suspension.is_some() {
-        group(ui, "속도와 감쇠계수");
-        note(ui, crate::work::NO_LINEAR_SWEEP);
-        note(ui, "단일 시험은 시험 조건에서 실행하세요.");
-        return false;
-    }
-    group(ui, "계산 장치");
-    choice(
-        ui,
-        "backend",
-        &[
-            (Backend::Auto, "자동"),
-            (Backend::Cpu, "CPU"),
-            (Backend::Gpu, "GPU"),
-        ],
-        &mut s.options.backend,
-    );
-    note(
-        ui,
-        match s.options.backend {
-            Backend::Auto => {
-                "작은 배치는 CPU로 계산합니다. 대규모 시험은 두 장치의 예비 측정 결과로 선택합니다."
-            }
-            Backend::Gpu => "GPU f32로 병렬 계산하고 후보를 CPU f64로 다시 확인합니다.",
-            Backend::Cpu => "CPU f64로 각 조건을 여러 스레드에서 계산합니다.",
-        },
-    );
-    ui.add_space(7.);
-    group(ui, "작업 우선순위");
-    choice(
-        ui,
-        "budget",
-        &[
-            (Budget::Background, "절약"),
-            (Budget::Balanced, "균형"),
-            (Budget::Throughput, "처리량"),
-        ],
-        &mut s.options.budget,
-    );
-    ui.add_space(7.);
-    group(ui, "진입 속도");
-    field(ui, "최솟값", &mut s.speed[0], 0.5, "km/h", 1);
-    field(ui, "최댓값", &mut s.speed[1], 0.5, "km/h", 1);
-    field(ui, "조건 수", &mut s.samples[0], 1., "개", 0);
-    group(ui, "감쇠계수");
-    field(ui, "최솟값", &mut s.damping[0], 10., "N s/m", 0);
-    field(ui, "최댓값", &mut s.damping[1], 10., "N s/m", 0);
-    field(ui, "조건 수", &mut s.samples[1], 1., "개", 0);
-    ui.add_space(5.);
-    let count = u64::from(s.samples[0]) * u64::from(s.samples[1]);
-    pair(ui, "전체 조합", &format!("{count}개"));
-    let ok = c.method == "ros2w"
-        && s.samples.iter().all(|&v| v >= 2)
-        && count <= 65_536
-        && s.speed[0] <= s.speed[1]
-        && s.damping[0] <= s.damping[1];
-    if !ok {
-        ui.label(
-            RichText::new(
-                "ROS2-W를 사용하고 각 축의 조건 수를 2개 이상, 전체를 65,536개 이하로 지정하세요.",
-            )
-            .color(BAD)
-            .size(12.5),
-        );
-    }
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::hover());
-    let submit = button(ui, "start-sweep", r, "배치 시험 실행", true, ok).clicked();
-    note(
-        ui,
-        "각 조건의 차체 수직가속도 절댓값 중 최댓값이 작은 순서로 표시합니다.",
-    );
-    submit
 }

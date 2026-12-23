@@ -15,6 +15,7 @@ fn maneuver() -> Input {
         length_m: 3.0,
     };
     input.controls = Controls {
+        program: None,
         front_steer_deg: 2.0,
         rear_steer_deg: -0.5,
         front_drive_nm: 0.0,

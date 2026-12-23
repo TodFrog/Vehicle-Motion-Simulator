@@ -7,6 +7,7 @@ use std::sync::Arc;
 use vms_vehicle::profile::{Profile, ProfileSpec};
 use vms_vehicle::{Controls, Input, Params, Road};
 
+pub mod scenarios;
 pub mod terrain;
 pub mod tire_test;
 mod trace;
@@ -18,6 +19,9 @@ pub use trace::{
 
 pub const MODEL: &str = "full-car-14@1.0.0";
 pub const EXTENDED: &str = "full-car-14@1.1.0";
+pub const DRIVING: &str = "full-car-14@1.2.0";
+pub const DRIVING_SCHEMA: &str = include_str!("../../../examples/full/driving.schema.json");
+const GARAGE: &str = "garage@1.0.0";
 /// Up to 65,536 pairs of SI heights, including round-trip decimals.
 pub const CASE_LIMIT: u64 = 8 * 1024 * 1024;
 pub const SCHEMA: &str = include_str!("../../../examples/full/request.schema.json");
@@ -121,12 +125,36 @@ pub fn parse(bytes: &[u8]) -> Result<Case> {
     parse_inner(bytes, None)
 }
 
+// Params and its axle models accept sparse overrides for the original sedan.
+// Check presence against their expanded representation for garage requests,
+// including any enabled axle model. No catalog lookup can undo a user's edits.
+fn require_expanded(input: &Value, expanded: &Value, path: &str) -> Result<()> {
+    match expanded {
+        Value::Object(fields) => {
+            for (key, child) in fields {
+                let next = format!("{path}/{key}");
+                let value = input.get(key).ok_or_else(|| {
+                    Error::invalid(&next, "garage requires expanded vehicle parameters")
+                })?;
+                require_expanded(value, child, &next)?;
+            }
+        }
+        Value::Array(items) => {
+            for (i, child) in items.iter().enumerate() {
+                require_expanded(&input[i], child, &format!("{path}/{i}"))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if bytes.len() as u64 > CASE_LIMIT {
         return Err(Error::invalid("/", "case too large"));
     }
-    let mut de =
-        serde_json::Deserializer::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes));
+    let bytes = bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes);
+    let mut de = serde_json::Deserializer::from_slice(bytes);
     let r: Request = serde_path_to_error::deserialize(&mut de).map_err(|e| {
         let parent = e.path().to_string();
         Error::new(2, "INVALID_INPUT", "validate", e.inner())
@@ -137,26 +165,34 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if r.schema_version != "1.0" {
         return Err(Error::invalid("/schema_version", "expected 1.0"));
     }
-    if r.model.id != "full-car-14" || !matches!(r.model.version.as_str(), "1.0.0" | "1.1.0") {
+    if r.model.id != "full-car-14"
+        || !matches!(r.model.version.as_str(), "1.0.0" | "1.1.0" | "1.2.0")
+    {
         return Err(Error::new(
             2,
             "UNSUPPORTED_MODEL",
             "validate",
-            format!("supported: {MODEL}, {EXTENDED}"),
+            format!("supported: {MODEL}, {EXTENDED}, {DRIVING}"),
         )
         .at("/model"));
     }
-    if r.vehicle.preset != PRESET {
-        return Err(Error::invalid("/vehicle/preset", PRESET));
+    let preset = if r.vehicle.params.design.is_some() {
+        GARAGE
+    } else {
+        PRESET
+    };
+    if r.vehicle.preset != preset {
+        return Err(Error::invalid("/vehicle/preset", preset));
     }
-    let advanced = r.vehicle.params.tire.is_some()
-        || r.vehicle.params.suspension.is_some()
-        || matches!(&r.road, RoadRequest::Profile(_));
-    if advanced != (r.model.version == "1.1.0") {
-        return Err(Error::invalid(
-            "/model/version",
-            "use 1.1.0 for tire, suspension or track profiles, 1.0.0 for the original model",
-        ));
+    if preset == GARAGE {
+        // Skip potentially large profile arrays on this second pass.
+        #[derive(Deserialize)]
+        struct Fields {
+            vehicle: Value,
+        }
+        let fields: Fields = serde_json::from_slice(bytes)
+            .map_err(|e| Error::invalid("/vehicle", &e.to_string()))?;
+        require_expanded(&fields.vehicle, &json!(r.vehicle.params), "/vehicle")?;
     }
     match (r.compute.backend.as_str(), r.compute.precision.as_str()) {
         ("cpu", "f64") | ("auto", "auto") => {}
@@ -198,16 +234,42 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
         method: r.solver.method,
         terrain,
     };
+    if case.version() != r.model.version {
+        return Err(Error::invalid(
+            "/model/version",
+            &format!(
+                "expected {} for these vehicle, control and road features",
+                case.version()
+            ),
+        ));
+    }
     case.validate()?;
     Ok(case)
 }
 
 impl Case {
+    /// Rebuild the resolved road atomically, preserving stored nodes if unchanged.
+    pub fn reseed(&mut self, seed: u64) -> Result<()> {
+        if let Some(t) = &self.terrain
+            && t.seed != seed
+        {
+            self.terrain = Some(Arc::new(Terrain::resolve(t.spec.clone(), seed, None)?));
+        }
+        self.seed = seed;
+        Ok(())
+    }
+    fn version(&self) -> &'static str {
+        self.model().split_once('@').expect("versioned model").1
+    }
     pub fn profile(&self) -> Option<&Profile> {
         self.terrain.as_ref().map(|t| t.table.as_ref())
     }
     pub fn model(&self) -> &'static str {
-        if self.terrain.is_some() || self.params.tire.is_some() || self.params.suspension.is_some()
+        if self.params.design.is_some() || self.input.controls.program.is_some() {
+            DRIVING
+        } else if self.terrain.is_some()
+            || self.params.tire.is_some()
+            || self.params.suspension.is_some()
         {
             EXTENDED
         } else {
@@ -296,7 +358,11 @@ impl Case {
     /// Expanded canonical input, including preset defaults and resolved compute.
     pub fn to_json(&self) -> Value {
         let mut vehicle = json!(self.params);
-        vehicle["preset"] = json!(PRESET);
+        vehicle["preset"] = json!(if self.params.design.is_some() {
+            GARAGE
+        } else {
+            PRESET
+        });
         let road = if let Some(t) = &self.terrain {
             json!(t.spec)
         } else {
@@ -306,7 +372,7 @@ impl Case {
         };
         json!({
             "schema_version":"1.0","case_id":self.case_id,
-            "model":{"id":"full-car-14","version":if self.model()==EXTENDED {"1.1.0"}else{"1.0.0"}},
+            "model":{"id":"full-car-14","version":self.version()},
             "vehicle":vehicle,"speed_kmh":self.input.speed_kmh,"road":road,"controls":self.input.controls,
             "solver":{"method":self.method,"step_us":self.step_us,"duration_us":self.duration_us},
             "compute":{"backend":"cpu","precision":"f64"},"seed":self.seed,
@@ -331,7 +397,7 @@ impl Case {
         if let Some(t) = &self.terrain {
             out["profile"] = t.describe();
         }
-        if self.model() == EXTENDED {
+        if self.model() != MODEL {
             out["tire_model"] = json!(if self.params.tire.is_some() {
                 "transient_combined"
             } else {

@@ -1,6 +1,6 @@
 # 14자유도 전차량으로 타이어, 현가장치와 노면 시험하기
 
-VMS 0.3.0 | Windows x64 | [기본 사용법](../README.md) / [모델 수식](../crates/vms-vehicle/ADVANCED.md) / [Simulink](../simulink/README.md) / [신호와 부호](../simulink/PORTS.md)
+VMS 0.4.0 | Windows x64 | [기본 사용법](../README.md) / [모델 수식](../crates/vms-vehicle/ADVANCED.md) / [Simulink](../simulink/README.md) / [신호와 부호](../simulink/PORTS.md)
 
 [복합 노면 예제](../examples/full/advanced.json)는 54 km/h(15 m/s)로 출발한다. 앞축이 4 m를 지나면서 왼쪽 바퀴만 높이 40 mm인 사다리꼴 요철을 통과한다. 12 m부터 양쪽 바퀴에 진폭 6 mm, 파장 5 m에서 1.2 m로 변하는 파형을 준다. 앞바퀴 2°, 뒷바퀴 −0.4° 조향은 0.55 s부터 0.55 s에 걸쳐 적용한다. 적분 간격은 500 µs이고 2.4 s 동안 초기값을 포함해 4,801개 시각을 기록한다.
 
@@ -34,7 +34,7 @@ runs = demo_vms();
 
 - **타이어**는 앞축과 뒤축 순으로 `vehicle.tire`에 넣는다. 하중별 최대 힘 및 슬립 강성, 복합 슬립, 구름저항, 종횡력의 지연을 계산한다. 접지부의 내부 상태가 바퀴당 2개씩 늘어나 상태 수는 36개다. 차체 6개, 바퀴 상하 운동 4개와 회전 4개로 기계 자유도는 14개다. `vehicle.mu`는 계수에 추가로 곱하는 배율이다.
 - **현가장치**는 `vehicle.suspension`에 앞축과 뒤축의 휠 기준 계수를 넣는다. 압축과 복원에 서로 다른 저속 및 고속 감쇠계수와 전환 속도를 쓴다. 스트로크가 커지면 범프 또는 리바운드 스토퍼가 작동한다. 안티롤바의 힘은 같은 축의 좌우 압축량 차이에 비례한다. 단품 댐퍼 시험값을 옮길 때는 장착 위치와 모션비가 필요하다.
-- **호환성**은 모델 버전으로 구분한다. [기본 입력](../examples/full/bump.json)의 `full-car-14@1.0.0`은 72열 CSV를 유지한다. 확장 입력 `full-car-14@1.1.0`은 80열이며 마지막 8열은 타이어 내부 상태다. [확장 스키마](../examples/full/advanced.schema.json)와 `plan`으로 기본값, 시간 간격, 노면을 확인한다.
+- **호환성**은 모델 버전으로 구분한다. [기본 입력](../examples/full/bump.json)의 `full-car-14@1.0.0`은 72열 CSV를 유지한다. 확장 입력 `full-car-14@1.1.0`은 80열이며 마지막 8열은 타이어 내부 상태다. [확장 스키마](../examples/full/advanced.schema.json)와 `plan`으로 기본값, 시간 간격, 노면을 확인한다. [차종과 파형 입력](../examples/full/driving.schema.json) `full-car-14@1.2.0`도 80열을 출력한다. [명령줄 생성기](catalog-cli.md)에서 기본 제원과 제어 파형을 조합할 수 있다.
 - **데스크톱**은 공간 프로파일을 바퀴별 노면 높이로 그린다. 기존 코사인 형상 방지턱에는 3D 장면을 사용한다. 비선형 계수를 바꾸려면 JSON을 편집하거나 CLI에서 탐색한다.
 
 ## 임의 노면과 측정값
@@ -109,15 +109,17 @@ python tools/fit_damper.py damper.csv --calibration-repeats 1,2 --validation-rep
 & $vms sweep $case --axis /speed_kmh=36:54:16 --axis /vehicle/suspension/0/spring_n_per_m=26000:36000:8 --axis /vehicle/tire/1/stiffness_y=12:18:8 --backend auto --budget throughput --top 1 --json
 ```
 
-[Windows 측정 기록](benchmarks/advanced-0.3.0.json)은 CPU 스레드 16개와 RTX 4060(Vulkan, NVIDIA 610.88)에서 8개 배치 1,233조건을 비교했다. 전체 조건의 요약과 종단 상태가 설정한 허용오차 안에 들었다. 최저 수직하중 차이 max abs(Δmin F_z)는 0.020 N, 차체 수직가속도 피크 차이 max abs(Δpeak a_z)는 0.000011 m/s² 이내였다. GPU의 모든 시각을 대조하지는 않았다. 급제동에서 1 ms를 사용한 4조건 중 2조건이 양쪽 장치에서 분할 한계에 도달해 기록 전체는 `warning`이다.
+[Windows 측정 기록](benchmarks/advanced-0.4.0.json)은 CPU 스레드 16개와 RTX 4060(Vulkan, NVIDIA 610.88)에서 8개 배치 1,233조건을 비교했다. 전체 조건의 요약과 종단 상태가 설정한 허용오차 안에 들었다. 최저 수직하중 차이 max abs(Δmin F_z)는 0.020 N, 차체 수직가속도 피크 차이 max abs(Δpeak a_z)는 0.000011 m/s² 이내였다. GPU의 모든 시각을 대조하지는 않았다. 급제동에서 1 ms를 사용한 4조건 중 2조건이 양쪽 장치에서 분할 한계에 도달해 기록 전체는 `warning`이다.
 
 | 복합 노면 조건 수 | CPU 첫 계산 t [ms] | GPU 초기화 포함 첫 계산 t [ms] | CPU 추가 3회 중앙값 t [ms] | GPU 추가 3회 중앙값 t [ms] |
 |---:|---:|---:|---:|---:|
-| 1 | 19.2 | 525.7 | 25.7 | 58.3 |
-| 128 | 681.8 | 533.5 | 662.3 | 70.0 |
-| 1,024 | 5,304.5 | 784.5 | 5,374.0 | 208.4 |
+| 1 | 16.9 | 420.8 | 12.9 | 49.5 |
+| 128 | 209.8 | 411.5 | 193.9 | 53.2 |
+| 1,024 | 1,495.9 | 554.0 | 1,371.0 | 134.6 |
 
-GPU 추가 계산에는 전송, 대기와 읽기가 들어 있다. 1,024조건의 세 번은 172~305 ms 범위였다. 별도로 CLI 프로세스를 매번 새로 띄워 위의 한 후보를 선정할 때 경과 시간은 CPU 5.961 s, GPU 지정 0.864 s, 자동 선택 1.673 s였다. 자동 선택은 GPU를 골랐고 세 실행 모두 같은 후보를 선택했다. 이 값은 각 1회 관측치이며 장치와 동시 부하에 따라 달라진다.
+추가 계산에는 버퍼 전송, 대기와 결과 읽기가 포함된다. 1,024조건에서 첫 계산의 시간비 t_CPU/t_GPU는 2.70, 추가 계산 중앙값의 비는 10.18로 측정했다. 단일 조건에서는 CPU가 더 빨랐다. 이 표는 장치별 계산 경로의 측정이며, CLI 시작과 자동 장치 선정, 결과 파일 작성까지 걸리는 시간은 별도로 봐야 한다. 장치와 다른 프로그램의 부하에 따라 달라진다.
+
+[새 주행 시험 350건](benchmarks/driving-0.4.0.json)은 [50개 시나리오](scenarios.md)마다 표준 6차종과 전기 사륜구동 세단을 권장 조건으로 실행한 결과다. GPU를 직접 지정해 CPU 기준과 요약값 및 최종 상태를 비교했다. 모두 끝까지 계산했고 허용 범위를 벗어난 조건은 없었다. 최종 위치 차이 max‖Δ(x,y)‖는 0.340 mm 이내, 최저 수직하중 차이 max abs(Δmin F_z)는 0.052 N 이내였다. 매 시각의 전체 상태, 실제 차량의 오차, 폐루프 제어 성능은 이 비교에 포함되지 않는다.
 
 ## 소스에서 검증 기록 다시 만들기
 
@@ -126,10 +128,12 @@ GPU 추가 계산에는 전송, 대기와 읽기가 들어 있다. 1,024조건�
 ```powershell
 python -B tools/check_advanced.py --out target/advanced-local.json
 cargo test --release --workspace --locked
+$env:VMS_DRIVING_REPORT = Join-Path (Get-Location) "target/driving-local.json"
 cargo test --release --workspace --locked -- --ignored --test-threads 1
+Remove-Item Env:VMS_DRIVING_REPORT
 ```
 
-소스 루트의 MATLAB에서 [재현 검사](../simulink/verify_vms.m)를 실행한다. [기록한 시험](benchmarks/simulink-0.3.0.json)은 Simulink R2024a Update 7 Normal 모드와 CLI의 8개 시나리오, 38,708개 공통 시각에 대해 최대 정규화 차이가 0이었다. 실시간 제어 성능이나 독립 차량 모델의 검증을 포함하지 않는다.
+소스 루트의 MATLAB에서 [재현 검사](../simulink/verify_vms.m)를 실행한다. [기록한 시험](benchmarks/simulink-0.4.0.json)은 Simulink R2024a Update 7 Normal 모드와 CLI의 9개 시나리오, 41,109개 공통 시각에 대해 최대 정규화 차이가 0이었다. 실시간 제어 성능이나 독립 차량 모델의 검증을 포함하지 않는다.
 
 ```matlab
 addpath(fullfile(pwd,'simulink'))
@@ -138,9 +142,10 @@ report.replay = table2struct(report.replay);
 writelines(string(jsonencode(report,PrettyPrint=true)),fullfile('target','simulink-local.json'),Encoding="UTF-8")
 ```
 
-FMU와 고지를 준비한 뒤 아래처럼 해당 빌드에서 만든 두 경로를 지정한다. CLI, MEX, 모델과 시험 입력 파일의 해시가 검사 기록과 다르면 묶음 생성을 중단한다. 기존 원본 기록은 유지한다. 마지막 명령은 압축을 임시 폴더에 풀어 GPU, 앱 재생과 합성 타이어 및 댐퍼 보정까지 확인한다. 보정 시험에는 NumPy와 SciPy가 필요하다.
+FMU와 고지를 준비한 뒤 아래처럼 해당 빌드에서 만든 세 기록의 경로를 지정한다. CLI, MEX, 모델과 시험 입력 파일의 해시가 검사 기록과 다르면 묶음 생성을 중단한다. 기존 원본 기록은 유지한다. 마지막 명령은 압축을 임시 폴더에 풀어 GPU, 앱 재생과 합성 타이어 및 댐퍼 보정까지 확인한다. 보정 시험에는 NumPy와 SciPy가 필요하다. `--all-scenarios`까지 주면 배포본 CLI로 350개의 물리 입력을 다시 생성해 계획 해시를 확인한다. 50개 시나리오에 여섯 차종을 돌아가며 배정하고 앱과 CLI에서 별도로 실행해 모든 시각의 CSV가 같은지도 확인한다.
 
 ```powershell
-python -B tools/package_windows.py --advanced-report target/advanced-local.json --simulink-report target/simulink-local.json --out dist/local-vms.zip
+cargo build --profile compact --locked -p vms-desktop
+python -B tools/package_windows.py --compact --advanced-report target/advanced-local.json --simulink-report target/simulink-local.json --driving-report target/driving-local.json --out dist/local-vms.zip
 python -B tools/check_kit.py dist/local-vms.zip --gpu --desktop --fit
 ```

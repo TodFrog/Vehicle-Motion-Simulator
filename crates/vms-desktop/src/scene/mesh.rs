@@ -1,5 +1,6 @@
 //! Procedural geometry. Vehicle parts use metres with x forward, y left and z up;
 //! the body is modelled around the centre of gravity with the ground at z = 0.
+use super::body::Body;
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::{
     f32::consts::{PI, TAU},
@@ -8,10 +9,8 @@ use std::{
 
 /// Floats per vertex: position 3, normal 3, colour 3, roughness, kind, metalness, 2 surface parameters.
 pub const STRIDE: usize = 14;
-pub const FRONT_AXLE: f32 = 1.2;
-pub const REAR_AXLE: f32 = -1.6;
+/// Radius of the wheel mesh, which is scaled to each vehicle.
 pub const WHEEL_RADIUS: f32 = 0.32;
-pub const TRACK: f32 = 1.6;
 pub const CHUNK: f32 = 120.0;
 
 /// Must match the `K_*` constants in `scene.wgsl`.
@@ -50,10 +49,33 @@ pub struct Mesh {
     pub indices: Vec<u32>,
 }
 
-pub struct Library {
+/// Body of one vehicle kind. Only the kind on screen is kept.
+pub struct Car {
     pub mesh: Mesh,
     pub shell: Range<u32>,
     pub fittings: Range<u32>,
+}
+
+impl Car {
+    /// `paint` is a linear colour.
+    pub fn new(b: &Body, paint: [f32; 3]) -> Self {
+        let mut mesh = Mesh::default();
+        let rows = stations(b);
+        shell(&mut mesh, b, &rows, paint);
+        let split = mesh.indices.len() as u32;
+        fittings(&mut mesh, b, &rows, paint);
+        let end = mesh.indices.len() as u32;
+        Self {
+            mesh,
+            shell: 0..split,
+            fittings: split..end,
+        }
+    }
+}
+
+/// Parts shared by all vehicles, and the scenery.
+pub struct Library {
+    pub mesh: Mesh,
     pub wheel: Range<u32>,
     pub caliper: Range<u32>,
     pub chunk: Range<u32>,
@@ -69,12 +91,10 @@ impl Library {
             build(&mut m);
             start..m.indices.len() as u32
         };
-        let (shell, fittings, wheel) = (part(shell), part(fittings), part(wheel));
+        let wheel = part(wheel);
         let (caliper, chunk, ground, bump) = (part(caliper), part(chunk), part(ground), part(bump));
         Self {
             mesh: m,
-            shell,
-            fittings,
             wheel,
             caliper,
             chunk,
@@ -257,124 +277,17 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-const TAIL: f32 = -2.64;
-const NOSE: f32 = 2.08;
 const RIBS: usize = 19;
 
 /// Control points of half a cross-section, underbody centre to roof centre.
-fn section(x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
-    let top = curve(
-        &[
-            (TAIL, 0.99),
-            (-2.5, 1.012),
-            (-2.3, 1.018),
-            (-2.05, 1.06),
-            (-1.55, 1.235),
-            (-1.0, 1.36),
-            (-0.45, 1.415),
-            (-0.1, 1.412),
-            (0.2, 1.365),
-            (0.6, 1.185),
-            (0.98, 0.995),
-            (1.12, 0.96),
-            (1.5, 0.895),
-            (1.8, 0.81),
-            (NOSE, 0.71),
-        ],
-        x,
-    );
-    let crown = curve(
-        &[
-            (TAIL, 0.03),
-            (-2.0, 0.045),
-            (-1.0, 0.05),
-            (0.0, 0.045),
-            (0.98, 0.03),
-            (1.5, 0.03),
-            (NOSE, 0.03),
-        ],
-        x,
-    );
-    let belt = curve(
-        &[
-            (TAIL, 0.915),
-            (-2.3, 0.94),
-            (-1.6, 0.935),
-            (-0.5, 0.90),
-            (0.5, 0.885),
-            (1.2, 0.868),
-            (1.7, 0.785),
-            (NOSE, 0.67),
-        ],
-        x,
-    );
-    let w = curve(
-        &[
-            (TAIL, 0.84),
-            (-2.2, 0.91),
-            (-1.6, 0.945),
-            (-1.0, 0.915),
-            (-0.2, 0.90),
-            (0.5, 0.905),
-            (1.2, 0.937),
-            (1.7, 0.91),
-            (NOSE, 0.84),
-        ],
-        x,
-    );
-    let base = w - curve(
-        &[
-            (TAIL, 0.16),
-            (-2.0, 0.17),
-            (-1.2, 0.14),
-            (0.4, 0.125),
-            (1.1, 0.15),
-            (NOSE, 0.17),
-        ],
-        x,
-    );
-    let roof = curve(
-        &[
-            (TAIL, 0.62),
-            (-2.0, 0.62),
-            (-1.0, 0.585),
-            (-0.3, 0.60),
-            (0.2, 0.615),
-            (0.98, 0.69),
-            (1.3, 0.62),
-            (NOSE, 0.58),
-        ],
-        x,
-    );
-    let sill = curve(
-        &[
-            (TAIL, 0.30),
-            (-2.2, 0.225),
-            (-1.6, 0.18),
-            (1.2, 0.165),
-            (1.8, 0.165),
-            (NOSE, 0.19),
-        ],
-        x,
-    );
+fn section(b: &Body, x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
+    let [top, crown, belt, w, inset, roof, sill] =
+        [b.top, b.crown, b.belt, b.width, b.inset, b.roof, b.sill].map(|keys| curve(keys, x));
+    let base = w - inset;
     // Door sides are drawn in between the wheels.
-    let waist = curve(&[(-1.5, 0.0), (-0.9, 0.042), (0.6, 0.042), (1.1, 0.0)], x);
-    let shift = curve(
-        &[
-            (TAIL, 0.36),
-            (-2.1, 0.20),
-            (-1.2, 0.08),
-            (-0.4, 0.0),
-            (0.2, -0.08),
-            (0.98, -0.22),
-            (1.3, -0.16),
-            (1.7, -0.20),
-            (NOSE, -0.34),
-        ],
-        x,
-    );
+    let waist = curve(b.waist, x);
+    let shift = curve(b.shift, x);
     let edge = top - crown;
-    let low = base - 0.0;
     let half = [
         vec2(0.0, sill),
         vec2(0.5 * w, sill),
@@ -387,10 +300,10 @@ fn section(x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
         vec2(w - 0.002, belt - 0.055),
         vec2(w - 0.012, belt - 0.012),
         vec2(w - 0.070, belt + 0.008),
-        vec2(low, belt + 0.03),
-        vec2(mix(low, roof, 0.30), mix(belt + 0.03, edge, 0.36)),
-        vec2(mix(low, roof, 0.62), mix(belt + 0.03, edge, 0.70)),
-        vec2(mix(low, roof, 0.90), mix(belt + 0.03, edge, 0.94)),
+        vec2(base, belt + 0.03),
+        vec2(mix(base, roof, 0.30), mix(belt + 0.03, edge, 0.36)),
+        vec2(mix(base, roof, 0.62), mix(belt + 0.03, edge, 0.70)),
+        vec2(mix(base, roof, 0.90), mix(belt + 0.03, edge, 0.94)),
         vec2(roof - 0.05, edge + 0.006),
         vec2(roof * 0.66, top - crown * 0.42),
         vec2(roof * 0.33, top - crown * 0.1),
@@ -398,44 +311,45 @@ fn section(x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
     ];
     half.map(|p| {
         let y = p.x * mix(0.94, 1.0, cap);
-        // Lower everything above the wheel centres for a sporty stance.
         let z = if p.y > 0.5 {
-            0.5 + (p.y - 0.5) * 0.91
+            0.5 + (p.y - 0.5) * b.squash
         } else {
             p.y
         };
         let z = middle + (z - middle) * cap;
         // Both bumpers tuck under towards the road.
-        let under = ((0.46 - z) / 0.28).clamp(0.0, 1.0).powi(2);
+        let under = ((sill + 0.295 - z) / 0.28).clamp(0.0, 1.0).powi(2);
         let tuck = under
-            * (0.10 * ((-1.9 - x) / 0.6).clamp(0.0, 1.0)
-                - 0.075 * ((x - 1.6) / 0.4).clamp(0.0, 1.0));
+            * (0.10 * ((b.tail + 0.74 - x) / 0.6).clamp(0.0, 1.0)
+                - 0.075 * ((x - b.nose + 0.48) / 0.4).clamp(0.0, 1.0));
         vec3(x + shift * (y / w).powf(2.6) + tuck, y, z)
     })
 }
 
 /// Rows of control points from tail to nose; both ends are closed by a superellipse.
-fn stations() -> Vec<(f32, [Vec3; RIBS])> {
-    let (rear, front, caps) = (-2.34f32, 1.78f32, 11usize);
+fn stations(b: &Body) -> Vec<(f32, [Vec3; RIBS])> {
+    let ([rear, front], caps) = (b.ends, 11usize);
     let cap = |k: usize, power: f32| {
         let (s, c) = (k as f32 / (caps - 1) as f32 * PI / 2.0).sin_cos();
         (s.powf(2.0 / power), c.max(0.0).powf(2.0 / power))
     };
     let mut rows = Vec::new();
     for k in (1..caps).rev() {
-        let (along, height) = cap(k, 2.6);
-        let x = mix(rear, TAIL, along);
-        rows.push((x, section(x, height, 0.66)));
+        let (along, height) = cap(k, b.round[0]);
+        let x = mix(rear, b.tail, along);
+        rows.push((x, section(b, x, height, b.middle[0])));
     }
     let n = 48;
-    rows.extend((0..=n).map(|k| {
-        let x = mix(rear, front, k as f32 / n as f32);
-        (x, section(x, 1.0, 0.5))
-    }));
+    let mut along: Vec<f32> = (0..=n)
+        .map(|k| mix(rear, front, k as f32 / n as f32))
+        .chain(b.cuts.iter().copied())
+        .collect();
+    along.sort_by(f32::total_cmp);
+    rows.extend(along.into_iter().map(|x| (x, section(b, x, 1.0, 0.5))));
     for k in 1..caps {
-        let (along, height) = cap(k, 2.7);
-        let x = mix(front, NOSE, along);
-        rows.push((x, section(x, height, 0.46)));
+        let (along, height) = cap(k, b.round[1]);
+        let x = mix(front, b.nose, along);
+        rows.push((x, section(b, x, height, b.middle[1])));
     }
     rows
 }
@@ -472,11 +386,10 @@ fn body_point(rows: &[(f32, [Vec3; RIBS])], u: f32, v: f32) -> (Vec3, f32) {
     (p, x)
 }
 
-fn shell(m: &mut Mesh) {
-    let rows = stations();
+fn shell(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
     let (du, dv) = (4, 5);
     let period = 2 * (RIBS - 1);
-    let paint = mat([0.42, 0.475, 0.535], 0.32, 0.84, Kind::Body);
+    let paint = mat(paint, 0.32, 0.84, Kind::Body);
     let start = m.vertices.len();
     // One extra span at each end lets the spline reach the closing row.
     m.grid(
@@ -487,7 +400,7 @@ fn shell(m: &mut Mesh) {
         paint,
         |r, c| {
             let v = c as f32 / dv as f32;
-            let (p, x) = body_point(&rows, r as f32 / du as f32 - 1.0, v);
+            let (p, x) = body_point(rows, r as f32 / du as f32 - 1.0, v);
             (p, [x, v.min(period as f32 - v)])
         },
     );
@@ -495,9 +408,9 @@ fn shell(m: &mut Mesh) {
     for v in m.vertices[start..].as_chunks_mut::<STRIDE>().0 {
         let (x, z) = (v[12], v[2]);
         let (middle, depth) = if x > 0.0 {
-            (0.46, (x - 1.82) / 0.18)
+            (b.middle[1], (x - b.nose + 0.26) / 0.18)
         } else {
-            (0.66, (-2.36 - x) / 0.20)
+            (b.middle[0], (b.tail + 0.28 - x) / 0.20)
         };
         if depth <= 0.0 {
             continue;
@@ -513,12 +426,11 @@ fn shell(m: &mut Mesh) {
     }
 }
 
-fn fittings(m: &mut Mesh) {
-    let rows = stations();
+fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
     // Nearest body-side width at a side-view position, used to seat the arch lips.
     let side: Vec<Vec3> = (0..rows.len() * 4 - 3)
         .flat_map(|u| (6..50).map(move |v| (u, v)))
-        .map(|(u, v)| body_point(&rows, u as f32 / 4.0, v as f32 / 5.0).0)
+        .map(|(u, v)| body_point(rows, u as f32 / 4.0, v as f32 / 5.0).0)
         .collect();
     let width = |x: f32, z: f32| {
         let (mut sum, mut total) = (0.0, 0.0);
@@ -534,12 +446,15 @@ fn fittings(m: &mut Mesh) {
     };
     let trim = mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Solid);
     let liner = mat([0.008, 0.008, 0.009], 0.95, 0.0, Kind::Cabin);
-    let lip = mat([0.42, 0.475, 0.535], 0.32, 0.84, Kind::Paint);
-    for axle in [FRONT_AXLE, REAR_AXLE] {
+    let painted = mat(paint, 0.32, 0.84, Kind::Paint);
+    // Vehicles with cladding get dark arch lips.
+    let lip = if b.look[11][2] > 0.0 { trim } else { painted };
+    for axle in b.axle {
         let edge: Vec<(f32, f32, f32)> = (0..=48)
             .map(|k| {
+                let r = b.arch + 0.001;
                 let a = mix(-0.28, PI + 0.28, k as f32 / 48.0);
-                let (x, z) = (axle + 0.377 * a.cos(), WHEEL_RADIUS + 0.377 * a.sin());
+                let (x, z) = (axle + r * a.cos(), b.wheel_radius + r * a.sin());
                 (x, z, width(x, z))
             })
             .collect();
@@ -562,7 +477,7 @@ fn fittings(m: &mut Mesh) {
                     if c == 0 {
                         vec3(x, s * 0.52, z)
                     } else {
-                        vec3(axle, s * 0.52, WHEEL_RADIUS)
+                        vec3(axle, s * 0.52, b.wheel_radius)
                     },
                     [0.0; 2],
                 )
@@ -571,6 +486,7 @@ fn fittings(m: &mut Mesh) {
     }
     let glass = mat([0.02, 0.025, 0.03], 0.05, 0.0, Kind::Solid);
     for s in [-1.0f32, 1.0] {
+        let at = |x: f32, y: f32, z: f32| (vec3(x, y, z) + b.mirror) * vec3(1.0, s, 1.0);
         let shape = |c: Vec3, k: f32| {
             move |p: Vec3| {
                 // Taper outwards and sweep the leading face back.
@@ -585,41 +501,161 @@ fn fittings(m: &mut Mesh) {
         m.rounded(
             vec3(0.078, 0.100, 0.057),
             0.055,
-            lip,
+            painted,
             12,
-            shape(vec3(0.62, s * 0.945, 0.950), 1.0),
+            shape(at(0.62, 0.945, 0.950), 1.0),
         );
         m.rounded(
             vec3(0.074, 0.096, 0.026),
             0.028,
             trim,
             8,
-            shape(vec3(0.618, s * 0.942, 0.912), 1.0),
+            shape(at(0.618, 0.942, 0.912), 1.0),
         );
         m.rounded(
             vec3(0.004, 0.084, 0.041),
             0.003,
             glass,
             5,
-            shape(vec3(0.540, s * 0.942, 0.955), 0.6),
+            shape(at(0.540, 0.942, 0.955), 0.6),
         );
         m.tube(
-            vec3(0.66, s * 0.79, 0.88),
-            vec3(0.63, s * 0.90, 0.91),
+            at(0.66, 0.79, 0.88),
+            at(0.63, 0.90, 0.91),
             0.030,
             0.024,
             trim,
         );
     }
-    cabin(m);
+    extras(m, b, painted, trim);
+    cabin(m, b);
 }
 
-fn cabin(m: &mut Mesh) {
+/// Parts that only some vehicles have.
+fn extras(m: &mut Mesh, b: &Body, painted: Mat, trim: Mat) {
+    let bright = mat([0.55, 0.57, 0.60], 0.30, 0.9, Kind::Solid);
+    let height = |x: f32| {
+        let z = curve(b.top, x) - curve(b.crown, x);
+        0.5 + (z - 0.5) * b.squash
+    };
+    let [x0, x1, y1, _] = b.look[8];
+    if x0 < x1 {
+        // Open cargo bed inside the hole that the shader cuts into the shell.
+        let liner = mat([0.030, 0.031, 0.034], 0.75, 0.0, Kind::Cabin);
+        let (rail, floor) = (height(0.5 * (x0 + x1)) - 0.004, 0.80);
+        let corner = [(x0, -y1), (x1, -y1), (x1, y1), (x0, y1)];
+        for k in 0..4 {
+            let (a, c) = (corner[k], corner[(k + 1) % 4]);
+            m.grid(2, 2, false, false, liner, |r, t| {
+                let p = if t == 0 { a } else { c };
+                (vec3(p.0, p.1, if r == 0 { rail } else { floor }), [0.0; 2])
+            });
+        }
+        m.grid(2, 2, false, true, liner, |r, t| {
+            (vec3([x0, x1][r], [-y1, y1][t], floor), [0.0; 2])
+        });
+        for k in 0..9 {
+            let y = (k as f32 / 8.0 - 0.5) * 2.0 * (y1 - 0.09);
+            m.block(
+                vec3(0.5 * (x0 + x1), y, floor + 0.006),
+                vec3(0.5 * (x1 - x0) - 0.03, 0.035, 0.008),
+                0.006,
+                liner,
+            );
+        }
+        for s in [-1.0f32, 1.0] {
+            m.block(
+                vec3(b.axle[1], s * (y1 - 0.10), floor + 0.09),
+                vec3(0.40, 0.11, 0.12),
+                0.05,
+                liner,
+            );
+            // Rail caps and side steps.
+            m.block(
+                vec3(0.5 * (x0 + x1), s * (y1 + 0.028), rail + 0.012),
+                vec3(0.5 * (x1 - x0) + 0.03, 0.036, 0.012),
+                0.010,
+                trim,
+            );
+            m.tube(
+                vec3(0.60, s * 0.93, 0.355),
+                vec3(-1.45, s * 0.93, 0.355),
+                0.042,
+                0.042,
+                trim,
+            );
+        }
+        for (x, y, z) in [(b.nose - 0.035, 0.80, 0.545), (b.tail + 0.035, 0.84, 0.555)] {
+            let bow = if x > 0.0 { -0.13 } else { 0.05 };
+            m.rounded(vec3(0.075, y, 0.085), 0.035, bright, 14, |p| {
+                vec3(x + p.x + bow * (p.y / y).powi(4), p.y, z + p.z)
+            });
+        }
+        return;
+    }
+    let rear = b.look[2][3];
+    let hatch = !b.shelf && !b.rows.is_empty();
+    if hatch {
+        // Roof spoiler above the rear window.
+        let half = curve(b.roof, rear) - 0.01;
+        let z = height(rear + 0.12) - 0.006;
+        m.rounded(vec3(0.115, half, 0.018), 0.016, painted, 14, |p| {
+            vec3(
+                rear + 0.02 + p.x + 0.07 * (p.y / half).powi(4),
+                p.y,
+                z + p.z + 0.16 * p.x + 0.035 * (1.0 - (p.y / half).powi(2)),
+            )
+        });
+    }
+    if hatch && height(-0.5) > 1.6 {
+        for s in [-1.0f32, 1.0] {
+            let (front, back) = (-0.05, rear + 0.32);
+            let at = |t: f32| {
+                let x = mix(front, back, t);
+                let lift = 0.045 * (1.0 - (2.0 * t - 1.0).powi(8));
+                vec3(x, s * (curve(b.roof, x) - 0.035), height(x) + 0.004 + lift)
+            };
+            m.grid(33, 10, true, s > 0.0, bright, |r, c| {
+                let (sn, cs) = (c as f32 / 10.0 * TAU).sin_cos();
+                let p = at(r as f32 / 32.0);
+                (p + vec3(0.0, s * 0.015 * cs, 0.013 * sn), [0.0; 2])
+            });
+        }
+    }
+    if b.rows.is_empty() {
+        // Low rear wing on two stands.
+        let (x, z) = (b.tail + 0.20, 1.045);
+        m.rounded(vec3(0.115, 0.74, 0.013), 0.012, trim, 14, |p| {
+            vec3(
+                x + p.x + 0.09 * (p.y / 0.74).powi(4),
+                p.y,
+                z + p.z - 0.18 * p.x - 0.018 * (p.y / 0.74).powi(4),
+            )
+        });
+        for s in [-1.0f32, 1.0] {
+            m.block(
+                vec3(x + 0.01, s * 0.50, 0.98),
+                vec3(0.055, 0.011, 0.062),
+                0.008,
+                trim,
+            );
+        }
+    }
+}
+
+fn cabin(m: &mut Mesh, b: &Body) {
     let dark = mat([0.035, 0.038, 0.043], 0.7, 0.0, Kind::Cabin);
     let seat = mat([0.17, 0.18, 0.19], 0.6, 0.0, Kind::Cabin);
-    m.block(vec3(-0.35, 0.0, 0.36), vec3(1.25, 0.72, 0.03), 0.02, dark);
+    let o = b.cabin;
+    let last = b.rows.last().map_or(-0.75, |x| x - 0.62);
+    m.block(
+        vec3(0.5 * (0.90 + last), 0.0, b.look[4][3] + 0.095),
+        vec3(0.5 * (0.90 - last), 0.72, 0.03),
+        0.02,
+        dark,
+    );
     m.rounded(vec3(0.20, 0.71, 0.085), 0.07, dark, 10, |p| {
-        vec3(
+        o + vec3(
             0.70 + p.x - 0.18 * (p.y / 0.7).powi(2),
             p.y,
             0.79 + p.z - 0.10 * p.x,
@@ -630,14 +666,16 @@ fn cabin(m: &mut Mesh) {
         0.01,
         mat([0.01, 0.014, 0.02], 0.1, 0.0, Kind::Cabin),
         5,
-        |p| vec3(0.47, 0.0, 0.87) + p,
+        |p| o + vec3(0.47, 0.0, 0.87) + p,
     );
-    m.block(vec3(0.0, 0.0, 0.50), vec3(0.50, 0.11, 0.12), 0.04, dark);
-    m.block(vec3(-1.62, 0.0, 0.86), vec3(0.28, 0.62, 0.025), 0.02, dark);
+    m.block(o + vec3(0.0, 0.0, 0.50), vec3(0.50, 0.11, 0.12), 0.04, dark);
+    if b.shelf {
+        m.block(vec3(-1.62, 0.0, 0.86), vec3(0.28, 0.62, 0.025), 0.02, dark);
+    }
     let place = |x: f32, y: f32, w: f32, m: &mut Mesh| {
-        m.block(vec3(x + 0.05, y, 0.53), vec3(0.26, w, 0.09), 0.06, seat);
+        m.block(o + vec3(x + 0.05, y, 0.53), vec3(0.26, w, 0.09), 0.06, seat);
         let lean = move |p: Vec3| {
-            vec3(
+            o + vec3(
                 x - 0.22 - 0.36 * p.z + p.x + 0.10 * (p.y / w).powi(2),
                 y + p.y * (1.0 - 0.25 * (p.z / 0.32).max(0.0).powi(2)),
                 0.79 + p.z,
@@ -648,16 +686,25 @@ fn cabin(m: &mut Mesh) {
     for y in [-0.37, 0.37] {
         place(-0.10, y, 0.25, m);
         m.block(
-            vec3(-0.450, y, 1.145),
+            o + vec3(-0.450, y, 1.145),
             vec3(0.045, 0.125, 0.075),
             0.04,
             seat,
         );
-        m.block(vec3(-1.29, y, 1.06), vec3(0.04, 0.11, 0.05), 0.035, seat);
+        for x in b.rows {
+            m.block(
+                o + vec3(x - 0.31, y, 1.06),
+                vec3(0.04, 0.11, 0.05),
+                0.035,
+                seat,
+            );
+        }
     }
-    place(-0.98, 0.0, 0.62, m);
+    for x in b.rows {
+        place(*x, 0.0, 0.62, m);
+    }
     let up = vec3(-0.42, 0.0, 0.91).normalize();
-    let hub = vec3(0.38, 0.37, 0.88);
+    let hub = o + vec3(0.38, 0.37, 0.88);
     m.torus(hub, Vec3::Y, up, 0.175, 0.014, dark);
     m.tube(hub, hub + vec3(0.2, 0.0, -0.09), 0.045, 0.04, dark);
     m.tube(
@@ -1010,31 +1057,78 @@ fn bump(m: &mut Mesh) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vms_vehicle::VehicleKind;
 
-    #[test]
-    fn geometry_is_finite_and_indexed() {
-        let library = Library::new();
-        let count = (library.mesh.vertices.len() / STRIDE) as u32;
-        assert!(library.mesh.vertices.iter().all(|v| v.is_finite()));
-        assert!(library.mesh.indices.iter().all(|&i| i < count));
-        for v in library.mesh.vertices.as_chunks::<STRIDE>().0 {
+    fn check(mesh: &Mesh) {
+        let count = (mesh.vertices.len() / STRIDE) as u32;
+        assert!(mesh.vertices.iter().all(|v| v.is_finite()));
+        assert!(mesh.indices.iter().all(|&i| i < count));
+        for v in mesh.vertices.as_chunks::<STRIDE>().0 {
             assert!((Vec3::new(v[3], v[4], v[5]).length() - 1.0).abs() < 1e-3);
         }
     }
 
     #[test]
+    fn geometry_is_finite_and_indexed() {
+        check(&Library::new().mesh);
+        for kind in VehicleKind::ALL {
+            let b = Body::of(kind);
+            let car = Car::new(b, [0.4; 3]);
+            check(&car.mesh);
+            for v in car.mesh.vertices.as_chunks::<STRIDE>().0 {
+                assert!(v[0] > b.tail - 0.2 && v[0] < b.nose + 0.2, "{kind:?} {v:?}");
+                assert!(v[1].abs() < b.half_width() + 0.25, "{kind:?} {v:?}");
+                assert!(v[2] > 0.08 && v[2] < b.height() + 0.08, "{kind:?} {v:?}");
+                // Seats and dashboard stay below the skin; the cargo bed is open.
+                let (x, y, z) = (v[0], v[1].abs(), v[2]);
+                let belt = curve(b.belt, x) + 0.03;
+                if v[10] == Kind::Cabin as u32 as f32 && z > belt && x > b.look[8][1].max(-4.0) {
+                    let edge = curve(b.top, x) - curve(b.crown, x);
+                    let (roof, base) = (curve(b.roof, x), curve(b.width, x) - curve(b.inset, x));
+                    let side = ((y - roof) / (base - roof)).clamp(0.0, 1.0);
+                    assert!(z < mix(edge, belt, side), "{kind:?} {x} {y} {z}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shoulders_stay_below_the_roof_and_bonnet_edges() {
+        for kind in VehicleKind::ALL {
+            let b = Body::of(kind);
+            // The nose curls under on purpose; everywhere else an overlap would fold the skin.
+            for k in 0..=400 {
+                let x = mix(b.ends[0], 1.5, k as f32 / 400.0);
+                let gap = curve(b.top, x) - curve(b.crown, x) - curve(b.belt, x) - 0.03;
+                assert!(gap > 0.0, "{kind:?} {x} {gap}");
+            }
+        }
+    }
+
+    #[test]
     fn body_covers_the_tyres() {
-        let rows = stations();
-        let widest = |x: f32| {
-            (0..rows.len() * 4 - 3)
-                .flat_map(|u| (0..90).map(move |v| (u, v)))
-                .map(|(u, v)| body_point(&rows, u as f32 / 4.0, v as f32 / 5.0).0)
-                .filter(|p| (p.x - x).abs() < 0.05)
-                .map(|p| p.y)
-                .fold(0.0, f32::max)
-        };
-        for axle in [FRONT_AXLE, REAR_AXLE] {
-            assert!(widest(axle) > TRACK / 2.0 + 0.1125);
+        for kind in VehicleKind::ALL {
+            let b = Body::of(kind);
+            let rows = stations(b);
+            let widest = |x: f32| {
+                (0..rows.len() * 4 - 3)
+                    .flat_map(|u| (0..90).map(move |v| (u, v)))
+                    .map(|(u, v)| body_point(&rows, u as f32 / 4.0, v as f32 / 5.0).0)
+                    .filter(|p| (p.x - x).abs() < 0.05)
+                    .map(|p| p.y)
+                    .fold(0.0, f32::max)
+            };
+            let tyre = 0.5 * b.track + 0.1125 * Body::tyre(kind);
+            for axle in b.axle {
+                assert!(widest(axle) > tyre, "{kind:?}: {} {tyre}", widest(axle));
+            }
+            assert!(b.arch > b.wheel_radius + 0.04);
+            assert_eq!(
+                b.look[0],
+                [b.axle[0], b.axle[1], b.wheel_radius, b.arch],
+                "{kind:?}"
+            );
+            assert_eq!(b.look[10][..2], [b.nose, b.tail], "{kind:?}");
         }
     }
 }

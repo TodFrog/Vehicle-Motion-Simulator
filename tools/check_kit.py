@@ -16,12 +16,15 @@ import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from package_windows import (ADVANCED_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
+                             DRIVING_BENCHMARK, check_driving_benchmark,
                              MEX_MEMBER, MODEL_MEMBER, SIMULINK_BENCHMARK, VERSION,
                              check_benchmark, check_example_receipts, check_pe, check_simulink_benchmark, require)
 
 
 SUMS = "SHA256SUMS.txt"
 NOTICE_INDEX = "notices/dependencies.txt"
+DRIVING_EXAMPLE = "examples/full/driving.json"
+DRIVING_MODEL = "full-car-14@1.2.0"
 RUST_FILES = {"notices/rust/COPYRIGHT-library.html", *(f"notices/rust/licenses/{name}.txt"
               for name in ("MIT", "Apache-2.0", "Unicode-3.0"))}
 PAYLOAD = {"vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, "START_HERE.md", MEX_MEMBER, *DOCS,
@@ -193,10 +196,66 @@ def smoke_fit(root, invoke):
     trial = invoke("run", name)
     require(trial["status"] == "succeeded" and trial["plan_hash"] == result["case"]["plan_hash"],
             "Combined fitted case did not reproduce its plan")
-    return {"synthetic": True, "samples": trial["samples"], "plan_hash": trial["plan_hash"]}
+    driving_expected = json.loads((root / DRIVING_EXAMPLE).read_bytes())
+    require(driving_expected["vehicle"]["design"] and driving_expected["controls"]["program"],
+            "Driving fixture must exercise a catalog design and a control program")
+    fitted_driving = "fitted-driving.json"
+    driving_fit = fit("damper", "damper.csv", "--calibration-repeats", "1,2", "--validation-repeats", "3",
+                      "--axle", "rear", "--motion-ratio", "0.9", "--template", DRIVING_EXAMPLE,
+                      "--out-case", fitted_driving)
+    require(driving_fit["wheel_force_max_relative_difference"] < 1e-9, "Driving fit motion ratio mismatch")
+    driving_expected["vehicle"]["suspension"][1].update(driving_fit["wheel"])
+    require(json.loads((root / fitted_driving).read_bytes()) == driving_expected,
+            "Driving fit changed settings outside the rear damper")
+    driving = invoke("run", fitted_driving)
+    require(driving["status"] == "succeeded" and driving["samples"] == 2401
+            and driving_fit["case"]["model"] == DRIVING_MODEL
+            and driving["plan_hash"] == driving_fit["case"]["plan_hash"],
+            "Fitted driving case did not reproduce its plan")
+    return {"synthetic": True, "samples": trial["samples"], "plan_hash": trial["plan_hash"],
+            "driving": {"samples": driving["samples"], "plan_hash": driving["plan_hash"]}}
 
 
-def smoke(root, use_gpu, use_desktop, use_fit=False):
+def smoke_catalog(root, invoke):
+    catalog = invoke("catalog")
+    check_driving_benchmark((root / DRIVING_BENCHMARK).read_bytes(), catalog)
+    require(catalog["kind"] == "catalog" and catalog["model"] == DRIVING_MODEL
+            and catalog["data_origin"] == "synthetic", "Invalid catalog identity")
+    for name, count in (("vehicles", 6), ("scenarios", 50)):
+        rows = catalog[name]
+        require(len(rows) == len({row["id"] for row in rows}) == count
+                and all(row["id"] and row["title"] and row["description"] for row in rows),
+                f"Invalid catalog {name}")
+    path = "created-electric-suv.json"
+    create = invoke("create", "--scenario", "lane-single", "--vehicle", "suv",
+                    "--power", "electric", "--drive", "all", "--ride", "firm",
+                    "--front-suspension", "double_wishbone", "--rear-suspension", "multi_link",
+                    "--duration-s", "4", "--out", path)
+    case = json.loads((root / path).read_bytes())
+    design = {"kind": "suv", "power": "electric", "driven": "all", "ride": "firm",
+              "linkage": ["double_wishbone", "multi_link"]}
+    require(create["kind"] == "create" and create["status"] == "created" and create["model"] == DRIVING_MODEL
+            and case["case_id"] == create["case_id"] == "lane-single"
+            and case["vehicle"]["design"] == create["summary"]["design"] == design
+            and case["controls"]["program"]["steer_wave"],
+            "Created case did not preserve the electric AWD SUV and lane change")
+    plan = invoke("plan", path)
+    require(plan["status"] == "planned" and plan["model"] == DRIVING_MODEL
+            and plan["samples"] == create["summary"]["samples"] == 4001
+            and plan["plan_hash"] == create["plan_hash"], "Created case did not reproduce its plan")
+    run = invoke("run", path, "--plan-hash", plan["plan_hash"])
+    require(run["kind"] == "run" and run["status"] == "succeeded"
+            and run["samples"] == plan["samples"] and run["plan_hash"] == plan["plan_hash"],
+            "Created case did not complete its CPU run")
+    result = invoke("result", run["run_id"])
+    require(result["status"] == "succeeded" and result["model"] == DRIVING_MODEL
+            and result["run_id"] == run["run_id"] and result["plan_hash"] == plan["plan_hash"]
+            and result["samples"] == plan["samples"], "Created case did not produce a verified result")
+    return {"vehicles": len(catalog["vehicles"]), "scenarios": len(catalog["scenarios"]), "design": design,
+            "run_id": run["run_id"], "samples": run["samples"], "plan_hash": run["plan_hash"]}
+
+
+def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
     def invoke(*args):
         proc = subprocess.run([root / "vms.exe", *args, "--json"], cwd=root,
                               capture_output=True, timeout=100)
@@ -217,6 +276,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False):
                              digest(root / MEX_MEMBER), digest(root / MODEL_MEMBER))
     report["simulink_receipt_matches"] = True
     report["components"] = smoke_components(root)
+    report["catalog"] = smoke_catalog(root, invoke)
     if use_fit:
         report["fit"] = smoke_fit(root, invoke)
     # The packaged examples must round-trip as cases even when the source
@@ -234,6 +294,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False):
         ("quarter", "examples/quarter/bump.json", "quarter-car-2@0.1.0", 10, 2401, "summary.json"),
         ("full", "examples/full/bump.json", "full-car-14@1.0.0", 72, 2401, "full-summary.json"),
         ("advanced", "examples/full/advanced.json", "full-car-14@1.1.0", 80, 4801, None),
+        ("driving", DRIVING_EXAMPLE, DRIVING_MODEL, 80, 2401, None),
     )
     for case, example, model, columns, expected, sample_summary in fixtures:
         run = invoke("run", example)
@@ -252,7 +313,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False):
             rows = csv.reader(data)
             header = next(rows)
             require(len(header) == len(set(header)) == columns and header[0] == "time_s", f"Invalid {case} header")
-            if case == "advanced":
+            if case in ("advanced", "driving"):
                 require(header[-8:] == [f"{wheel}_tire_u{axis}_m" for axis in ("x", "y")
                                         for wheel in ("fl", "fr", "rl", "rr")], "Unexpected tire state columns")
             samples = 0
@@ -339,14 +400,16 @@ def smoke(root, use_gpu, use_desktop, use_fit=False):
         exercise_sweep("advanced_" + backend, template,
                        ("/speed_kmh=36,54", "/vehicle/suspension/0/spring_n_per_m=26000,36000",
                         "/vehicle/tire/1/stiffness_y=12,18"), 8, backend)
+        exercise_sweep("driving_" + backend, DRIVING_EXAMPLE,
+                       ("/vehicle/damping_scale=0.85,1,1.15",), 3, backend)
 
     if use_desktop:
         capture = root / "workbench-smoke.png"
         startup = subprocess.STARTUPINFO()
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
-        def replay(name, output):
-            proc = subprocess.run([root / "VMS-Desktop.exe", "--run-id", report[name]["run_id"],
+        def capture_desktop(output, *args):
+            proc = subprocess.run([root / "VMS-Desktop.exe", *args,
                                    "--capture", output, "--runs-dir", "runs", "--time", "0.71"], cwd=root,
                                   startupinfo=startup, capture_output=True, timeout=100)
             require(proc.returncode == 0, f"Desktop capture failed: {proc.stderr.decode('utf-8', errors='replace')}")
@@ -356,8 +419,67 @@ def smoke(root, use_gpu, use_desktop, use_fit=False):
             width, height = struct.unpack_from(">II", header, 16)
             require(width > 0 and height > 0, "Empty desktop capture")
             return {"width": width, "height": height, "sha256": digest(output)}
+
+        def replay(name, output):
+            return capture_desktop(output, "--run-id", report[name]["run_id"])
+
         report["desktop"] = replay("full", capture)
         report["advanced_desktop"] = replay("advanced", root / "profile-smoke.png")
+        report["driving_desktop"] = replay("catalog", root / "driving-smoke.png")
+        # Run both binaries independently. The GUI may use a different build profile.
+        # Verify the complete time series and input identity, not a plot of a CLI trace.
+        def compare_run(key, cli_run_id, *arguments):
+            before = set((root / "runs").glob("*/manifest.json"))
+            frame = capture_desktop(root / f"{key}-new.png", *arguments, "--exercise", "run")
+            added = set((root / "runs").glob("*/manifest.json")) - before
+            require(len(added) == 1, f"Expected one new desktop run for {key}")
+            gui_id = added.pop().parent.name
+            new = invoke("result", gui_id)
+            ref = invoke("result", cli_run_id)
+            require(new["status"] == "succeeded" and new["run_id"] == gui_id
+                    and all(new[k] == ref[k] for k in ("model", "plan_hash", "samples", "signals_sha256", "summary")),
+                    f"Desktop output differs from the CLI for {key}")
+            return {"run_id": gui_id, "samples": new["samples"], "signals_sha256": new["signals_sha256"],
+                    "matches_cli": True, "frame": frame}
+
+        report["desktop_runs"] = {}
+        for key, source in [("catalog", "created-electric-suv.json"), ("advanced", template),
+                            ("driving", DRIVING_EXAMPLE)]:
+            report["desktop_runs"][key] = compare_run(key, report[key]["run_id"], "--case", source)
+
+        if all_scenarios:
+            # Independent selection paths: no case file is passed to the desktop.
+            # Rotate the six cars and two viewport sizes over the catalog.
+            library = invoke("catalog")
+            cars = [v["id"] for v in library["vehicles"]]
+            # Regenerate the precise model, controls, seed and profile that
+            # produced every row of the hardware audit with the packaged CLI.
+            audit = json.loads((root / DRIVING_BENCHMARK).read_bytes())
+            for index, row in enumerate(audit["comparisons"]):
+                c = row["case"]
+                d = c["design"]
+                sample = invoke("create", "--scenario", c["scenario"], "--vehicle", d["kind"],
+                                "--drive", d["driven"], "--power", d["power"],
+                                "--out", f"hardware-case-{index}.json")
+                require(sample["plan_hash"] == c["case_hash"] and sample["summary"]["design"] == d,
+                        f"Packaged CLI does not match driving trial {index}")
+            report["driving_plans_checked"] = len(audit["comparisons"])
+            report["desktop_scenarios"] = {}
+            for i, case in enumerate(library["scenarios"]):
+                scenario = case["id"]
+                car = cars[i % len(cars)]
+                choice = ["--scenario", scenario, "--vehicle", car]
+                source = f"trial-{i}.json"
+                created = invoke("create", *choice, "--out", source)
+                cli_run = invoke("run", source, "--plan-hash", created["plan_hash"])
+                size = ["--width", "1060", "--height", "680"] if i % 2 else []
+                checked = compare_run(f"trial-{i}", cli_run["run_id"], *choice, *size)
+                report["desktop_scenarios"][scenario] = {"vehicle": car, **checked}
+        report["vehicle_selector"] = capture_desktop(root / "vehicle-selector.png", "--fresh",
+                                                     "--vehicle", "suv", "--scenario", "lane-single",
+                                                     "--panel", "vehicles")
+        require(report["driving_desktop"]["sha256"] != report["vehicle_selector"]["sha256"],
+                "Vehicle selector capture unexpectedly matches the driving replay")
         require(report["desktop"]["sha256"] != report["advanced_desktop"]["sha256"],
                 "Unexpected identical basic and advanced replays")
         # Failed automation must not silently run the default case.
@@ -376,13 +498,15 @@ def main():
     parser.add_argument("kit", type=Path)
     parser.add_argument("--gpu", action="store_true", help="exercise explicit GPU sweep and CPU rechecks")
     parser.add_argument("--desktop", action="store_true", help="exercise native replay and viewport capture")
+    parser.add_argument("--all-scenarios", action="store_true",
+                        help="also compare every desktop scenario with CLI create and run, rotating all six cars")
     parser.add_argument("--fit", action="store_true", help="exercise optional tire and damper fits (NumPy, SciPy)")
     args = parser.parse_args()
     try:
         with TemporaryDirectory(prefix="vms-win64-check-") as work:
             root = Path(work)
             report = unpack(args.kit, root)
-            report.update(smoke(root, args.gpu, args.desktop, args.fit))
+            report.update(smoke(root, args.gpu, args.desktop or args.all_scenarios, args.fit, args.all_scenarios))
         print(json.dumps({"status": "passed", **report}, indent=2, allow_nan=False))
         return 0
     except (OSError, ValueError, KeyError, TypeError, StopIteration, csv.Error, BadZipFile,

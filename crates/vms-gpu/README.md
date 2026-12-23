@@ -45,7 +45,7 @@ in magnitude. An active damped bump or rebound stop may penetrate at most
 0.10 m past its gap. The shader allows a relative rounding margin of 1e-6
 on these comparisons. The CPU uses 1e-9 for road travel and no margin for
 stop depth. Near either boundary, verify the full batch on CPU. GPU runs
-normally recheck only a sample. Both W-method implementations check
+through 10 s normally recheck only a sample. Both W-method implementations check
 accepted internal states using the outer step for the profile guard.
 Rounding and split decisions can differ near either boundary.
 
@@ -67,9 +67,21 @@ and brake transitions can amplify small differences. Drivers can differ in
 trigonometric approximations and fused operations. Neither bitwise agreement
 nor a global error bound is claimed.
 
-The f32 backend deliberately limits a run to 100–1000 µs per tick, 40,000
-ticks and 10 s. These are engineering limits on accumulated rounding, not
-stability guarantees. At 10 s the time grid spacing in f32 is below 1 µs.
+The f32 full-car backend limits a run to 100–1000 µs per tick, 40,000
+ticks and 15 s. These engineering limits control accumulated rounding.
+They do not guarantee stability. Through 15 s the spacing of adjacent f32
+times remains below 1 µs. It doubles at 16 s. A 13 s run needs a step
+of at least 325 µs to fit the tick limit, and 15 s needs at least 375 µs.
+
+For full-car batches longer than 10 s, automatic dispatch goes directly to
+CPU f64. Explicit GPU dispatch checks every result against CPU f64 before
+ranking. An incomplete or out-of-tolerance batch fails. Benchmark mode compares
+every case on every pass, reporting discrepancies for diagnosis. Its speed
+ratios compare separate backend passes and exclude the compulsory CPU pass
+in an explicit GPU run. Use the dispatcher's elapsed time for end-to-end cost.
+The low-level shader API returns unaudited trajectories. User-facing callers
+must use the compute dispatcher. Quarter-car limits are separate.
+
 The kernel carries a small residual across ticks and dispatches for X, Y,
 horizontal velocities and wheel angles. The coarse and residual parts are
 recombined at each evaluation. The binary carry grids (1/32 m, 1/32 m/s

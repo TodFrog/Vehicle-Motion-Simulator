@@ -113,7 +113,7 @@ impl Packet {
         rows[27] = [
             f64::from(p.tire.is_some()),
             f64::from(p.suspension.is_some()),
-            0.,
+            f64::from(c.program.is_some()),
             0.,
         ];
         if rows

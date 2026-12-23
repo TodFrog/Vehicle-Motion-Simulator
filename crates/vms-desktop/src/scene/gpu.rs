@@ -1,7 +1,12 @@
 //! Offscreen wgpu renderer: two shadow cascades, then a multisampled colour pass.
-use super::mesh::{Library, STRIDE};
+use super::{
+    body::{Body, LOOK},
+    mesh::{Car, Library, Mesh, STRIDE},
+    road::{Road, Row},
+};
 use glam::{Mat4, Vec3, Vec4};
 use std::ops::Range;
+use vms_vehicle::VehicleKind;
 use wgpu::util::DeviceExt;
 
 pub const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -27,10 +32,13 @@ pub struct Frame {
     pub car: Vec4,
     pub fit: Vec4,
     pub model: [Mat4; MODELS],
+    pub look: [[f32; 4]; LOOK],
+    pub area: Vec4,
+    pub road: Vec4,
 }
 
 impl Frame {
-    const LEN: usize = 16 * (3 + MODELS) + 4 * 9;
+    const LEN: usize = 16 * (3 + MODELS) + 4 * (11 + LOOK);
     fn floats(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(Self::LEN);
         out.extend(self.view_proj.to_cols_array());
@@ -46,6 +54,9 @@ impl Frame {
         self.model
             .iter()
             .for_each(|m| out.extend(m.to_cols_array()));
+        out.extend(self.look.as_flattened());
+        out.extend(self.area.to_array());
+        out.extend(self.road.to_array());
         out
     }
 }
@@ -58,10 +69,60 @@ struct Target {
     view: wgpu::TextureView,
 }
 
-pub struct Renderer {
-    library: Library,
+struct Buffers {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
+}
+
+impl Buffers {
+    fn new(device: &wgpu::Device, label: &str, mesh: &Mesh) -> Self {
+        let buffer = |contents: &[u8], usage| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents,
+                usage,
+            })
+        };
+        Self {
+            vertices: buffer(
+                bytemuck::cast_slice(&mesh.vertices),
+                wgpu::BufferUsages::VERTEX,
+            ),
+            indices: buffer(
+                bytemuck::cast_slice(&mesh.indices),
+                wgpu::BufferUsages::INDEX,
+            ),
+        }
+    }
+    fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+    }
+}
+
+struct Vehicle {
+    kind: VehicleKind,
+    buffers: Buffers,
+    shell: Range<u32>,
+    fittings: Range<u32>,
+}
+
+/// Uneven road. Each instance is the piece between two neighbouring rows, so the same buffer is
+/// bound twice, one row apart, and nothing is rebuilt between frames.
+struct Surface {
+    fine: wgpu::Buffer,
+    coarse: wgpu::Buffer,
+}
+
+/// Quads across the road, as in `vs_road`.
+const ROAD_VERTICES: u32 = 17 * 6;
+
+pub struct Renderer {
+    surface: Option<Surface>,
+    uneven: wgpu::RenderPipeline,
+    library: Library,
+    common: Buffers,
+    car: Option<Vehicle>,
     slots: wgpu::Buffer,
     globals: wgpu::Buffer,
     globals_group: wgpu::BindGroup,
@@ -77,30 +138,14 @@ pub struct Renderer {
 impl Renderer {
     pub fn new(device: &wgpu::Device) -> Self {
         let mut library = Library::new();
-        let buffer = |label, contents: &[u8], usage| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage,
-            })
-        };
-        let vertices = buffer(
-            "scene vertices",
-            bytemuck::cast_slice(&library.mesh.vertices),
-            wgpu::BufferUsages::VERTEX,
-        );
-        let indices = buffer(
-            "scene indices",
-            bytemuck::cast_slice(&library.mesh.indices),
-            wgpu::BufferUsages::INDEX,
-        );
+        let common = Buffers::new(device, "scene parts", &library.mesh);
         library.mesh = Default::default();
         // Model slots come from an instance buffer: `instance_index` ignored the first instance on DX12.
-        let slots = buffer(
-            "scene slots",
-            bytemuck::cast_slice(&std::array::from_fn::<u32, MODELS, _>(|k| k as u32)),
-            wgpu::BufferUsages::VERTEX,
-        );
+        let slots = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene slots"),
+            contents: bytemuck::cast_slice(&std::array::from_fn::<u32, MODELS, _>(|k| k as u32)),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene globals"),
             size: (Frame::LEN * 4) as u64,
@@ -221,6 +266,14 @@ impl Renderer {
                 attributes: &slot,
             },
         ];
+        let row = (Row::LEN * 4) as u64;
+        let from = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2];
+        let to = wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x2];
+        let rows = [&from, &to].map(|attributes| wgpu::VertexBufferLayout {
+            array_stride: row,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes,
+        });
         let pipeline = |vertex: &str, fragment: &str, pass: Pass| {
             let color = [Some(wgpu::ColorTargetState {
                 format: COLOR,
@@ -237,7 +290,11 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some(vertex),
                     compilation_options: Default::default(),
-                    buffers: if pass == Pass::Sky { &[] } else { &geometry },
+                    buffers: match pass {
+                        Pass::Sky => &[],
+                        Pass::Road => &rows,
+                        _ => &geometry,
+                    },
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
@@ -248,7 +305,7 @@ impl Renderer {
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: matches!(pass, Pass::Shadow | Pass::Opaque),
+                    depth_write_enabled: matches!(pass, Pass::Shadow | Pass::Opaque | Pass::Road),
                     // The colour pass uses reversed depth for even precision over the long road.
                     depth_compare: match pass {
                         Pass::Shadow => wgpu::CompareFunction::Less,
@@ -279,11 +336,13 @@ impl Renderer {
             shadow: ["vs_shadow_near", "vs_shadow_far"]
                 .map(|entry| pipeline(entry, "fs_shadow", Pass::Shadow)),
             sky: pipeline("vs_sky", "fs_sky", Pass::Sky),
+            surface: None,
+            uneven: pipeline("vs_road", "fs_main", Pass::Road),
             opaque: pipeline("vs_main", "fs_main", Pass::Opaque),
             glass: pipeline("vs_main", "fs_glass", Pass::Glass),
             library,
-            vertices,
-            indices,
+            common,
+            car: None,
             slots,
             globals,
             globals_group,
@@ -291,6 +350,42 @@ impl Renderer {
             shadow_layers,
             target: None,
         }
+    }
+
+    /// Builds the body of this kind and drops the previous one. Does nothing if it is already loaded.
+    pub fn set_vehicle(&mut self, device: &wgpu::Device, kind: VehicleKind, paint: [f32; 3]) {
+        if self.car.as_ref().is_some_and(|c| c.kind == kind) {
+            return;
+        }
+        let car = Car::new(Body::of(kind), paint);
+        self.car = Some(Vehicle {
+            kind,
+            buffers: Buffers::new(device, "scene body", &car.mesh),
+            shell: car.shell,
+            fittings: car.fittings,
+        });
+    }
+
+    /// Uploads the uneven road once per run, or removes it.
+    pub fn set_road(&mut self, device: &wgpu::Device, road: Option<&Road>) {
+        self.surface = road.map(|road| {
+            let buffer = |rows: Vec<f32>| {
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("scene road"),
+                    contents: bytemuck::cast_slice(&rows),
+                    usage: wgpu::BufferUsages::VERTEX,
+                })
+            };
+            Surface {
+                fine: buffer(road.rows.iter().flat_map(Row::floats).collect()),
+                coarse: buffer(
+                    road.coarse
+                        .iter()
+                        .flat_map(|&k| road.rows[k as usize].floats())
+                        .collect(),
+                ),
+            }
+        });
     }
 
     /// Makes sure the target has this size. Returns true when a new output texture was created.
@@ -333,13 +428,21 @@ impl Renderer {
         self.target.as_ref().map(|t| (&t.output, &t.view))
     }
 
-    pub fn render(&self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &Frame) {
+    pub fn render(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        frame: &Frame,
+        road: Option<&Road>,
+    ) {
         let Some(target) = &self.target else { return };
         queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&frame.floats()));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("scene"),
         });
         let l = &self.library;
+        // The proving ground has no barriers, trees or buildings that a turning car could cross.
+        let open = frame.bump.w > 0.5;
         for layer in 0..2 {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("scene shadow"),
@@ -354,7 +457,7 @@ impl Renderer {
             });
             self.bind(&mut pass, &self.shadow[layer]);
             self.vehicle(&mut pass);
-            if layer == 1 {
+            if layer == 1 && !open {
                 pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
             }
         }
@@ -384,13 +487,33 @@ impl Renderer {
             if frame.bump.z > 0.0 {
                 pass.draw_indexed(l.bump.clone(), 0, 0..1);
             }
-            pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
+            if !open {
+                pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
+            }
             pass.draw_indexed(l.ground.clone(), 0, 0..1);
+            if let (Some(surface), Some(road)) = (&self.surface, road) {
+                pass.set_pipeline(&self.uneven);
+                let [behind, near, ahead] = road.parts(frame.eye.x);
+                for (rows, part) in [
+                    (&surface.coarse, behind),
+                    (&surface.fine, near),
+                    (&surface.coarse, ahead),
+                ] {
+                    pass.set_vertex_buffer(0, rows.slice(..));
+                    pass.set_vertex_buffer(1, rows.slice((Row::LEN * 4) as u64..));
+                    pass.draw(0..ROAD_VERTICES, part);
+                }
+                // The glass pass reads the slots again.
+                pass.set_vertex_buffer(1, self.slots.slice(..));
+            }
             // The sky sits at the cleared far depth, so it only shades uncovered samples.
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.glass);
-            pass.draw_indexed(l.shell.clone(), 0, 1..2);
+            if let Some(car) = &self.car {
+                car.buffers.bind(&mut pass);
+                pass.draw_indexed(car.shell.clone(), 0, 1..2);
+            }
         }
         queue.submit([encoder.finish()]);
     }
@@ -398,15 +521,18 @@ impl Renderer {
     fn bind(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline) {
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.globals_group, &[]);
-        pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_vertex_buffer(1, self.slots.slice(..));
-        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        self.common.bind(pass);
     }
 
     fn vehicle(&self, pass: &mut wgpu::RenderPass<'_>) {
         let l = &self.library;
-        pass.draw_indexed(l.shell.clone(), 0, 1..2);
-        pass.draw_indexed(l.fittings.clone(), 0, 1..2);
+        if let Some(car) = &self.car {
+            car.buffers.bind(pass);
+            pass.draw_indexed(car.shell.clone(), 0, 1..2);
+            pass.draw_indexed(car.fittings.clone(), 0, 1..2);
+            self.common.bind(pass);
+        }
         pass.draw_indexed(l.wheel.clone(), 0, 2..6);
         pass.draw_indexed(l.caliper.clone(), 0, 6..10);
     }
@@ -414,6 +540,7 @@ impl Renderer {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Pass {
+    Road,
     Shadow,
     Sky,
     Opaque,

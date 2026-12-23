@@ -1,12 +1,27 @@
 //! Camera and vehicle state to renderer matrices.
 use super::gpu::{Frame, MODELS};
-use super::mesh::{CHUNK, TRACK, WHEEL_RADIUS};
-use glam::{Mat4, Vec3, Vec4, vec2, vec3, vec4};
+use super::{
+    body::Body,
+    mesh::{CHUNK, WHEEL_RADIUS},
+    road::{LIP, SKIRT},
+};
+use glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec3, vec4};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 /// Vehicle placement in the 14-DOF model's coordinates.
 #[derive(Clone, Copy)]
 pub struct Pose {
+    pub body: &'static Body,
+    /// Tyre width relative to the wheel mesh.
+    pub tyre: f32,
+    /// Open proving ground instead of the straight road.
+    pub open: bool,
+    /// Highest point of the road surface, which the camera must stay above.
+    pub highest: f32,
+    /// First and last x, right and left edge of the uneven road.
+    pub area: [f32; 4],
+    /// Half width of the slope between the two road sides, or zero without an uneven road.
+    pub blend: f32,
     pub x: f32,
     pub y: f32,
     pub heave: f32,
@@ -15,8 +30,8 @@ pub struct Pose {
     pub yaw: f32,
     pub wheel_z: [f32; 4],
     pub wheel_angle: [f32; 4],
-    pub front_steer: f32,
-    pub rear_steer: f32,
+    /// Per wheel: front left, front right, rear left, rear right.
+    pub steer: [f32; 4],
     pub front_axle: f32,
     pub rear_axle: f32,
     pub track: f32,
@@ -69,7 +84,7 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
     let back = base.transform_vector3(vec3(ce * ca, ce * sa, se));
     let target = base.transform_point3(camera.target);
     let mut eye = target + back * camera.distance;
-    eye.z = eye.z.max(0.12);
+    eye.z = eye.z.max(0.12 + pose.highest);
     let forward = (target - eye).normalize();
     // The azimuth defines the horizon, so looking straight down stays well defined.
     let right = base.transform_vector3(vec3(-sa, ca, 0.0));
@@ -106,10 +121,10 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
     let drop = pose.cg_height - pose.wheel_radius;
     let scale = pose.wheel_radius / WHEEL_RADIUS;
     for k in 0..4 {
-        let (axle, steer) = if k < 2 {
-            (pose.front_axle, pose.front_steer)
+        let axle = if k < 2 {
+            pose.front_axle
         } else {
-            (pose.rear_axle, pose.rear_steer)
+            pose.rear_axle
         };
         let left = k % 2 == 0;
         let y = if left { 0.5 } else { -0.5 } * pose.track;
@@ -121,8 +136,8 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
                 pose.wheel_radius + pose.wheel_z[k],
             ))
             * Mat4::from_rotation_x(pose.roll)
-            * Mat4::from_rotation_z(steer);
-        let size = Mat4::from_scale(Vec3::splat(scale));
+            * Mat4::from_rotation_z(pose.steer[k]);
+        let size = Mat4::from_scale(vec3(scale, pose.tyre, scale));
         // The wheel mesh faces left; the right side is turned around.
         let (face, mirror) = if left {
             (Mat4::IDENTITY, Mat4::IDENTITY)
@@ -159,15 +174,49 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
         up: up * tangent,
         forward,
         sun,
-        bump: vec4(pose.bump[0], pose.bump[1].max(1e-3), pose.bump[2], 0.0),
-        bump_y: vec4(pose.bump[3], pose.bump[4], 0.0, 0.0),
+        bump: vec4(
+            pose.bump[0],
+            pose.bump[1].max(1e-3),
+            pose.bump[2],
+            f32::from(u8::from(pose.open)),
+        ),
+        bump_y: vec4(pose.bump[3], pose.bump[4], pose.track, 0.0),
         car: vec4(pose.x, pose.y, pose.yaw.cos(), pose.yaw.sin()),
         fit: Vec4::new(
             pose.front_axle,
             pose.rear_axle,
-            pose.track / TRACK,
-            pose.wheel_radius - WHEEL_RADIUS,
+            pose.track / pose.body.track,
+            pose.wheel_radius - pose.body.wheel_radius,
         ),
         model,
+        look: pose.body.look,
+        area: Vec4::from(pose.area),
+        road: vec4(pose.blend, SKIRT, LIP, 0.0),
     }
+}
+
+/// Whether the view ray through `at` meets the vehicle. `at` runs from -1 to 1, right and up.
+pub fn hit(pose: &Pose, frame: &Frame, at: Vec2) -> bool {
+    let b = pose.body;
+    let inverse = frame.model[1].inverse();
+    let eye = inverse.transform_point3(frame.eye);
+    let ray = inverse.transform_vector3(frame.forward + frame.right * at.x + frame.up * at.y);
+    let fit = |x| b.fit(x, pose.front_axle, pose.rear_axle);
+    let lift = pose.wheel_radius - b.wheel_radius;
+    let half = b.half_width() * pose.track / b.track;
+    let [rear, front] = b.cabin_span();
+    let lower = (
+        vec3(fit(b.tail), -half, 0.0),
+        vec3(fit(b.nose), half, b.belt_height() + lift),
+    );
+    // The windscreen leans, so the upper box stops short of the cowl.
+    let upper = (
+        vec3(fit(rear), -0.8 * half, 0.5),
+        vec3(fit(front - 0.3), 0.8 * half, b.height() + lift),
+    );
+    [lower, upper].into_iter().any(|(low, high)| {
+        let (a, c) = ((low - eye) / ray, (high - eye) / ray);
+        let (near, far) = (a.min(c).max_element(), a.max(c).min_element());
+        far >= near.max(0.0)
+    })
 }

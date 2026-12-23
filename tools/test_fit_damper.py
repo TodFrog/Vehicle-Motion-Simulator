@@ -15,6 +15,7 @@ from unittest import mock
 import fit_damper as fd
 
 TEMPLATE = fd.ROOT / "examples/full/advanced.json"
+DRIVING = fd.ROOT / "examples/full/driving.json"
 
 
 def force(c, side, speed):
@@ -100,6 +101,67 @@ class FitDamper(unittest.TestCase):
         self.assertEqual(both, base)
         self.assertEqual(TEMPLATE.read_bytes(), original)
 
+    def created(self, name, *options):
+        """A catalog case, written by the program itself."""
+        path = self.dir / name
+        report = fd.call([fd.program(None, "vms", "vms"), "create", *options, "--out", path, "--json"])
+        self.assertEqual(report["model"], "full-car-14@1.2.0")
+        return path
+
+    def assert_only_the_damper_changed(self, template, axle):
+        original = template.read_bytes()
+        name = f"fitted-{template.stem}-{axle}.json"
+        code, report = self.fit(name, axle=axle, template=template)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(template.read_bytes(), original)
+        index = ("front", "rear").index(axle)
+        before, after = json.loads(original), json.loads((self.dir / name).read_bytes())
+        self.assertEqual({key: after["vehicle"]["suspension"][index][key] for key in fd.EXAMPLE}, report["wheel"])
+        vms = fd.program(None, "vms", "vms")
+        resolved = [fd.call([vms, "plan", "-"], case)["input"] for case in (before, after)]
+        for old, new in ((before, after), resolved):
+            for key in fd.EXAMPLE:
+                self.assertNotEqual(old["vehicle"]["suspension"][index].pop(key),
+                                    new["vehicle"]["suspension"][index].pop(key))
+            self.assertEqual(old, new)
+        self.assertEqual(report["case"]["model"], "full-car-14@1.2.0")
+        self.assertEqual(report["case"]["case_id"], before["case_id"])
+        self.assertEqual(report["case"]["changed"], [f"/vehicle/suspension/{index}/{key}" for key in report["wheel"]])
+        return self.dir / name
+
+    def test_driving_case_keeps_the_vehicle_and_the_commands(self):
+        front = self.assert_only_the_damper_changed(DRIVING, "front")
+        self.assert_only_the_damper_changed(front, "rear")
+
+    def test_catalog_cases_keep_design_scenario_and_edits(self):
+        # Steering, a road profile, and different grip on the two sides.
+        for scenario, options in (
+                ("lane-double", ("--vehicle", "suv", "--ride", "firm", "--power", "electric", "--drive", "rear")),
+                ("rough-broken", ("--vehicle", "pickup", "--seed", "9007199254740993")),
+                ("split-brake", ("--vehicle", "hatchback", "--speed-kmh", "47.3", "--duration-s", "3.7"))):
+            with self.subTest(scenario):
+                path = self.created(f"{scenario}.json", "--scenario", scenario, *options)
+                case = json.loads(path.read_text(encoding="utf-8"))
+                case["vehicle"]["sprung_mass_kg"] += 12.345678901234567
+                case["vehicle"]["suspension"][0]["spring_n_per_m"] *= 1.0123456789
+                case["vehicle"]["suspension"][1]["anti_roll_n_per_m"] += 0.1
+                edited = self.dir / f"{scenario}-edited.json"
+                edited.write_text(json.dumps(case), encoding="utf-8")
+                self.assert_only_the_damper_changed(edited, "front")
+                self.assert_only_the_damper_changed(edited, "rear")
+
+    def test_a_change_outside_the_damper_is_never_saved(self):
+        real = json.dumps
+
+        def altered(value, **options):
+            if "indent" in options and "vehicle" in value:
+                value = json.loads(real(value))
+                value["controls"]["front_steer_deg"] += 1e-9
+            return real(value, **options)
+
+        with mock.patch.object(fd.json, "dumps", altered):
+            self.rejected("changed outside the damper", template=DRIVING)
+
     def test_validation_repeats_never_change_the_coefficients(self):
         _, first = self.fit("a.json")
         rows = [r[:2] + [str(float(f) * 1.4) for f in r[2:]] if r[0] == "3" else r for r in self.rows]
@@ -135,6 +197,12 @@ class FitDamper(unittest.TestCase):
             self.rejected("motion-ratio", motion_ratio=ratio)
         self.rejected("axle", axle="left")
         self.rejected("full-car-14@1.1.0", template=fd.ROOT / "examples/full/bump.json")
+        for version in ("1.0.0", "1.3.0"):
+            case = json.loads(DRIVING.read_text(encoding="utf-8"))
+            case["model"]["version"] = version
+            other = self.dir / "other.json"
+            other.write_text(json.dumps(case), encoding="utf-8")
+            self.rejected("full-car-14@1.1.0 or full-car-14@1.2.0", template=other)
         self.rejected("cannot read the template", template=self.dir / "none.json")
         case = json.loads(TEMPLATE.read_text(encoding="utf-8"))
         del case["vehicle"]["suspension"]

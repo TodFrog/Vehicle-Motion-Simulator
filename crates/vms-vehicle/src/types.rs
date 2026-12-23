@@ -55,6 +55,13 @@ pub mod idx {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Params {
+    /// Catalog source and drive selection. Expanded physical values are authoritative.
+    #[serde(
+        default,
+        deserialize_with = "provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub design: Option<crate::catalog::Design>,
     /// Sprung-mass centre of gravity to front axle.
     pub a_m: f64,
     /// Sprung-mass centre of gravity to rear axle.
@@ -108,6 +115,7 @@ pub struct Params {
 impl Default for Params {
     fn default() -> Self {
         Self {
+            design: None,
             a_m: 1.2,
             b_m: 1.6,
             track_m: 1.6,
@@ -166,10 +174,17 @@ impl Default for Road {
     }
 }
 
-/// Open-loop commands, all scaled by one smooth ramp. Torques are per wheel.
+/// Open-loop commands. Without a program they share one smooth ramp.
+/// Torques are per wheel.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Controls {
+    #[serde(
+        default,
+        deserialize_with = "provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub program: Option<crate::wave::Program>,
     /// Road-wheel angle, positive left.
     pub front_steer_deg: f64,
     pub rear_steer_deg: f64,
@@ -185,6 +200,7 @@ pub struct Controls {
 impl Default for Controls {
     fn default() -> Self {
         Self {
+            program: None,
             front_steer_deg: 0.0,
             rear_steer_deg: 0.0,
             front_drive_nm: 0.0,

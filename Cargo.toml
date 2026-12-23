@@ -9,7 +9,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "0.3.0"
+version = "0.4.0"
 publish = false
 license = "MIT"
 
@@ -31,3 +31,13 @@ rayon = "1.10"
 
 [profile.release]
 lto = false
+
+# Native desktop distribution. Keep the solver at release optimization,
+# and reduce code duplication across the GUI and graphics dependencies.
+[profile.compact]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+
+[profile.compact.package."*"]
+opt-level = "s"

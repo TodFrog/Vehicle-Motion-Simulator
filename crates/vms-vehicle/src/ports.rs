@@ -2,10 +2,11 @@
 //! file dependencies. All corner arrays use front-left, front-right,
 //! rear-left, rear-right order.
 
-use crate::{Input, Observations, Params, profile::Profile, validate, validate_rk4};
+use crate::{Input, Observations, Params, profile::Profile, validate, validate_rk4, wave::Program};
 use std::f64::consts::FRAC_PI_4;
 
-/// Direct wheel commands bypass the open-loop ramp in the case.
+/// Direct wheel commands bypass the open-loop commands in the case. The grip
+/// under each side still follows `Program`, because it belongs to the road.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Commands {
     pub steer_rad: [f64; 4],
@@ -103,6 +104,12 @@ impl Environment<'_> {
             check("brake_nm", &c.brake_nm, 0., 20_000.)?;
             effective.controls = crate::Controls {
                 brake_nm: c.brake_nm.into_iter().fold(0., f64::max),
+                // Keep the road. The bypassed waves and pedal do not matter.
+                program: input.controls.program.map(|p| Program {
+                    grip: p.grip,
+                    grip_after: p.grip_after,
+                    ..Default::default()
+                }),
                 ..Default::default()
             };
         }

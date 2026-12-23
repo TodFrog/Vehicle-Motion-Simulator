@@ -10,6 +10,7 @@ name = "vms"
 path = "src/main.rs"
 
 [dependencies]
+vms-vehicle.workspace = true
 clap = { version = "4", features = ["derive"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -173,6 +173,9 @@ pub fn button(
         ui.interact(r, ui.id().with(id), Sense::hover())
     };
     let hover = response.hovered() && enabled;
+    response.widget_info(|| {
+        WidgetInfo::labeled(WidgetType::Button, enabled && ui.is_enabled(), title.trim())
+    });
     let (fill, fg) = if !enabled {
         (RAISED, DIM)
     } else if primary {

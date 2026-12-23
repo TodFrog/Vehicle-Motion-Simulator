@@ -1,4 +1,4 @@
-"""Fit a measured damper and put it into one axle of a full-car-14@1.1.0 case.
+"""Fit a measured damper and put it into one axle of a full-car-14 1.1.0 or 1.2.0 case.
 
 The component bench does the fit. This tool separates the repeats, converts the
 damper coefficients to the wheel with your motion ratio, checks the result with
@@ -23,6 +23,7 @@ SIGN = {"compression": 1, "rebound": -1}
 COLUMNS = ["test_repeat", "speed_mps", *FORCE.values()]
 # The layout written by tools/extract_components.py. Note rebound before compression.
 EXTRACTED = ["test_repeat", "source_cycle", "speed_mps", FORCE["rebound"], FORCE["compression"], "role"]
+MODELS = ("full-car-14@1.1.0", "full-car-14@1.2.0")
 ROLES = ("calibration", "validation")
 NAMES = ("low_n_s_per_m", "high_n_s_per_m", "knee_mps")
 MAX_SPEED, MAX_FORCE, MIN_TOP_FORCE = 10.0, 1e6, 10.0
@@ -164,10 +165,17 @@ def unique(pairs):
     return dict(pairs)
 
 
+def without(case, index, names):
+    """The case with these values of one axle removed. Changes and returns its argument."""
+    for name in names:
+        case["vehicle"]["suspension"][index].pop(name, None)
+    return case
+
+
 def make_case(vms, template, axle, wheel, out):
     try:
-        case = json.loads(Path(template).read_text(encoding="utf-8-sig"),
-                          object_pairs_hook=unique)
+        source = Path(template).read_text(encoding="utf-8-sig")
+        case = json.loads(source, object_pairs_hook=unique)
     except (OSError, ValueError) as why:
         raise Rejected(f"cannot read the template: {why}") from why
     try:
@@ -175,7 +183,7 @@ def make_case(vms, template, axle, wheel, out):
         axles = case["vehicle"].get("suspension")
     except (KeyError, TypeError, AttributeError):
         raise Rejected("the template is not a full-car case") from None
-    require(model == "full-car-14@1.1.0", f"the template must be full-car-14@1.1.0, got {model}")
+    require(model in MODELS, f"the template must be {' or '.join(MODELS)}, got {model}")
     require(isinstance(axles, list) and len(axles) == 2 and all(isinstance(a, dict) for a in axles),
             "the template needs vehicle.suspension with a front and a rear entry")
     before = call([vms, "plan", "-"], case)["input"]
@@ -187,12 +195,17 @@ def make_case(vms, template, axle, wheel, out):
     before["vehicle"]["suspension"][index].update(wheel)
     require(before == plan["input"], "the resolved case changed outside the damper")
     content = (json.dumps(case, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+    # So must the file itself: vehicle choice, edited values, commands and road stay as written.
+    require(without(json.loads(content), index, wheel) == without(json.loads(source), index, wheel),
+            "the saved case changed outside the damper")
     try:
         with open(out, "xb") as stream:
             stream.write(content)
     except OSError as why:
         raise Rejected(f"cannot create the case: {why}") from why
-    return {"path": str(out), "template": str(template), "axle": axle, "plan_hash": plan["plan_hash"]}
+    return {"path": str(out), "template": str(template), "model": model, "case_id": case["case_id"],
+            "axle": axle, "changed": [f"/vehicle/suspension/{index}/{name}" for name in wheel],
+            "plan_hash": plan["plan_hash"]}
 
 
 def warn(fitted, speeds):
@@ -235,7 +248,7 @@ def run(argv):
     parser.add_argument("--validation-repeats", metavar="3")
     parser.add_argument("--motion-ratio", type=float, metavar="R", help="damper speed / wheel speed")
     parser.add_argument("--axle", choices=("front", "rear"))
-    parser.add_argument("--template", type=Path, metavar="JSON", help="existing full-car-14@1.1.0 case")
+    parser.add_argument("--template", type=Path, metavar="JSON", help="existing case of " + " or ".join(MODELS))
     parser.add_argument("--out-case", type=Path, metavar="NEW_JSON")
     parser.add_argument("--bench", type=Path, help="component bench program")
     parser.add_argument("--vms", type=Path, help="vms program")

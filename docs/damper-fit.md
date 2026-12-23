@@ -11,6 +11,13 @@ python tools/fit_damper.py --example my-damper.csv
 python tools/fit_damper.py my-damper.csv --calibration-repeats 1,2 --validation-repeats 3 --motion-ratio 0.8 --axle front --template examples/full/advanced.json --out-case front.json
 ```
 
+`--template`에는 0.4.0에서 차종과 시나리오를 골라 만든 JSON도 쓸 수 있다. 예제 `examples/full/driving.json`이나 [`vms create`](catalog-cli.md)로 만든 파일이다. 키트에서는 `target/release/vms.exe` 대신 `./vms.exe`를 쓴다.
+
+```powershell
+target/release/vms.exe create --scenario lane-double --vehicle suv --ride firm --out suv.json --json
+python tools/fit_damper.py my-damper.csv --calibration-repeats 1,2 --validation-repeats 3 --motion-ratio 0.8 --axle front --template suv.json --out-case suv-front.json
+```
+
 뒤축은 앞축 결과를 템플릿으로 삼아 한 번 더 실행한다.
 
 ```powershell
@@ -25,7 +32,7 @@ python tools/fit_damper.py rear-damper.csv --calibration-repeats 1,2 --validatio
 | `--validation-repeats` | 오차 확인에만 쓰는 회차. 계수에 영향을 주지 않는다 |
 | `--motion-ratio` | 댐퍼 속도 / 바퀴 상하 속도. 0.1에서 2까지 |
 | `--axle` | `front` 또는 `rear` |
-| `--template` | `vehicle.suspension`이 앞뒤 두 항목으로 적힌 `full-car-14@1.1.0` JSON |
+| `--template` | `vehicle.suspension`이 앞뒤 두 항목으로 적힌 `full-car-14@1.1.0` 또는 `full-car-14@1.2.0` JSON. 다른 버전은 거부한다 |
 | `--out-case` | 새로 만들 JSON. 이미 있는 파일이면 거부한다 |
 | `--bench`, `--vms` | 두 프로그램의 위치를 직접 지정할 때만 쓴다 |
 
@@ -78,7 +85,9 @@ F(v) = v (ch + (cl - ch) / sqrt(1 + (v / vk)^2))
 
 ## 결과
 
-새 JSON에서는 고른 축의 `compression_*`과 `rebound_*` 여섯 값만 바뀐다. 스프링, 안티롤, 스토퍼, 다른 축, 타이어는 그대로다. 템플릿의 한 객체에 같은 키가 두 번 있으면 어느 값이 맞는지 알 수 없어 거부한다. 저장 전에 `vms validate`와 `vms plan`을 통과해야 하고, 풀어 쓴 입력에서도 여섯 값만 달라졌는지 비교한다.
+새 JSON에서는 고른 축의 `compression_*`과 `rebound_*` 여섯 값만 바뀐다. 스프링, 안티롤, 스토퍼, 다른 축, 타이어는 그대로다. 차종과 장비 선택(`vehicle.design`), 직접 바꾼 제원, 속도, 시나리오의 조향과 가감속 입력, 노면, 시험 이름(`case_id`)과 모델 버전도 바뀌지 않는다. 템플릿의 한 객체에 같은 키가 두 번 있으면 어느 값이 맞는지 알 수 없어 거부한다. 저장 전에 `vms validate`와 `vms plan`을 통과해야 하고, 풀어 쓴 입력과 저장할 파일 내용에서 각각 여섯 값만 달라졌는지 비교한다. 다른 값이 하나라도 다르면 저장하지 않는다. 들여쓰기와 `1e-9`, `1e-09` 같은 숫자 표기는 달라질 수 있지만 값은 같다.
+
+`vehicle.design`은 처음에 고른 차종과 승차감의 기록이다. 맞춘 댐퍼를 넣어도 `ride`는 `firm` 같은 원래 이름으로 남고, 계산에는 `vehicle.suspension`의 수치를 쓴다. `vms create`를 다시 실행하면 카탈로그의 감쇠값으로 새 파일이 만들어지므로 맞춘 댐퍼는 들어가지 않는다.
 
 표준 출력은 JSON 하나다.
 
@@ -91,12 +100,13 @@ F(v) = v (ch + (cl - ch) / sqrt(1 + (v / vk)^2))
 | `wheel_force_max_relative_difference` | 변환 전후 바퀴 힘의 최대 상대 차이 |
 | `unused_repeats` | 어느 쪽에도 쓰지 않은 회차 |
 | `warnings` | 계수가 한계에 닿았거나 잘 정해지지 않은 경우 등 |
-| `case` | 저장한 파일, 축, `plan_hash` |
+| `case` | 저장한 파일, 템플릿, 모델 버전, 시험 이름, 축, 바뀐 여섯 값의 경로(`changed`), `plan_hash` |
 
 종료 코드는 성공이 0, 거부가 2다. 거부하면 `error`에 이유를 적고 차량 파일을 만들지 않는다. 경고만 있으면 파일을 만들고 0으로 끝나므로 `warnings`를 확인한다. 검증 오차에는 합격 기준이 없다. 쓸 만한지는 사용자가 판단한다.
 
 ## 한계
 
+- 카탈로그의 현가장치 형식에서 모션비를 가져오지 않는다. `mac_pherson` 같은 이름을 골랐더라도 `--motion-ratio`를 직접 적어야 한다.
 - 모션비는 상수 하나다. 현가 행정이나 조향에 따라 변하는 모션비는 다루지 않는다.
 - 힘은 속도만의 함수다. 온도, 주파수, 행정 위치, 이력 현상은 들어가지 않는다.
 - 가스 반력과 마찰력을 분리하지 않는다. CSV에 섞여 있으면 감쇠 계수에 들어간다.

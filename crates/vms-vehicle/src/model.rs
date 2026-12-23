@@ -1,3 +1,4 @@
+use crate::ports::Commands;
 use crate::tire::Contact;
 use crate::types::idx::*;
 use crate::{
@@ -335,21 +336,16 @@ fn evaluate(
     let (p, q, r) = (s[P], s[Q], s[R]);
     let (sin_yaw, cos_yaw) = s[YAW].sin_cos();
 
-    let phase = ((time_s - c.start_s) / c.ramp_s).clamp(0.0, 1.0);
-    let ramp = phase * phase * (3.0 - 2.0 * phase);
-    let front = (ramp * c.front_steer_deg).to_radians();
-    let rear = (ramp * c.rear_steer_deg).to_radians();
-    let (steer, drive, brakes) = match env.commands {
-        Some(cmd) => (cmd.steer_rad, cmd.drive_nm, cmd.brake_nm),
-        None => {
-            let (front_nm, rear_nm) = (ramp * c.front_drive_nm, ramp * c.rear_drive_nm);
-            (
-                [front, front, rear, rear],
-                [front_nm, front_nm, rear_nm, rear_nm],
-                [ramp * c.brake_nm; 4],
-            )
-        }
-    };
+    let spins = std::array::from_fn(|i| s[SPIN + i]);
+    let Commands {
+        steer_rad: steer,
+        drive_nm: drive,
+        brake_nm: brakes,
+    } = env
+        .commands
+        .unwrap_or_else(|| c.commands_at(time_s, v, spins));
+    // Grip belongs to the road and stays with external commands.
+    let friction = c.grip_at(time_s).map(|grip| v.mu * grip);
     let cornering = [
         v.front_cornering_stiffness_per_load,
         v.front_cornering_stiffness_per_load,
@@ -386,6 +382,7 @@ fn evaluate(
         let (x, y) = (xs[i], ys[i]);
         let (sin, cos) = steer[i].sin_cos();
         let spin = s[SPIN + i];
+        let mu = friction[i];
 
         // Vertical forces as changes from static equilibrium.
         let opposite = if i < 2 { v.b_m } else { v.a_m };
@@ -433,7 +430,7 @@ fn evaluate(
             let tire = &axles[i / 2];
             let at = Contact {
                 load_n: load,
-                friction: v.mu,
+                friction: mu,
                 radius_m: radius,
                 spin_rad_s: spin,
                 along_mps: along,
@@ -457,15 +454,15 @@ fn evaluate(
             deflection_spin[i] = arm;
         } else {
             // Isotropic brush characteristic of the combined normalized slip.
-            let nx = v.longitudinal_stiffness_per_load * slip / v.mu;
-            let ny = cornering[i] * tan_angle / v.mu;
+            let nx = v.longitudinal_stiffness_per_load * slip / mu;
+            let ny = cornering[i] * tan_angle / mu;
             let demand = nx.hypot(ny);
             let secant = if demand < 3.0 {
                 1.0 - demand / 3.0 + demand * demand / 27.0
             } else {
                 1.0 / demand
             };
-            let grip = v.mu * load * secant;
+            let grip = mu * load * secant;
             (along_n, across_n) = (grip * nx, grip * ny);
             rate[SPIN + i] = (torque - radius * along_n) / v.wheel_spin_inertia_kg_m2;
             spin_slope[i] = -(load * secant * v.longitudinal_stiffness_per_load * radius * radius

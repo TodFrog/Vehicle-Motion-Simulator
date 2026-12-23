@@ -20,6 +20,10 @@ runs = demo_vms();
 
 ![Simulink의 입력 5개 묶음과 차량, 피드백, 출력](VMSFullCar14.png)
 
+## 차량과 시나리오 선택
+
+[명령줄 생성기](../docs/catalog-cli.md)로 만든 `full-car-14@1.2.0` 파일도 읽는다. 모델의 입출력 개수는 그대로다. 모드 0과 2에서는 파일의 조향 파형과 구동 및 제동 명령을 재생한다. 모드 1과 3에서는 외부에서 각 바퀴에 내리는 명령으로 대체한다. 외부 구동 토크에 차량의 가속 페달 토크를 더하지 않는다. 시간에 따른 좌우 마찰 배율은 외부 제어 중에도 유지된다. `examples/full/driving.json`으로 이 경로를 확인할 수 있다.
+
 ## 입력과 결과
 
 제어 간격 Ts는 JSON의 `solver.step_us`를 초로 바꾼 값이고, 구간 수 N은 `duration_us / step_us`이다. 초기와 마지막 시각을 포함해 입력과 출력은 N+1행이다. 각 네 열은 앞 왼쪽, 앞 오른쪽, 뒤 왼쪽, 뒤 오른쪽 순이다. [전체 신호 색인과 부호](PORTS.md)는 MATLAB처럼 1부터 센다.
@@ -79,7 +83,7 @@ disp(report.maxScaledError)
 
 [검사 코드](verify_vms.m)는 임시 폴더에서 같은 버전의 CLI를 호출한다. 검사용으로만 CLI를 별도 실행하며, S-Function은 스텝마다 프로세스를 만들지 않는다. 두 결과는 시간 이동과 보간 없이 같은 행에서 비교한다. 각 열의 최대 절대 차이를 해당 CLI 열의 최대 절댓값과 1 중 큰 값으로 나눈 뒤 전체 열의 최대값을 취한다. 기준은 10⁻¹⁰이다.
 
-[Windows 시험 기록](../docs/benchmarks/simulink-0.3.0.json)에는 8개 실행, 총 38,708개 시각이 있다. 기본 예제는 71개 신호, 확장 예제는 상태 36개와 관측 43개를 비교했고 최대 정규화 차이는 0이었다. 입력 모드 4종, 잘못된 입력 5건, 오류 후 재실행을 확인했다. 같은 물리 엔진을 공유하므로 이 검사는 연동과 수치 전달을 확인한다.
+[Windows 시험 기록](../docs/benchmarks/simulink-0.4.0.json)에는 차종과 조향 파형을 포함한 9개 실행, 총 41,109개 시각이 있다. 기본 예제는 71개 신호, 확장 예제는 상태 36개와 관측 43개를 비교했고 최대 정규화 차이는 0이었다. 입력 모드 4종, 잘못된 입력 5건, 오류 후 재실행을 확인했다. 같은 물리 엔진을 공유하므로 이 검사는 연동과 수치 전달을 확인한다.
 
 ROS2-W에서 타이어 접촉의 분할 한계에 도달하면 블록이 실행당 한 번 경고한다. 더 짧은 시간 간격을 지정하고 같은 시간축으로 입력을 다시 만들어 비교한다. 불안정한 RK4 단계와 범위 밖 명령은 중단한다. 하드 실시간, 코드 생성, Accelerator, Fast Restart, 운영점 복원과 서브시스템 재초기화는 지원 범위 밖이다. 전차량 연동은 이 MEX를 사용한다. `exchange/`의 FMI 2.0 FMU는 1/4 차량 전용이다.
 
@@ -93,4 +97,4 @@ build_vms
 verify_vms
 ```
 
-`build_vms.m`은 배치 실행 기능을 끈 Rust 정적 라이브러리와 C 코드로 `target/vms03-mex/vms_vehicle_sfun.mexw64`를 만든다. MEX와 소스의 물리 모델을 함께 바꾸면 다시 빌드한다. [MathWorks의 입력 의존성 규칙](https://www.mathworks.com/help/simulink/sfg/sssetinputportdirectfeedthrough.html), [상태 갱신](https://www.mathworks.com/help/simulink/sfg/mdlupdate.html), [S-Function 경고](https://www.mathworks.com/help/simulink/sfg/sswarning.html)를 따른다.
+`build_vms.m`은 배치 실행 기능을 끈 Rust 정적 라이브러리와 C 코드로 `target/vms04-mex/vms_vehicle_sfun.mexw64`를 만든다. MEX와 소스의 물리 모델을 함께 바꾸면 다시 빌드한다. [MathWorks의 입력 의존성 규칙](https://www.mathworks.com/help/simulink/sfg/sssetinputportdirectfeedthrough.html), [상태 갱신](https://www.mathworks.com/help/simulink/sfg/mdlupdate.html), [S-Function 경고](https://www.mathworks.com/help/simulink/sfg/sswarning.html)를 따른다.

@@ -19,7 +19,7 @@ restore = onCleanup(@() finish(loaded,oldPath));
 model = vms_setup(false);
 assert(strcmp(get_param(model,'Dirty'),'off'),'VMS:EditedModel', ...
     'Use a saved copy of the unmodified model to verify the kit.')
-labels = ["bump";"advanced";"rig";"rough";"lateral";"slip";"contact";"rk4"];
+labels = ["bump";"advanced";"rig";"rough";"lateral";"slip";"contact";"driving";"rk4"];
 rows = zeros(numel(labels),1);
 signals = rows;
 errorScaled = rows;

@@ -7,6 +7,16 @@ use vms_compute::{Batch, Cases, Failure, Report, quarter};
 
 const MAX_CASES: usize = 65_536;
 
+/// A sweep axis, never a stored vehicle field. Scale both directions at
+/// both axles without changing the knee speeds or stop characteristics.
+pub const DAMPING_SCALE: &str = "/vehicle/damping_scale";
+const DAMPERS: [&str; 4] = [
+    "compression_low_n_s_per_m",
+    "compression_high_n_s_per_m",
+    "rebound_low_n_s_per_m",
+    "rebound_high_n_s_per_m",
+];
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Axis {
     pub path: String,
@@ -80,6 +90,17 @@ fn position(axes: &[Axis], index: usize) -> Vec<f64> {
 fn materialize(input: &Value, axes: &[Axis], index: usize) -> Value {
     let mut next = input.clone();
     for (axis, x) in axes.iter().zip(position(axes, index)) {
+        if axis.path == DAMPING_SCALE {
+            for axle in next["vehicle"]["suspension"]
+                .as_array_mut()
+                .expect("validated suspension")
+            {
+                for field in DAMPERS {
+                    axle[field] = json!(axle[field].as_f64().expect("expanded damper") * x);
+                }
+            }
+            continue;
+        }
         // Axis existence and numeric type were checked once during expansion.
         *next.pointer_mut(&axis.path).expect("validated axis") = json!(x);
     }
@@ -94,12 +115,34 @@ fn dimension(input: &Value, axes: &[Axis], max_cases: usize) -> Result<usize> {
     }
     let mut n = 1usize;
     for (i, a) in axes.iter().enumerate() {
+        let scale = a.path == DAMPING_SCALE;
+        if scale {
+            let available = input
+                .pointer("/vehicle/suspension")
+                .and_then(Value::as_array)
+                .is_some_and(|list| {
+                    list.len() == 2
+                        && list
+                            .iter()
+                            .all(|v| DAMPERS.iter().all(|&k| v[k].is_number()))
+                });
+            let overlaps = axes.iter().any(|other| {
+                other.path.starts_with("/vehicle/suspension/")
+                    && DAMPERS.contains(&other.path.rsplit('/').next().unwrap_or(""))
+            });
+            if !available || overlaps || a.values.iter().any(|&v| v < 0.) {
+                return Err(Error::invalid(
+                    DAMPING_SCALE,
+                    "use nonnegative scale factors for nonlinear suspension without overlapping damper axes",
+                ));
+            }
+        }
         let allowed = a.path == "/speed_kmh"
             || ["/vehicle/", "/controls/", "/road/"]
                 .iter()
                 .any(|prefix| a.path.starts_with(prefix));
         if !allowed
-            || !input.pointer(&a.path).is_some_and(Value::is_number)
+            || (!scale && !input.pointer(&a.path).is_some_and(Value::is_number))
             || axes[..i].iter().any(|p| p.path == a.path)
         {
             return Err(Error::invalid(
@@ -318,6 +361,9 @@ impl Grid {
                 .unwrap()
                 .remove("artifact");
         }
+        if self.axes.iter().any(|axis| axis.path == DAMPING_SCALE) {
+            record["damping_scale"] = json!({"axles":["front","rear"],"multiply": DAMPERS});
+        }
         record
     }
 
@@ -415,6 +461,44 @@ mod tests {
         assert!(g.input_at(6).is_err());
         let q = Grid::build(Q, axes(&["/road/speed_kmh=25,35"]), 2).unwrap();
         assert_eq!(q.batch.count(), 2);
+    }
+    #[test]
+    fn nonlinear_damping_scale_resolves_all_eight_slopes_and_no_other_fields() {
+        let source = include_bytes!("../../../examples/full/driving.json");
+        let baseline = full::parse(source).unwrap();
+        let grid = Grid::build(
+            source,
+            axes(&["/speed_kmh=24,32", "/vehicle/damping_scale=0.8,1,1.2"]),
+            6,
+        )
+        .unwrap();
+        for index in 0..6 {
+            let value = grid.input_at(index).unwrap();
+            assert!(value.pointer(DAMPING_SCALE).is_none());
+            let scale = [0.8, 1., 1.2][index % 3];
+            let mut expected = baseline.clone();
+            expected.input.speed_kmh = [24., 32.][index / 3];
+            for suspension in expected.params.suspension.as_mut().unwrap() {
+                suspension.compression_low_n_s_per_m *= scale;
+                suspension.compression_high_n_s_per_m *= scale;
+                suspension.rebound_low_n_s_per_m *= scale;
+                suspension.rebound_high_n_s_per_m *= scale;
+            }
+            assert_eq!(full::parse(value.to_string().as_bytes()).unwrap(), expected);
+        }
+        let bad = "/vehicle/damping_scale=1,1.1";
+        for bytes in [FULL, Q] {
+            assert!(Grid::build(bytes, axes(&[bad]), 2).is_err());
+        }
+        assert!(
+            Grid::build(
+                source,
+                axes(&[bad, "/vehicle/suspension/0/rebound_low_n_s_per_m=1,5"]),
+                4
+            )
+            .is_err()
+        );
+        assert!(Grid::build(source, axes(&["/vehicle/damping_scale=-0.2,1"]), 2).is_err());
     }
     #[test]
     fn reject_malformed_stale_or_oversize_grid() {

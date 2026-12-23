@@ -5,11 +5,14 @@
 
 mod app;
 mod charts;
+mod compare;
 mod controls;
 #[cfg(test)]
 mod interaction;
 mod scene;
+mod studio;
 mod theme;
+mod vehicle_art;
 mod work;
 use app::Workbench;
 use clap::Parser;
@@ -31,6 +34,18 @@ struct Args {
     /// Replay an integrity-checked CLI run.
     #[arg(long)]
     run_id: Option<String>,
+    /// Start a built-in test by id. Explicit launches never use the private workspace.
+    #[arg(long, conflicts_with_all = ["case", "case_path", "run_id"])]
+    scenario: Option<String>,
+    /// Use a synthetic vehicle from the shared catalog.
+    #[arg(long, conflicts_with_all = ["case", "case_path", "run_id"])]
+    vehicle: Option<String>,
+    /// Ignore saved settings without deleting them.
+    #[arg(long)]
+    fresh: bool,
+    /// Open the vehicle or scenario selector, or the detailed settings.
+    #[arg(long, value_parser=["vehicles","scenarios","details","vehicle","controls","solver","tire"])]
+    panel: Option<String>,
     #[arg(long, default_value = "runs")]
     runs_dir: PathBuf,
     /// Open at this simulation time in seconds.
@@ -43,12 +58,13 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 900)]
     height: u32,
-    #[arg(long,default_value="signals",value_parser=["signals","wheels","batch","log"])]
+    #[arg(long,default_value="signals",value_parser=["signals","wheels","compare","batch","log"])]
     tab: String,
-    #[arg(long,default_value="orbit",value_parser=["orbit","side","top","chase"])]
+    /// Camera for 3D replay, or wheel heights for two-track profiles.
+    #[arg(long,default_value="orbit",value_parser=["orbit","side","top","chase","road"])]
     view: String,
     /// Exercise a real UI job before capturing the finished view.
-    #[arg(long,requires="capture",value_parser=["run","cpu","gpu"])]
+    #[arg(long,requires="capture",value_parser=["run","cpu","gpu","compare"])]
     exercise: Option<String>,
 }
 
@@ -137,6 +153,10 @@ impl Native {
     }
 }
 impl eframe::App for Native {
+    fn on_exit(&mut self) {
+        self.workbench.save_preferences();
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.workbench.show(ctx);
         if let Some(out) = &self.options.capture {

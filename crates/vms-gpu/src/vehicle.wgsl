@@ -1,6 +1,9 @@
 // One lane per vehicle. vec4 wheel order is FL, FR, RL, RR.
 // Each vec3 occupies a full 16-byte slot in storage (see Record in lib.rs).
 override ADVANCED: bool = false;
+override PROGRAMMED: bool = false;
+override SPIN_FLOOR: f32;
+override TORQUE_CAP: f32;
 
 struct State {
     pos: vec3f,
@@ -51,6 +54,7 @@ struct Sample {
 @group(0) @binding(2) var<uniform> cfg: Interval;
 
 @group(0) @binding(3) var<storage,read> nodes: array<vec4f>;
+@group(0) @binding(4) var<storage,read> programs: array<Program>;
 
 // One lane of the two-track road, returning (elevation, dz/dX).
 fn hermite(distance: f32, dx: f32, lane: u32) -> vec2f {
@@ -162,7 +166,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         let s = out.state;
         let t = f32(i)*dt + f32(at)*slice;
         let h = f32(span)*slice;
-        let sample0 = evaluate(c, s, t);
+        let sample0 = evaluate(c, s, t, id);
         var k1 = sample0.d;
         if !valid(s) || !valid(k1) || !in_range(s) || !all(abs(sample0.fz) < vec4f(1e12)) ||
             !all(abs(sample0.compression) < vec4f(1e12)) {
@@ -184,7 +188,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         // Both W-method stages use the first stage's approximate Jacobian.
         let g = c.constants.y*h;
         k1 = solve(c,sample0,k1,g);
-        let second = evaluate(c, advance(s, k1, h), t+h);
+        let second = evaluate(c, advance(s, k1, h), t+h, id);
         if adaptive && needs_split(sample0,second,h) {
             if span > 1u {
                 span /= 2u;
@@ -315,7 +319,75 @@ fn characteristic(n: vec4f, shape: vec4f, curvature: vec4f) -> vec4f {
     return sin(shape*atan((1.-curvature)*x + curvature*atan(x)));
 }
 
-fn evaluate(c: Packet, s: State, time: f32) -> Sample {
+// The shape code and fields are emitted by Wave::packed().
+struct Wave {
+    head: vec4f,
+    tail: vec4f,
+}
+struct Program {
+    steer: Wave,
+    drive: Wave,
+    brake: Wave,
+    grip: vec4f, // left, right, final left, final right
+    settings: vec4f, // transition start and rise, rear brake ratio, pedal
+    sources: vec4f, // engine torque and power, motor torque and power
+    limits: vec4f, // total power, fade start and end, front share
+}
+
+fn rise(t: f32, duration: f32) -> f32 {
+    let x = clamp(t/duration,0.,1.);
+    return x*x*(3.-2.*x);
+}
+
+const TAU = 6.283185307179586;
+
+fn cycle(turns: f32, count: f32) -> f32 {
+    if turns <= 0. || turns >= count { return 0.; }
+    return sin(TAU*turns);
+}
+
+fn wave(w: Wave, time: f32) -> f32 {
+    let t = time - w.head.y;
+    if t <= 0. { return 0.; }
+    let a = w.head.z;
+    let b = w.head.w;
+    switch u32(w.head.x) {
+        case 1u: { return rise(t,a); }
+        case 2u: {
+            let top = a+b;
+            if t <= top { return rise(t,a); }
+            return 1.-rise(t-top,w.tail.x);
+        }
+        case 3u: { return cycle(a*t,b); }
+        case 4u: { return cycle(a*t,1.)-cycle(a*(t-1./a-b),1.); }
+        case 5u: {
+            let peak = 0.75/a;
+            if t <= peak { return cycle(a*t,1.); }
+            if t <= peak+b { return -1.; }
+            return cycle(a*(t-b),1.);
+        }
+        case 6u: {
+            let length_s = w.tail.x;
+            if t >= length_s { return 0.; }
+            let turns = t*(a+0.5*(b-a)*t/length_s);
+            return sin(TAU*turns)*rise(t,w.tail.y)*rise(length_s-t,w.tail.y);
+        }
+        default: { return 0.; }
+    }
+}
+
+// One open differential per axle, matching Powertrain::wheel_torque_nm.
+fn wheel_drive(u: Program, spin: vec4f, pedal: f32) -> vec4f {
+    let w = max(abs(0.5*(spin.xz+spin.yw)),vec2f(SPIN_FLOOR));
+    let engine = min(u.sources.xx,u.sources.yy/w);
+    let motor = min(u.sources.zz,u.sources.ww/w);
+    let fade = clamp((u.limits.zz-w)/(u.limits.z-u.limits.y),vec2f(0.),vec2f(1.));
+    let total = min(engine+motor,u.limits.xx/w)*fade;
+    let share = vec2f(u.limits.w,1.-u.limits.w);
+    return clamp(pedal,0.,1.)*min(0.5*share*total,vec2f(TORQUE_CAP)).xxyy;
+}
+
+fn evaluate(c: Packet, s: State, time: f32, id: u32) -> Sample {
     let a = c.geometry.x;
     let b = c.geometry.y;
     let y0 = c.geometry.z;
@@ -326,7 +398,7 @@ fn evaluate(c: Packet, s: State, time: f32) -> Sample {
     let mw = c.wheel.y;
     let radius = c.wheel.z;
     let gravity = c.constants.x;
-    let mu = c.suspension.w;
+    var mu = c.suspension.wwww;
     let vx = s.v.x;
     let vy = s.v.y;
     let p = s.rate.x;
@@ -335,9 +407,28 @@ fn evaluate(c: Packet, s: State, time: f32) -> Sample {
     let sy = sin(s.attitude.z);
     let cy = cos(s.attitude.z);
 
-    let phase = clamp((time - c.controls.x) / c.controls.y, 0., 1.);
-    let ramp = phase*phase*(3. - 2.*phase);
-    let steer = ramp*c.controls.zw;
+    var steer: vec2f;
+    var drive: vec4f;
+    var brakes: vec4f;
+    if PROGRAMMED && c.enabled.z > 0. {
+        let u = programs[id];
+        let part = rise(time-u.settings.x,u.settings.y);
+        mu *= (u.grip.xy+(u.grip.zw-u.grip.xy)*part).xyxy;
+        steer = wave(u.steer,time)*c.controls.zw;
+        let request = wave(u.drive,time);
+        if u.settings.w > 0. {
+            drive = wheel_drive(u,s.spin,u.settings.w*request);
+        } else {
+            drive = request*c.torque.xxyy;
+        }
+        let front = wave(u.brake,time)*c.torque.z;
+        brakes = vec2f(front,front*u.settings.z).xxyy;
+    } else {
+        let ramp = rise(time-c.controls.x,c.controls.y);
+        steer = ramp*c.controls.zw;
+        drive = ramp*c.torque.xxyy;
+        brakes = ramp*c.torque.zzzz;
+    }
     let sn = sin(steer).xxyy;
     let cs = cos(steer).xxyy;
 
@@ -391,8 +482,8 @@ fn evaluate(c: Packet, s: State, time: f32) -> Sample {
     let along = ux*cs + uy*sn;
     let across = -ux*sn + uy*cs + radius*(p*cs + q*sn);
     let relative = s.spin - (q*cs - p*sn);
-    let brake = ramp*c.torque.z/sqrt(relative*relative + c.torque.w*c.torque.w);
-    let torque = ramp*c.torque.xxyy - brake*relative;
+    let brake = brakes/sqrt(relative*relative + c.torque.w*c.torque.w);
+    let torque = drive - brake*relative;
     var fl: vec4f;
     var ft: vec4f;
     var dx_rate: vec4f;

@@ -13,9 +13,6 @@ use vms_runner::{
     full::{self, Case, Sample},
 };
 
-pub const NO_LINEAR_SWEEP: &str =
-    "비선형 현가장치에는 단일 감쇠계수 배치 시험을 적용할 수 없습니다.";
-
 pub fn read_case(path: &Path) -> runner::Result<Case> {
     full::parse(&runner::read_file(path, full::CASE_LIMIT)?)
 }
@@ -32,10 +29,12 @@ pub fn save_case(case: &Case, path: &Path) -> runner::Result<()> {
     runner::write_new(path, &bytes)
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SweepConfig {
     pub speed: [f64; 2],
     pub damping: [f64; 2],
+    pub scale: [f64; 2],
     pub samples: [u32; 2],
     pub options: Options,
 }
@@ -45,26 +44,29 @@ impl Default for SweepConfig {
         Self {
             speed: [20., 60.],
             damping: [1200., 3000.],
+            scale: [0.7, 1.3],
             samples: [8, 8],
             options: Options::default(),
         }
     }
 }
 impl SweepConfig {
-    pub fn specs(&self) -> [String; 2] {
+    pub fn specs(&self, case: &Case) -> [String; 2] {
+        let (axis, range) = if case.params.suspension.is_some() {
+            (batch::DAMPING_SCALE, self.scale)
+        } else {
+            ("/vehicle/damper_n_s_per_m", self.damping)
+        };
         [
             format!(
                 "/speed_kmh={}:{}:{}",
                 self.speed[0], self.speed[1], self.samples[0]
             ),
-            format!(
-                "/vehicle/damper_n_s_per_m={}:{}:{}",
-                self.damping[0], self.damping[1], self.samples[1]
-            ),
+            format!("{axis}={}:{}:{}", range[0], range[1], self.samples[1]),
         ]
     }
-    pub fn cli(&self) -> String {
-        let [a, b] = self.specs();
+    pub fn cli(&self, case: &Case) -> String {
+        let [a, b] = self.specs(case);
         let bkend = match self.options.backend {
             Backend::Cpu => "cpu",
             Backend::Gpu => "gpu",
@@ -81,6 +83,7 @@ impl SweepConfig {
     }
 }
 
+#[derive(Clone)]
 pub struct Run {
     pub case: Case,
     pub samples: Vec<Sample>,
@@ -233,7 +236,7 @@ fn run(
         Request::Load(id) => Run::load(&root, &id)?,
         Request::Sweep(spec) => {
             let axes = spec
-                .specs()
+                .specs(&case)
                 .iter()
                 .map(|s| Axis::parse(s))
                 .collect::<runner::Result<Vec<_>>>()?;
@@ -289,8 +292,10 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
         .filter_map(|(_, id, path)| {
             let doc: serde_json::Value =
                 serde_json::from_slice(&runner::read_file(&path, 24 * 1024 * 1024).ok()?).ok()?;
-            if !matches!(doc["model"].as_str(), Some(full::MODEL | full::EXTENDED))
-                || doc["status"] != "succeeded"
+            if !matches!(
+                doc["model"].as_str(),
+                Some(full::MODEL | full::EXTENDED | full::DRIVING)
+            ) || doc["status"] != "succeeded"
             {
                 return None;
             }
