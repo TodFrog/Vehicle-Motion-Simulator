@@ -1,20 +1,8 @@
-//! One grid per batch. Each column in the output corresponds to one complete
-//! trajectory. Peaks always include the initial value and every accepted step.
+//! The result of one case and its distance from the reference.
+//! Peaks always include the initial value and every accepted step.
 use crate::quarter;
 use serde::Serialize;
-use vms_vehicle::{Environment, Input, Method, Params, Stepper, idx, profile::Profile};
-
-pub enum Cases {
-    Quarter(Vec<quarter::Case>),
-    Full(Vec<(Params, Input)>),
-    Profiled(Vec<(Params, Input)>, std::sync::Arc<Profile>),
-}
-
-pub struct Batch {
-    pub cases: Cases,
-    pub step_us: u32,
-    pub steps: u32,
-}
+use vms_vehicle::idx;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Metrics {
@@ -64,100 +52,6 @@ impl From<vms_vehicle::Outcome> for Metrics {
             peak_roll_rad: Some(o.peak_roll_rad),
             peak_pitch_rad: Some(o.peak_pitch_rad),
             final_state: o.state.to_vec(),
-        }
-    }
-}
-
-impl Batch {
-    fn profile(&self) -> Option<&Profile> {
-        match &self.cases {
-            Cases::Profiled(_, road) => Some(road),
-            _ => None,
-        }
-    }
-    pub(crate) fn validate_inputs(&self, gpu: bool) -> Result<(), String> {
-        match &self.cases {
-            Cases::Quarter(q) => quarter::preflight(q, self.step_us, self.steps, gpu),
-            Cases::Full(f) | Cases::Profiled(f, _) if gpu => {
-                vms_gpu::preflight(f, self.step_us, self.steps, self.profile())
-            }
-            Cases::Full(f) | Cases::Profiled(f, _) => {
-                f.iter().enumerate().try_for_each(|(i, (p, u))| {
-                    vms_vehicle::validate(p, u, self.step_us)
-                        .and_then(|_| {
-                            if let Some(road) = self.profile() {
-                                road.validate_step(
-                                    u.speed_kmh / 3.6,
-                                    f64::from(self.step_us) * 1e-6,
-                                )?;
-                            }
-                            Ok(())
-                        })
-                        .map_err(|e| format!("case {i}: {e}"))
-                })
-            }
-        }
-    }
-    pub fn count(&self) -> usize {
-        match &self.cases {
-            Cases::Quarter(q) => q.len(),
-            Cases::Full(f) | Cases::Profiled(f, _) => f.len(),
-        }
-    }
-    pub fn total_steps(&self) -> u64 {
-        self.count() as u64 * u64::from(self.steps)
-    }
-    pub(crate) fn reference(&self, index: usize) -> Result<Metrics, String> {
-        match &self.cases {
-            Cases::Quarter(q) => quarter::cpu(&q[index], self.step_us, self.steps).map(Into::into),
-            Cases::Full(f) | Cases::Profiled(f, _) => {
-                let (p, input) = &f[index];
-                vms_vehicle::validate(p, input, self.step_us)?;
-                let env = Environment {
-                    profile: self.profile(),
-                    ..Default::default()
-                };
-                Stepper::new(p, input, Method::Ros2w, self.step_us)
-                    .run(env, self.steps)
-                    .map(Into::into)
-            }
-        }
-    }
-}
-
-pub(crate) enum Device {
-    Quarter(quarter::Gpu),
-    Full(vms_gpu::Gpu),
-}
-impl Device {
-    pub fn new(batch: &Batch) -> Result<Self, String> {
-        match &batch.cases {
-            Cases::Quarter(_) => quarter::Gpu::new().map(Self::Quarter),
-            Cases::Full(f) | Cases::Profiled(f, _) => vms_gpu::Gpu::new_for(f).map(Self::Full),
-        }
-    }
-    pub fn name(&self) -> &str {
-        match self {
-            Self::Quarter(a) => a.name(),
-            Self::Full(a) => a.name(),
-        }
-    }
-    pub fn run(
-        &mut self,
-        batch: &Batch,
-        n: usize,
-        progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> Result<Vec<Metrics>, vms_gpu::Error> {
-        let dt = batch.step_us;
-        let ticks = batch.steps;
-        match (self, &batch.cases) {
-            (Self::Full(device), Cases::Full(f) | Cases::Profiled(f, _)) => device
-                .run_with(&f[..n], dt, ticks, batch.profile(), progress)
-                .map(|v| v.into_iter().map(Into::into).collect()),
-            (Self::Quarter(device), Cases::Quarter(q)) => device
-                .run(&q[..n], dt, ticks, progress)
-                .map(|v| v.into_iter().map(Into::into).collect()),
-            _ => Err("device and workload model differ".into()),
         }
     }
 }

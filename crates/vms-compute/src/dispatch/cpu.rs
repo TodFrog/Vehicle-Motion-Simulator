@@ -1,0 +1,46 @@
+//! The f64 reference on a pool of worker threads.
+use super::{Decision, Failure, Result, options::Notify, options::notify_at};
+use crate::{Batch, Metrics};
+use rayon::prelude::*;
+use std::thread;
+use std::time::Duration;
+
+pub(super) fn reference(batch: &Batch, case: usize) -> Result<Metrics> {
+    batch
+        .reference(case)
+        .map_err(|e| Failure::new("NUMERICAL_FAILURE", format!("case {case}: {e}")))
+}
+
+pub(super) fn cpu(
+    batch: &Batch,
+    n: usize,
+    threads: usize,
+    phase: &'static str,
+    notify: Notify<'_>,
+) -> Result<Vec<Metrics>> {
+    let total = n as u64 * u64::from(batch.steps);
+    let mut values = Vec::with_capacity(n);
+    notify_at(notify, phase, 0, total)?;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads.min(n))
+        .thread_name(|i| format!("vms-cpu-{i}"))
+        .build()
+        .map_err(|e| Failure::new("CPU_POOL_ERROR", e))?;
+    // Keep only a small number of jobs per worker outstanding between UI checks.
+    let chunk = threads * (32768 / batch.steps as usize).clamp(1, 32);
+    for start in (0..n).step_by(chunk) {
+        let end = (start + chunk).min(n);
+        let part: Result<Vec<_>> = pool.install(|| {
+            (start..end)
+                .into_par_iter()
+                .map(|j| reference(batch, j))
+                .collect()
+        });
+        values.extend(part?);
+        if notify_at(notify, phase, end as u64 * u64::from(batch.steps), total)? == Decision::Yield
+        {
+            thread::sleep(Duration::from_millis(4));
+        }
+    }
+    Ok(values)
+}
