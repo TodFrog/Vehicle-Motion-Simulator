@@ -20,6 +20,7 @@ mod lab_panel;
 mod lab_results;
 mod map_editor;
 mod movie;
+mod pages;
 mod preparation;
 mod scene;
 mod studio;
@@ -32,7 +33,7 @@ mod wheel;
 mod work;
 mod workspace;
 use app::Workbench;
-use clap::Parser;
+use clap::{Parser, builder::PossibleValuesParser};
 use eframe::egui::{self, ColorImage, ViewportBuilder};
 use std::{
     path::PathBuf,
@@ -68,7 +69,7 @@ struct Args {
     #[arg(long, conflicts_with_all = ["exercise", "run_id"])]
     staged: bool,
     /// Open the vehicle or scenario selector, or the detailed settings.
-    #[arg(long, value_parser=["vehicles","scenarios","details","vehicle","controls","solver","tire","world","computer","wheel","garage","aero","sensors","map","map-editor","sensor-editor"])]
+    #[arg(long, value_parser = PossibleValuesParser::new(pages::panels()))]
     panel: Option<String>,
     #[arg(long, default_value = "runs")]
     runs_dir: PathBuf,

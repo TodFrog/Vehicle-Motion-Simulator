@@ -6,6 +6,7 @@
 use super::*;
 use crate::{
     charts::Signal,
+    studio::{EQUIPMENT_PAGES, TEST_PAGES},
     work::{self, Request, Setup},
 };
 use std::{collections::BTreeMap, sync::Arc};
@@ -122,12 +123,12 @@ fn write(dir: &Path) {
     work.select_scenario(&ctx, 3);
     work.draft.input.controls.front_steer_deg = 1.75;
     work.draft.duration_us = 4_000_000;
-    work.studio.detail = [true, false, false, true];
+    work.studio.open.set(TEST_PAGES, [true, false, false, true]);
     work.studio.channels = [Some(Signal::RollRate), None];
     work.studio.keep_edits = false;
     work.config.samples = [4, 6];
     work.config.scale = [0.6, 1.1];
-    work.rig.details = [true, false, true];
+    work.studio.open.set(EQUIPMENT_PAGES, [true, false, true]);
     work.rig.wheel = crate::wheel::WheelPanel::new(calibration());
 
     setup.vehicle_label = Some("연습용 전기 SUV".into());

@@ -3,6 +3,7 @@ use crate::charts::Signal;
 use crate::{
     Args,
     exit::Exit,
+    pages::Section,
     scene::{Scene, View},
     studio::{self, Panel, Studio},
     theme::*,
@@ -31,17 +32,6 @@ pub enum Tab {
     Compare,
     Log,
     Lab,
-    Map,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Experiment,
-    Vehicle,
-    Controls,
-    Batch,
-    World,
-    Computer,
-    Wheel,
     Map,
 }
 pub struct Workbench {
@@ -255,52 +245,8 @@ impl Workbench {
         } else {
             0.
         };
-        match args.panel.as_deref() {
-            Some("vehicles") => app.studio.panel = Some(Panel::Vehicles),
-            Some("scenarios") => app.studio.panel = Some(Panel::Scenarios),
-            Some("details") => app.studio.detail[0] = true,
-            Some("vehicle") => app.section = Section::Vehicle,
-            Some("tire") => {
-                app.section = Section::Vehicle;
-                app.studio.detail[Section::Vehicle as usize] = true;
-                let focus = if app.draft.params.tire.is_some() {
-                    "focus-tire"
-                } else {
-                    "focus-details"
-                };
-                cc.egui_ctx
-                    .data_mut(|d| d.insert_temp(Id::new(focus), true));
-            }
-            Some("world" | "sensors") => {
-                app.section = Section::World;
-                app.rig.details[0] = args.panel.as_deref() == Some("sensors");
-            }
-            Some("map" | "map-editor") => {
-                app.section = Section::Map;
-                if args.panel.as_deref() == Some("map-editor") {
-                    app.map_editor.open_editor();
-                }
-            }
-            Some("sensor-editor") => {
-                app.section = Section::World;
-                app.rig.panel.open_editor();
-            }
-            Some("computer") => app.section = Section::Computer,
-            Some("wheel") => app.section = Section::Wheel,
-            Some("garage") => app.open_garage(),
-            Some("aero") => {
-                app.section = Section::Vehicle;
-                app.studio.detail[1] = true;
-                cc.egui_ctx
-                    .data_mut(|d| d.insert_temp(Id::new("focus-aero"), true));
-            }
-            Some("controls") => app.section = Section::Controls,
-            Some("solver") => app.studio.panel = Some(Panel::Solver),
-            _ => {}
-        }
-        if args.panel.as_deref() == Some("details") {
-            cc.egui_ctx
-                .data_mut(|d| d.insert_temp(Id::new("focus-details"), true));
+        if let Some(name) = &args.panel {
+            app.open_panel(&cc.egui_ctx, name);
         }
         app.note(if app.run.run_id.is_some() {
             "실행 기록 검증 완료"

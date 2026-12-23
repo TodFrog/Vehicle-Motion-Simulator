@@ -325,7 +325,7 @@ impl Workbench {
             }
         }
     }
-    pub(super) fn experiment(&mut self, ui: &mut Ui) {
+    pub(crate) fn experiment(&mut self, ui: &mut Ui) {
         self.car_card(ui);
         self.comfort(ui);
         self.travel(ui);
@@ -431,7 +431,7 @@ impl Workbench {
             self.studio.panel = Some(Panel::Solver);
         }
         self.preview_toggle(ui);
-        if details(ui, &mut self.studio.detail[0]) {
+        if details(ui, &mut self.studio.open[Section::Experiment]) {
             self.solver_details(ui);
             if self.draft.profile().is_none() {
                 let shape = shape(self.draft.input.road.height_m);
@@ -482,7 +482,7 @@ impl Workbench {
         field(ui, "마찰계수", &mut case.params.mu, 0.01, "", 3);
         note(ui, "숫자를 클릭해 입력하거나 좌우로 끌어 바꿀 수 있습니다.");
     }
-    pub(super) fn vehicle_setup(&mut self, ui: &mut Ui) {
+    pub(crate) fn vehicle_setup(&mut self, ui: &mut Ui) {
         self.car_card(ui);
         if action(ui, "personal-garage", "내 차량 보관함", !self.busy()) {
             self.open_garage();
@@ -584,7 +584,7 @@ impl Workbench {
             &format!("{:.0} kg", p.sprung_mass_kg + 4. * p.unsprung_mass_kg),
         );
         pair(ui, "앞뒤 바퀴 거리", &format!("{:.2} m", p.a_m + p.b_m));
-        if details(ui, &mut self.studio.detail[1]) {
+        if details(ui, &mut self.studio.open[Section::Vehicle]) {
             if p.tire.is_some() && action(ui, "to-tire", "타이어 힘 곡선 보기", true) {
                 ui.ctx()
                     .data_mut(|d| d.insert_temp(Id::new("focus-tire"), true));
@@ -646,7 +646,7 @@ impl Workbench {
         }
     }
 
-    pub(super) fn search(&mut self, ui: &mut Ui) {
+    pub(crate) fn search(&mut self, ui: &mut Ui) {
         if self.setup.active() {
             group(ui, "단일 시험 사용 중");
             message(
@@ -751,7 +751,7 @@ impl Workbench {
             ],
             &mut s.options.budget,
         );
-        if details(ui, &mut self.studio.detail[3]) {
+        if details(ui, &mut self.studio.open[Section::Batch]) {
             for (i, name, vals, unit, step, dec) in [
                 (0, "진입 속도", &mut s.speed, "km/h", 0.5, 1),
                 if nonlinear {

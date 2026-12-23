@@ -4,7 +4,7 @@
 //! tessellation on the CPU, not texture upload, the GPU or the display:
 //! `cargo test --offline --release -j 2 -p vms-desktop form_cost -- --ignored --nocapture --test-threads=1`
 use super::*;
-use crate::app::Section;
+use crate::pages::Section;
 use crate::testkit::{self, App, Part, Window, pointer, scroll};
 use eframe::egui::{self, Event, Key, Modifiers, Pos2, pos2, vec2};
 use vms_runner::full::Case;
@@ -186,12 +186,12 @@ fn opening_scrolling_and_closing_keep_every_bit() {
                 let mut form = simple(scenario, section, width, 700.);
                 let before = json(&form.work.draft);
                 form.click(pos2(width - 89., 24.));
-                assert!(form.work.studio.detail[section as usize], "{name}");
+                assert!(form.work.studio.open[section], "{name}");
                 for y in [-400.; 12].into_iter().chain([400.; 12]) {
                     form.wheel(y);
                 }
                 form.click(pos2(width - 89., 24.));
-                assert!(!form.work.studio.detail[section as usize], "{name}");
+                assert!(!form.work.studio.open[section], "{name}");
                 form.settle();
                 assert_eq!(json(&form.work.draft), before, "{scenario} {name} {width}");
             }

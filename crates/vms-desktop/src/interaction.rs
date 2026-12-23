@@ -1,8 +1,10 @@
 //! Drive real egui controls with an isolated event stream. The native viewport
 //! and its renderer are exercised separately by --capture on the target machine.
 use super::*;
-use crate::app::{PRESETS, Section, Tab, preset};
+use crate::app::{PRESETS, Tab, preset};
 use crate::exit::Exit;
+use crate::pages::Section;
+use crate::studio::{EQUIPMENT_PAGES, TEST_PAGES};
 use crate::testkit::{App, Part, driver};
 use crate::work::Request;
 use eframe::egui::{Context, Event, Key};
@@ -489,7 +491,10 @@ fn switching_scenarios_preserves_shared_fields_and_per_test_edits() {
     t.work.draft.method = "rk4".into();
     t.work.draft.seed = 804;
     t.work.config.samples = [6, 5];
-    t.work.studio.detail = [true, false, true, false];
+    t.work
+        .studio
+        .open
+        .set(TEST_PAGES, [true, false, true, false]);
     t.work.rebuild();
     t.work.draft.input.road.height_m = 0.047;
     let base = t.work.draft.clone();
@@ -503,7 +508,10 @@ fn switching_scenarios_preserves_shared_fields_and_per_test_edits() {
         assert_eq!(c.duration_us, base.duration_us);
         assert_eq!(c.step_us, base.step_us);
         assert_eq!(c.input.speed_kmh, base.input.speed_kmh);
-        assert_eq!(t.work.studio.detail, [true, false, true, false]);
+        assert_eq!(
+            t.work.studio.open.get(TEST_PAGES),
+            [true, false, true, false]
+        );
         assert_eq!(t.work.config.samples, [6, 5]);
     };
     t.work.section = Section::Controls;
@@ -627,7 +635,7 @@ fn explicit_files_do_not_inherit_ui_edits_or_change_persistent_settings() {
         Section::Batch,
     ] {
         t.work.section = section;
-        t.work.studio.detail = [true; 4];
+        t.work.studio.open.set(TEST_PAGES, [true; 4]);
         t.frame(vec![]);
         assert_eq!(t.work.draft, original);
     }
@@ -651,7 +659,7 @@ fn movies_and_lab_screens_keep_the_same_trace() {
     let samples = t.work.run.samples.as_ptr();
     for section in [Section::World, Section::Computer, Section::Wheel] {
         t.work.section = section;
-        t.work.rig.details = [true; 3];
+        t.work.studio.open.set(EQUIPMENT_PAGES, [true; 3]);
         t.frame(vec![]);
     }
     t.key(Key::F11);
@@ -681,7 +689,7 @@ fn the_first_presented_frame_reaches_the_detail_row_and_returns_to_the_top() {
             let (drawn, target) = ctx
                 .data(|d| d.get_temp::<(f32, f32)>(egui::Id::new("inspector-drawn")))
                 .unwrap();
-            assert_eq!(t.work.studio.detail[section as usize], open);
+            assert_eq!(t.work.studio.open[section], open);
             assert!(
                 (drawn - target).abs() <= 1.,
                 "{section:?} rendered {drawn}, next {target}, {open}"
@@ -710,14 +718,19 @@ fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     assert!(
         t.work
             .rig
-            .snapshot(&t.work.setup)
+            .snapshot(&t.work.setup, [false; 3])
             .setup
             .lab
             .driver
             .is_none()
     );
     t.work.suspend_lab();
-    let saved = t.work.rig.snapshot(&t.work.setup).suspended.unwrap();
+    let saved = t
+        .work
+        .rig
+        .snapshot(&t.work.setup, [false; 3])
+        .suspended
+        .unwrap();
     assert!(saved.driver.is_none() && saved.ecu.is_some());
     t.work.config.options.backend = Backend::Cpu;
     t.work.config.samples = [3, 2];

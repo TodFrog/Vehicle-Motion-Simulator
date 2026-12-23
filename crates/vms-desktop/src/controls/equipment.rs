@@ -40,7 +40,7 @@ impl Workbench {
         }
         true
     }
-    pub(super) fn environment_controls(&mut self, ui: &mut Ui) {
+    pub(crate) fn environment_controls(&mut self, ui: &mut Ui) {
         if self.paused_experiment(ui) {
             return;
         }
@@ -53,7 +53,7 @@ impl Workbench {
             ui,
             &self.draft,
             &mut Arc::make_mut(&mut self.setup).lab.world,
-            self.rig.details[0],
+            self.studio.open[Section::World],
         );
         if panel.changed {
             self.lab_changed();
@@ -90,7 +90,7 @@ impl Workbench {
         );
     }
 
-    pub(super) fn computer_controls(&mut self, ui: &mut Ui) {
+    pub(crate) fn computer_controls(&mut self, ui: &mut Ui) {
         if self.paused_experiment(ui) {
             return;
         }
@@ -143,7 +143,7 @@ impl Workbench {
                 ui,
                 "매 주기마다 제어 명령을 읽고 지연이 지난 뒤 바퀴에 적용합니다. 새 명령이 오기 전에는 직전 값을 유지합니다.",
             );
-            if self.rig.details[1] {
+            if self.studio.open[Section::Computer] {
                 group(ui, "주기와 지연 직접 입력");
                 let grid = f64::from(step.max(1));
                 field(ui, "제어 주기", &mut ecu.period_us, grid, "µs", 0);
@@ -240,7 +240,7 @@ impl Workbench {
         }
     }
 
-    pub(super) fn wheel_controls(&mut self, ui: &mut Ui) {
+    pub(crate) fn wheel_controls(&mut self, ui: &mut Ui) {
         if self.paused_experiment(ui) {
             return;
         }
@@ -345,7 +345,7 @@ impl Workbench {
         {
             self.draft.duration_us = end;
         }
-        if self.rig.details[2] {
+        if self.studio.open[Section::Wheel] {
             let d = Arc::make_mut(&mut self.setup).lab.driver.as_mut().unwrap();
             let before = (d.steer_scale_deg, d.max_brake_nm, d.rear_brake_ratio);
             field(ui, "최대 앞바퀴 각", &mut d.steer_scale_deg, 0.2, "°", 2);

@@ -486,7 +486,6 @@ impl Workbench {
         ) {
             self.studio.reset_edits();
             self.replace_setup(Default::default());
-            self.rig.details = [false; 3];
             self.selected_preset = None;
             self.studio.panel = None;
             self.draft = studio::base();

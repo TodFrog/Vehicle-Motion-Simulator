@@ -23,7 +23,6 @@ pub struct Cockpit {
     pub checked: Option<Case>,
     pub problem: Option<(String, String)>,
     fresh: bool,
-    pub details: [bool; 3],
     pub original: Arc<Setup>,
     pub suspended: Option<Lab>,
     pub panel: lab_panel::Panel,
@@ -44,7 +43,6 @@ impl Cockpit {
             checked: None,
             problem: None,
             fresh: false,
-            details: saved.details,
             original: Arc::default(),
             suspended: saved.suspended.clone(),
             panel: lab_panel::Panel::default(),
@@ -52,7 +50,7 @@ impl Cockpit {
             recordings,
         }
     }
-    pub fn snapshot(&self, setup: &Setup) -> Saved {
+    pub fn snapshot(&self, setup: &Setup, details: [bool; 3]) -> Saved {
         // An explicit session save includes the driver, automatic preferences
         // never duplicate a recording (including one paused for a sweep).
         let mut setup = setup.clone();
@@ -64,7 +62,7 @@ impl Cockpit {
         Saved {
             setup,
             wheel: self.wheel.settings().clone(),
-            details: self.details,
+            details,
             suspended: suspended.filter(|lab| lab != &Lab::default()),
         }
     }

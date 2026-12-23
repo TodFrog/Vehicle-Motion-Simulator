@@ -147,13 +147,9 @@ impl App {
     pub fn restart(&mut self, argv: &[&str]) {
         self.work = start(&self.window.ctx, argv, self.dir.path());
     }
-    /// Opens or closes the details of the present settings page. The map has none.
+    /// Opens or closes the details of the present settings page.
     pub fn details(&mut self, open: bool) {
-        match self.work.section as usize {
-            i @ 0..4 => self.work.studio.detail[i] = open,
-            i @ 4..7 => self.work.rig.details[i - 4] = open,
-            _ => {}
-        }
+        self.work.studio.open[self.work.section] = open;
     }
     pub fn frame(&mut self, events: Vec<Event>) -> FullOutput {
         let (work, part) = (&mut self.work, self.part);

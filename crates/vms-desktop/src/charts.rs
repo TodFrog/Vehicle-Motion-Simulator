@@ -1,6 +1,7 @@
 //! Linked native playback, wheel measurements and sorted batch results.
 use crate::{
-    app::{Section, Tab, Workbench},
+    app::{Tab, Workbench},
+    pages::Section,
     theme::*,
     ui::names,
     work::Request,

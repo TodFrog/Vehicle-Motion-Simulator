@@ -2,8 +2,9 @@
 //! edits follow a scenario. No selection is merged into a file or a replay.
 use crate::{
     Args,
-    app::{Section, Tab, Workbench},
+    app::{Tab, Workbench},
     charts::Signal,
+    pages::{Open, Section},
     work::{Request, SweepConfig},
     workspace::json_file,
 };
@@ -77,6 +78,16 @@ pub fn startup(args: &Args) -> runner::Result<(Case, usize)> {
     Ok((scenarios::apply(&ALL[i], &c)?, i))
 }
 
+/// The settings file has two fields for the pages with open details, in this order. The details of
+/// a page that is in neither are closed at every start.
+pub const TEST_PAGES: [Section; 4] = [
+    Section::Experiment,
+    Section::Vehicle,
+    Section::Controls,
+    Section::Batch,
+];
+pub const EQUIPMENT_PAGES: [Section; 3] = [Section::World, Section::Computer, Section::Wheel];
+
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Edits {
@@ -113,7 +124,8 @@ pub struct Studio {
     pub preferences: crate::cockpit::Saved,
     pub panel: Option<Panel>,
     pub channels: [Option<Signal>; 2],
-    pub detail: [bool; 4],
+    /// Of the pages in `TEST_PAGES` and `EQUIPMENT_PAGES` the settings file keeps this as well.
+    pub open: Open,
     pub group: Option<&'static str>,
     pub query: String,
     pub loading_record: bool,
@@ -132,7 +144,7 @@ impl Studio {
     pub fn reset_edits(&mut self) {
         self.edits.clear();
         self.channels = [None; 2];
-        self.detail = [false; 4];
+        self.open = Open::default();
         self.named_error = None;
         self.group = None;
         self.last_custom = None;
@@ -237,9 +249,10 @@ impl Studio {
             self.edits = p.edits;
             let (_, c) = self.resolve(i, &c).ok()?;
             c.validate().ok()?;
+            self.open.set(TEST_PAGES, p.detail);
+            self.open.set(EQUIPMENT_PAGES, p.equipment.details);
             self.preferences = p.equipment;
             self.auto_preview = p.auto_preview;
-            self.detail = p.detail;
             self.channels = p.channels;
             self.keep_edits = p.keep_edits.unwrap_or(true);
             self.last_custom = Some(i);
@@ -269,7 +282,7 @@ impl Studio {
             seed: draft.seed,
             edits: self.edits.clone(),
             config: config.clone(),
-            detail: self.detail,
+            detail: self.open.get(TEST_PAGES),
             channels: self.channels,
             keep_edits: Some(self.keep_edits),
             equipment: self.preferences.clone(),
@@ -305,7 +318,9 @@ impl Workbench {
         if self.setup.active() && self.setup.lab.validate(&self.draft).is_err() {
             return;
         }
-        self.studio.preferences = self.rig.snapshot(&self.setup);
+        self.studio.preferences = self
+            .rig
+            .snapshot(&self.setup, self.studio.open.get(EQUIPMENT_PAGES));
         if let (Some(path), Some(i)) = (self.studio.path.as_deref(), self.selected_preset)
             && let Err(e) = self.studio.save(path, i, &self.draft, &self.config)
         {
@@ -485,12 +500,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings").join("workbench-v3.json");
         let mut studio = Studio {
-            detail: [true, false, false, true],
             auto_preview: true,
             channels: [Some(Signal::RollRate), None],
             keep_edits: false,
             ..Studio::default()
         };
+        studio.open.set(TEST_PAGES, [true, false, false, true]);
         let mut base = base();
         base.params = Design::standard(VehicleKind::Suv).params();
         base.params.sprung_mass_kg += 38.;
@@ -520,7 +535,7 @@ mod tests {
         let (loaded, i, stored) = again.load().unwrap();
         assert_eq!(i, 3);
         assert_eq!(config, stored);
-        assert_eq!(again.detail, studio.detail);
+        assert_eq!(again.open, studio.open);
         assert_eq!(again.channels, studio.channels);
         assert!(again.auto_preview);
         assert_eq!(again.keep_edits, studio.keep_edits);

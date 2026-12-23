@@ -1,5 +1,6 @@
 use crate::{
-    app::{Section, Tab, Workbench},
+    app::{Tab, Workbench},
+    pages::{Extra, PAGES, Section},
     studio::{self, Panel},
     theme::*,
     ui::names,
@@ -317,20 +318,8 @@ impl Workbench {
         y += 21.;
         heading(&p, y, "설정");
         y += 17.;
-        for (i, (page, ico, name)) in [
-            (Section::Experiment, Icon::Sliders, "시험 조건"),
-            (Section::Vehicle, Icon::Car, "차량과 현가장치"),
-            (Section::Controls, Icon::Chart, "조향과 가감속"),
-            (Section::Batch, Icon::Grid, "여러 조건 비교"),
-            (Section::World, Icon::Road, "주행 환경과 센서"),
-            (Section::Map, Icon::Road, "지도와 장애물"),
-            (Section::Computer, Icon::Cpu, "차량 컴퓨터"),
-            (Section::Wheel, Icon::Sliders, "핸들과 페달"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let suffix = if page == Section::Batch && w > 192. {
+        for (i, page) in PAGES.iter().enumerate() {
+            let suffix = if page.id == Section::Batch && w > 192. {
                 "GPU"
             } else {
                 ""
@@ -339,24 +328,14 @@ impl Workbench {
                 ui,
                 rect(10., y, w - 20., row_h - 2.),
                 ("section", i),
-                ico,
-                name,
-                self.section == page,
+                page.icon,
+                page.menu,
+                self.section == page.id,
                 suffix,
             )
             .clicked()
             {
-                self.section = page;
-                if page == Section::Batch {
-                    self.tab = Tab::Batch;
-                } else if matches!(
-                    page,
-                    Section::World | Section::Map | Section::Computer | Section::Wheel
-                ) {
-                    self.tab = Tab::Lab;
-                } else if self.tab == Tab::Batch {
-                    self.tab = Tab::Signals;
-                }
+                self.turn_to(page);
             }
             y += row_h;
         }
@@ -515,28 +494,19 @@ impl Workbench {
         let p = ui.painter().clone();
         let ctx = ui.ctx().clone();
         self.refresh_validation();
-        let title = match self.section {
-            Section::Experiment => "시험 조건",
-            Section::Vehicle => "차량 제원",
-            Section::Controls => "조향과 가감속",
-            Section::Batch => "여러 조건 비교",
-            Section::World => "주행 환경",
-            Section::Map => "지도와 장애물",
-            Section::Computer => "차량 컴퓨터",
-            Section::Wheel => "핸들과 페달",
-        };
+        let page = self.section.page();
         let pos = r.left_top();
         icon(&p, pos + vec2(22., 25.), 17., SOFT, Icon::Sliders);
         label(
             &p,
             pos + vec2(41., 25.),
             Align2::LEFT_CENTER,
-            title,
+            page.title,
             bold(15.),
             WHITE,
         );
         let enabled = !self.busy();
-        if self.section == Section::Map {
+        if page.extra == Extra::MapEditor {
             if button(
                 ui,
                 "large-map",
@@ -550,15 +520,12 @@ impl Workbench {
                 self.map_editor.open_editor();
             }
         } else {
-            let advanced = match self.section as usize {
-                index @ 0..=3 => &mut self.studio.detail[index],
-                index => &mut self.rig.details[index - 4],
-            };
+            let open = &mut self.studio.open[page.id];
             if button(
                 ui,
                 "detail-top",
                 rect(r.right() - 129., pos.y + 10., 80., 29.),
-                if *advanced {
+                if *open {
                     "간편 설정"
                 } else {
                     "세부 설정"
@@ -568,13 +535,10 @@ impl Workbench {
             )
             .clicked()
             {
-                *advanced = !*advanced;
-                ui.ctx().data_mut(|d| {
-                    d.insert_temp(
-                        Id::new("focus-details"),
-                        *advanced && (self.section as usize) < 4,
-                    )
-                });
+                *open = !*open;
+                let below = *open && page.extra == Extra::DetailsBelow;
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(Id::new("focus-details"), below));
             }
         }
         if icon_button(
@@ -647,16 +611,7 @@ impl Workbench {
             if let Some(problem) = &self.studio.named_error {
                 ui.label(RichText::new(problem).color(BAD));
             }
-            steady(ui, "inspector-fields", |ui| match self.section {
-                Section::Experiment => self.experiment(ui),
-                Section::Vehicle => self.vehicle_setup(ui),
-                Section::Controls => self.commands(ui),
-                Section::Batch => self.search(ui),
-                Section::World => self.environment_controls(ui),
-                Section::Map => self.map_controls(ui),
-                Section::Computer => self.computer_controls(ui),
-                Section::Wheel => self.wheel_controls(ui),
-            });
+            steady(ui, "inspector-fields", |ui| (page.draw)(self, ui));
             ui.add_space(14.);
             ctx.data_mut(|d| d.remove::<(Id, f32)>(Id::new("detail-origin")));
             viewport.top()

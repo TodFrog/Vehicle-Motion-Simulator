@@ -445,14 +445,14 @@ impl Scope<'_> {
 }
 
 impl Workbench {
-    pub(super) fn commands(&mut self, ui: &mut Ui) {
+    pub(crate) fn commands(&mut self, ui: &mut Ui) {
         let mut c = self.draft.input.controls;
         let scope = Scope {
             case: &self.draft,
             initial: &self.initial,
             now: self.time,
         };
-        show(ui, &scope, &mut c, &mut self.studio.detail[2]);
+        show(ui, &scope, &mut c, &mut self.studio.open[Section::Controls]);
         self.draft.input.controls = c;
     }
 }

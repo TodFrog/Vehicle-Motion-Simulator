@@ -1,9 +1,5 @@
 use super::*;
-use crate::{
-    app::{Section, preset},
-    studio::Panel,
-    testkit::App,
-};
+use crate::{app::preset, pages::Section, studio::Panel, testkit::App};
 use vms_lab::{experiment::Ecu, map::Map};
 
 const RESUME: &str = "실험 설정 다시 켜기";

@@ -107,11 +107,7 @@ impl Timing {
                 self.n
             ));
         }
-        let expanded = match work.section as usize {
-            i @ 0..=3 => work.studio.detail[i],
-            7 => false,
-            i => work.rig.details[i - 4],
-        };
+        let expanded = work.studio.open[work.section];
         let action = if self.n < WARM {
             "warmup"
         } else {

@@ -8,12 +8,7 @@ use super::{
     dump::{self, Dump},
     *,
 };
-use crate::{
-    app::{Section, Tab},
-    exit::Exit,
-    studio::Panel,
-    work::Request,
-};
+use crate::{app::Tab, exit::Exit, pages::Section, studio::Panel, work::Request};
 use vms_compute::Backend;
 
 const WINDOWS: [[f32; 2]; 3] = [[1060., 680.], [1500., 900.], [1920., 1080.]];
@@ -236,8 +231,7 @@ impl App {
         });
         let work = &mut self.work;
         work.studio.panel = None;
-        work.studio.detail = [false; 4];
-        work.rig.details = [false; 3];
+        work.studio.open = Default::default();
         work.section = Section::Experiment;
         work.tab = Tab::Signals;
         work.movie.expanded = false;

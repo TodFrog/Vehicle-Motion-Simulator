@@ -2,6 +2,7 @@
 use crate::{
     app::Workbench,
     map_editor::Action,
+    pages::Section,
     theme::*,
     ui::names,
     work::{Request, Run, Setup, dialogs},
@@ -145,7 +146,7 @@ impl Workbench {
         )
         .clicked()
         {
-            self.request_run(ui.ctx(), crate::app::Section::Experiment);
+            self.request_run(ui.ctx(), Section::Experiment);
         }
     }
 
