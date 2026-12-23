@@ -6,7 +6,7 @@ use quick_xml::{
     Reader,
     events::{BytesStart, Event},
 };
-use serde::Deserialize;
+use serde::{Deserialize, de::IgnoredAny};
 use std::collections::{HashMap, HashSet};
 
 pub const MAX_OSM_BYTES: usize = 64 * 1024 * 1024;
@@ -31,6 +31,8 @@ struct Element {
     id: i64,
     lat: Option<f64>,
     lon: Option<f64>,
+    version: Option<IgnoredAny>,
+    visible: Option<IgnoredAny>,
     #[serde(default)]
     nodes: Vec<i64>,
     geometry: Option<Vec<Option<Geo>>>,
@@ -102,7 +104,13 @@ fn repeated(element: &str, id: i64) -> String {
 }
 
 impl Dataset {
-    fn node(&mut self, id: i64, place: Option<[f64; 2]>) -> Result<(), String> {
+    /// `version`: the entry says which state of the node it is. A deleted node
+    /// has that and no place. An entry with neither, as Overpass writes for
+    /// `out ids`, only names a node that can follow in full.
+    fn node(&mut self, id: i64, place: Option<[f64; 2]>, version: bool) -> Result<(), String> {
+        if place.is_none() && !version {
+            return Ok(());
+        }
         if self.nodes.len() >= 1_000_000 {
             return Err(LIMIT.into());
         }
@@ -266,7 +274,8 @@ fn read_elements<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Dataset, D::E
                     "way" => data.way(e).map_err(S::Error::custom)?,
                     "node" => {
                         let place = e.lat.zip(e.lon).map(Into::into);
-                        data.node(e.id, place).map_err(S::Error::custom)?
+                        let version = e.version.is_some() || e.visible.is_some();
+                        data.node(e.id, place, version).map_err(S::Error::custom)?
                     }
                     _ => (),
                 }
@@ -293,10 +302,14 @@ fn number<T: std::str::FromStr>(e: &BytesStart, key: &[u8]) -> Result<T, String>
         .map_err(|_| format!("Invalid OSM {}", String::from_utf8_lossy(key)))
 }
 
+fn has(e: &BytesStart, key: &[u8]) -> Result<bool, String> {
+    let found = e.try_get_attribute(key).map_err(|e| e.to_string())?;
+    Ok(found.is_some())
+}
+
 /// `None` without the attribute. A value that is no number is an error.
 fn optional(e: &BytesStart, key: &[u8]) -> Result<Option<f64>, String> {
-    let found = e.try_get_attribute(key).map_err(|e| e.to_string())?;
-    found.map(|_| number(e, key)).transpose()
+    has(e, key)?.then(|| number(e, key)).transpose()
 }
 
 fn xml(s: &str) -> Result<Dataset, String> {
@@ -320,7 +333,8 @@ fn xml(s: &str) -> Result<Dataset, String> {
                     (2, b"node") => {
                         let id = number(&e, b"id")?;
                         let (lat, lon) = (optional(&e, b"lat")?, optional(&e, b"lon")?);
-                        data.node(id, lat.zip(lon).map(Into::into))?
+                        let version = has(&e, b"version")? || has(&e, b"visible")?;
+                        data.node(id, lat.zip(lon).map(Into::into), version)?
                     }
                     (2, b"way") => {
                         way = Some(Element {

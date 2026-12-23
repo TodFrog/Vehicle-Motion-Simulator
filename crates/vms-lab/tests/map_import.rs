@@ -250,3 +250,33 @@ fn a_repeated_id_is_refused_with_its_reason() {
     refused(json(&[way, deleted, first, other]), "node 1");
     refused(json(&[way, first, other, way]), "way 5");
 }
+
+/// Overpass writes such entries for `out ids` or `out tags`. They are no
+/// deleted versions, so the full entry of the node counts.
+#[test]
+fn an_entry_with_only_an_id_may_precede_or_follow_the_full_one() {
+    let first = r#"<node id="1" lat="0" lon="0.001"/>"#;
+    let named = r#"<node id="1"/>"#;
+    let expected = import_osm(XML.as_bytes(), None).unwrap();
+    for nodes in [[first, named], [named, first]] {
+        let xml = XML.replace(first, &nodes.concat());
+        assert_eq!(import_osm(xml.as_bytes(), None).unwrap(), expected);
+    }
+    let way = r#"{"type":"way","id":5,"nodes":[1,2],"tags":{"highway":"residential"}}"#;
+    let first = r#"{"type":"node","id":1,"lat":0,"lon":0}"#;
+    let other = r#"{"type":"node","id":2,"lat":0,"lon":0.001}"#;
+    let named = r#"{"type":"node","id":1}"#;
+    let tagged = r#"{"type":"node","id":1,"tags":{"highway":"crossing"}}"#;
+    let json = |elements: &[&str]| format!(r#"{{"elements":[{}]}}"#, elements.join(","));
+    let read = |text: String| import_osm(text.as_bytes(), None);
+    let expected = read(json(&[way, first, other])).unwrap();
+    for elements in [
+        [named, way, first, other],
+        [way, first, other, named],
+        [way, tagged, first, other],
+    ] {
+        assert_eq!(read(json(&elements)).unwrap(), expected);
+    }
+    // Without the full entry the place is unknown.
+    assert!(read(json(&[way, named, other])).is_err());
+}
