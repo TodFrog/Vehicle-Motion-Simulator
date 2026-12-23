@@ -26,7 +26,7 @@ fn recording_limit(driver: &Driver, step: u32) -> u32 {
 }
 
 impl Workbench {
-    fn paused_experiment(&mut self, ui: &mut Ui) -> bool {
+    pub(crate) fn paused_experiment(&mut self, ui: &mut Ui) -> bool {
         if self.rig.suspended.is_none() {
             return false;
         }

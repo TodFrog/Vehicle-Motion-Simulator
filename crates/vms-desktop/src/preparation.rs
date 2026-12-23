@@ -314,6 +314,11 @@ impl Workbench {
     }
 
     pub(crate) fn map_controls(&mut self, ui: &mut Ui) {
+        if self.paused() {
+            self.map_editor.hide_editor();
+            self.paused_experiment(ui);
+            return;
+        }
         let lab = &mut Arc::make_mut(&mut self.setup).lab;
         let action = self
             .map_editor

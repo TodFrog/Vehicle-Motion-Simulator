@@ -542,7 +542,7 @@ impl Workbench {
                 rect(r.right() - 129., pos.y + 10., 80., 29.),
                 "지도 편집",
                 false,
-                enabled,
+                enabled && !self.paused(),
             )
             .clicked()
             {

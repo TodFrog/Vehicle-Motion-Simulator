@@ -64,7 +64,7 @@ const PLAIN: Setup = Setup {
     prepare: |_| {},
 };
 
-const SETUPS: [Setup; 12] = [
+const SETUPS: [Setup; 13] = [
     Setup {
         name: "start",
         ..PLAIN
@@ -148,6 +148,17 @@ const SETUPS: [Setup; 12] = [
         prepare: |app| {
             app.work.draft.input.speed_kmh = 900.;
             app.work.edited();
+            app.pass_edit_delay();
+        },
+        ..PLAIN
+    },
+    // An experiment that is switched off for a sweep
+    Setup {
+        name: "paused",
+        argv: &["--fresh"],
+        session: Some("junction.json"),
+        prepare: |app| {
+            app.work.suspend_lab();
             app.pass_edit_delay();
         },
         ..PLAIN

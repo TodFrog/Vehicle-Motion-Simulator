@@ -6,6 +6,9 @@ use std::{path::PathBuf, sync::Arc};
 use vms_lab::experiment::Lab;
 use vms_runner::full::Case;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Saved {
@@ -87,6 +90,9 @@ pub fn garage_path(args: &Args) -> Option<PathBuf> {
     args.user_folder().map(|dir| dir.join("garage"))
 }
 
+/// Only settings saved by an earlier version hold both. The map page stays open for them.
+const MAP_BESIDE_PAUSED: &str = "잠시 꺼 둔 실험 설정과 별도로 만든 지도가 함께 있습니다. ‘지도와 장애물’에서 필요한 지도를 저장하고 ‘지도 제거’를 누른 뒤 다시 켜세요.";
+
 fn lab_issue(raw: &str) -> &'static str {
     if raw.starts_with("follow_route and") {
         "운전 기록과 도로 따라가기 중 한 가지 조향만 사용하세요."
@@ -143,8 +149,17 @@ impl Workbench {
         self.rig.checked = Some(self.draft.clone());
         self.rig.fresh = true;
     }
+    /// Nothing may be added to the experiment while it is paused, or it could not come back.
+    pub(crate) fn paused(&self) -> bool {
+        self.rig.suspended.is_some() && !self.setup.active()
+    }
     pub fn suspend_lab(&mut self) {
-        if !self.busy() && self.setup.active() && self.rig.suspended.is_none() {
+        if self.busy() || !self.setup.active() {
+            return;
+        }
+        if self.rig.suspended.is_some() {
+            self.fail(MAP_BESIDE_PAUSED);
+        } else {
             self.rig.suspended = Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
             self.map_editor.reset();
             self.lab_changed();
@@ -152,10 +167,12 @@ impl Workbench {
         }
     }
     pub fn resume_lab(&mut self) {
-        if !self.busy()
-            && !self.setup.active()
-            && let Some(lab) = self.rig.suspended.take()
-        {
+        if self.busy() || self.rig.suspended.is_none() {
+            return;
+        }
+        if self.setup.active() {
+            self.fail(MAP_BESIDE_PAUSED);
+        } else if let Some(lab) = self.rig.suspended.take() {
             Arc::make_mut(&mut self.setup).lab = lab;
             self.map_editor.reset();
             self.lab_changed();
