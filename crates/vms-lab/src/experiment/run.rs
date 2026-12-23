@@ -97,8 +97,7 @@ pub fn simulate(
     lab.validate(case)?;
     let input_hash = Outcome::hash_inputs(case, lab)?;
     let (p, u) = (&case.params, &case.input);
-    let dt = f64::from(case.step_us) * 1e-6;
-    let internal_dt = dt / f64::from(case.substeps());
+    let stepper = case.stepper();
     let mut state = vehicle::initial(p, u);
     let mut rig = Rig::new(&lab.world, p, case.step_us)?;
     if let Some(map) = &lab.map {
@@ -114,18 +113,17 @@ pub fn simulate(
     let n = case.ticks() as usize + 1;
     let mut samples = Vec::with_capacity(n);
     let mut frames = Vec::with_capacity(n);
-    let rk4 = case.method == "rk4";
     for tick in 0..=case.ticks() {
         if cancel() {
             return Err("cancelled".into());
         }
         let time_us = u64::from(tick) * u64::from(case.step_us);
-        let time_s = f64::from(tick) * dt;
+        let time_s = stepper.time_s(tick);
         let fail = |e: String| format!("tick {tick}, t={time_us} us: {e}");
         let mut env = case.environment();
         // Rig checks the incoming vehicle state before sampling the scene.
         rig.step(time_us, &state).map_err(fail)?;
-        env.check_step(p, &state, internal_dt).map_err(fail)?;
+        stepper.check(&env, &state).map_err(fail)?;
         let due = Clock::due(lab.ecu, time_us);
         let tracking = follower
             .as_mut()
@@ -165,7 +163,7 @@ pub fn simulate(
                 if external {
                     let mut check = env;
                     check.commands = Some(cmd);
-                    check.validate(p, u, case.step_us, rk4)?;
+                    stepper.validate(&check)?;
                 }
                 Ok(cmd)
             })
@@ -173,8 +171,12 @@ pub fn simulate(
         if external {
             env.commands = Some(clock.command);
         }
-        let obs = vehicle::observe_with(p, u, time_s, &state, env);
-        if !obs.channels().iter().all(|x| x.is_finite()) {
+        // The step starts from these forces, so they count as solver time.
+        let before = Instant::now();
+        let stage = stepper.evaluate(env, time_s, &state);
+        solver += before.elapsed();
+        let obs = *stage.observations();
+        if !obs.is_finite() {
             return Err(fail("nonfinite observation".into()));
         }
         let mut frame = stats.record(
@@ -189,14 +191,10 @@ pub fn simulate(
         samples.push(Sample { time_s, state, obs });
         if tick < case.ticks() {
             let before = Instant::now();
-            if rk4 {
-                vehicle::try_step_rk4_with(p, u, time_s, dt, &mut state, env).map_err(fail)?;
-            } else {
-                let report =
-                    vehicle::try_step_with(p, u, time_s, dt, &mut state, env).map_err(fail)?;
-                refinement_limited |= report.limit_reached;
-            }
+            let (next, report) = stage.advance().map_err(fail)?;
             solver += before.elapsed();
+            refinement_limited |= report.limit_reached;
+            state = next;
         }
     }
     let elapsed_s = start.elapsed().as_secs_f64();
