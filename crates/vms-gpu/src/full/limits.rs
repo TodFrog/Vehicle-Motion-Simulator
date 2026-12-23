@@ -13,7 +13,7 @@ pub(super) struct Bounds {
 
 impl Bounds {
     pub fn of(cases: &[(Params, Input)], features: Features) -> Self {
-        let (ticks, vehicle_steps) = if cases.iter().any(|(p, _)| p.tire.is_some()) {
+        let (ticks, vehicle_steps) = if cases.iter().any(|(p, _)| p.tire_model().deflects()) {
             // A fully refined transient-tire tick takes 64 accepted trials
             // and at most 63 retries. Bound both lane and dispatch work.
             (32, 16_384)

@@ -34,15 +34,15 @@ pub(super) fn pilot_size(batch: &Batch) -> usize {
 }
 
 pub(super) fn pilot_eligible(batch: &Batch) -> bool {
-    // Expensive transient tire grids can repay setup earlier than the
-    // baseline models. This only permits a pilot, never forces the GPU.
+    // Expensive grids with tires that divide ticks can repay setup earlier
+    // than the baseline models. This only permits a pilot, never forces the GPU.
     if batch.total_steps() < 2_000_000 || batch.count() < 1024 {
         return false;
     }
     batch.count() >= 2048
         || match &batch.cases {
             Cases::Full(rows) | Cases::Profiled(rows, _) => {
-                rows.iter().all(|(params, _)| params.tire.is_some())
+                rows.iter().all(|(p, _)| p.tire_model().deflects())
             }
             Cases::Quarter(_) => false,
         }

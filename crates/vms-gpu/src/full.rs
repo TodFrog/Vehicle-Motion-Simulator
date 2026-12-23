@@ -1,7 +1,7 @@
 //! The 14-DOF car: up to 8192 cases per tile, a fixed bound for each command.
 use crate::{Device, Error, Pace, Progress, Tile};
 use std::collections::HashMap;
-use vms_vehicle::{Input, Outcome, Params, profile::Profile};
+use vms_vehicle::{Input, Outcome, Params, profile::Profile, tire::Model};
 
 mod limits;
 mod packet;
@@ -28,9 +28,10 @@ struct Features {
 impl Features {
     fn for_cases(cases: &[(Params, Input)]) -> Self {
         Self {
-            advanced: cases
-                .iter()
-                .any(|(p, _)| p.tire.is_some() || p.suspension.is_some()),
+            advanced: cases.iter().any(|(p, _)| match p.tire_model() {
+                Model::Brush(_) => p.suspension.is_some(),
+                Model::Transient(_) => true,
+            }),
             programmed: cases.iter().any(|(_, u)| u.controls.program.is_some()),
         }
     }

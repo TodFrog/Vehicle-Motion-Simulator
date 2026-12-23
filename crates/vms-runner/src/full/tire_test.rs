@@ -4,7 +4,7 @@ use crate::{APP_VERSION, DATA_LIMIT, Error, Result, digest, read_file, write_new
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
-use vms_vehicle::tire::LOAD_FLOOR;
+use vms_vehicle::tire::{LOAD_FLOOR, Model};
 
 const HEADER: [&str; 6] = ["speed_mps", "fz_n", "kappa", "alpha_rad", "fx_n", "fy_n"];
 
@@ -60,11 +60,11 @@ pub fn compare(case: &Case, axle: &str, source: &Path, out: Option<&Path>) -> Re
         "rear" => 1,
         _ => return Err(invalid("axle must be front or rear")),
     };
-    let tires = case
-        .params
-        .tire
-        .as_ref()
-        .ok_or_else(|| invalid("expected vehicle.tire with both axles in full-car-14@1.1.0"))?;
+    let Model::Transient(tires) = case.params.tire_model() else {
+        return Err(invalid(
+            "expected vehicle.tire with both axles in full-car-14@1.1.0",
+        ));
+    };
     let tire = &tires[index];
     let bytes = read_file(source, DATA_LIMIT)?;
     let mut reader = csv::Reader::from_reader(bytes.as_slice());

@@ -49,11 +49,12 @@ macro_rules! car_fields {
         /// Paths of the edited values, relative to `/vehicle/` in a case file.
         /// A model that was switched on or off counts as one edit.
         pub fn edited_fields(base: &Params, edited: &Params) -> Vec<&'static str> {
+            let Params { design: _, aero, tire, suspension, $($f),+ } = base;
             let mut out = Vec::new();
-            $(if base.$f != edited.$f {
+            $(if *$f != edited.$f {
                 out.push(stringify!($f));
             })+
-            match (base.aero, edited.aero) {
+            match (aero, edited.aero) {
                 (Some(a), Some(b)) => {
                     if a.cd != b.cd { out.push("aero/cd"); }
                     if a.front_area_m2 != b.front_area_m2 { out.push("aero/front_area_m2"); }
@@ -62,12 +63,12 @@ macro_rules! car_fields {
                 (None, None) => {}
                 _ => out.push("aero"),
             }
-            match (&base.tire, &edited.tire) {
+            match (tire, &edited.tire) {
                 (Some(a), Some(b)) => edited_tire(a, b, &mut out),
                 (None, None) => {}
                 _ => out.push("tire"),
             }
-            match (&base.suspension, &edited.suspension) {
+            match (suspension, &edited.suspension) {
                 (Some(a), Some(b)) => edited_suspension(a, b, &mut out),
                 (None, None) => {}
                 _ => out.push("suspension"),

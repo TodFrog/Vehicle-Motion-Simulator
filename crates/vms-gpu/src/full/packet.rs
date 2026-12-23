@@ -1,4 +1,4 @@
-use vms_vehicle::{BRAKE_SPIN, GAMMA, GRAVITY, Input, Params, Track};
+use vms_vehicle::{BRAKE_SPIN, GAMMA, GRAVITY, Input, Params, Track, tire::Model};
 
 /// Bound cancellation in the coupled solves in evaluate(). With ms >= m4/15
 /// the factor 1 - m4 / M retains at least 1/16. This also bounds the loss
@@ -78,27 +78,36 @@ impl Packet {
                 [$axles[0].$x, $axles[1].$x, $axles[0].$y, $axles[1].$y]
             };
         }
-        if let Some(t) = p.tire {
-            rows[28] = pair!(t, relaxation_speed_y_s_per_m, relaxation_cap_mps);
-            rows[9..20].copy_from_slice(&[
-                pair!(t, nominal_load_n, low_speed_mps),
-                pair!(t, peak_x, peak_y),
-                pair!(t, peak_load_x, peak_load_y),
-                pair!(t, stiffness_x, stiffness_y),
-                pair!(t, stiffness_load_x, stiffness_load_y),
-                pair!(t, shape_x, shape_y),
-                pair!(t, curvature_x, curvature_y),
-                pair!(t, carcass_x_n_per_m, carcass_y_n_per_m),
-                pair!(t, damping_x_n_s_per_m, damping_y_n_s_per_m),
-                pair!(t, rolling_constant, rolling_linear_s_per_m),
-                [
-                    t[0].rolling_quartic_s4_per_m4,
-                    t[1].rolling_quartic_s4_per_m4,
-                    vms_vehicle::tire::ROLLING_SPIN,
-                    vms_vehicle::tire::LOAD_FLOOR,
-                ],
-            ]);
-        }
+        // The tire switch of the shader, `None` for a model without a kernel.
+        let tire = match p.tire_model() {
+            Model::Brush(_) => Some(0.),
+            Model::Transient(t) => {
+                rows[28] = pair!(t, relaxation_speed_y_s_per_m, relaxation_cap_mps);
+                rows[9..20].copy_from_slice(&[
+                    pair!(t, nominal_load_n, low_speed_mps),
+                    pair!(t, peak_x, peak_y),
+                    pair!(t, peak_load_x, peak_load_y),
+                    pair!(t, stiffness_x, stiffness_y),
+                    pair!(t, stiffness_load_x, stiffness_load_y),
+                    pair!(t, shape_x, shape_y),
+                    pair!(t, curvature_x, curvature_y),
+                    pair!(t, carcass_x_n_per_m, carcass_y_n_per_m),
+                    pair!(t, damping_x_n_s_per_m, damping_y_n_s_per_m),
+                    pair!(t, rolling_constant, rolling_linear_s_per_m),
+                    [
+                        t[0].rolling_quartic_s4_per_m4,
+                        t[1].rolling_quartic_s4_per_m4,
+                        vms_vehicle::tire::ROLLING_SPIN,
+                        vms_vehicle::tire::LOAD_FLOOR,
+                    ],
+                ]);
+                Some(1.)
+            }
+        };
+        let tire = tire.ok_or_else(|| {
+            let id = p.tire_model().id();
+            format!("GPU has no kernel for the tire model {id}. Use CPU f64.")
+        })?;
         if let Some(s) = p.suspension {
             rows[20..27].copy_from_slice(&[
                 pair!(s, spring_n_per_m, anti_roll_n_per_m),
@@ -111,7 +120,7 @@ impl Packet {
             ]);
         }
         rows[27] = [
-            f64::from(p.tire.is_some()),
+            tire,
             f64::from(p.suspension.is_some()),
             f64::from(c.program.is_some()),
             p.aero.map_or(0., vms_vehicle::Aero::factor_kg_per_m),

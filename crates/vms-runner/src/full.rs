@@ -278,9 +278,12 @@ impl Case {
     pub fn stepper(&self) -> Stepper<'_> {
         Stepper::new(&self.params, &self.input, self.solver(), self.step_us)
     }
-    /// Only the W-method with the transient tire divides ticks as it runs.
+    /// Whether ticks are divided as the run needs it.
     fn adaptive(&self) -> bool {
-        self.params.tire.is_some() && self.solver() == Method::Ros2w
+        match self.solver() {
+            Method::Ros2w => self.params.tire_model().deflects(),
+            Method::Rk4 => false,
+        }
     }
     pub fn validate(&self) -> Result<()> {
         request::check_case_id(&self.case_id)?;
@@ -380,11 +383,7 @@ impl Case {
             out["aero"] = info;
         }
         if models::of(self).extended() {
-            out["tire_model"] = json!(if self.params.tire.is_some() {
-                "transient_combined"
-            } else {
-                "brush"
-            });
+            out["tire_model"] = json!(self.params.tire_model().id());
             out["suspension_model"] = json!(if self.params.suspension.is_some() {
                 "nonlinear"
             } else {

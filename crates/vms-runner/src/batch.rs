@@ -4,6 +4,7 @@ use crate::{APP_VERSION, Error, Result, contract, digest, full, is_full, plan};
 use serde::Serialize;
 use serde_json::{Value, json};
 use vms_compute::{Batch, Cases, Code, Failure, Report, quarter};
+use vms_vehicle::tire::Model as TireModel;
 
 const MAX_CASES: usize = 65_536;
 
@@ -193,6 +194,10 @@ impl Grid {
                     "a grid shares one stationary road profile. Use separate sweeps for different profiles",
                 ));
             }
+            let brush = match c.params.tire_model() {
+                TireModel::Brush(_) => true,
+                TireModel::Transient(_) => false,
+            };
             for axis in &axes {
                 let legacy_spring = matches!(
                     axis.path.as_str(),
@@ -205,9 +210,7 @@ impl Grid {
                         | "/vehicle/rear_cornering_stiffness_per_load"
                         | "/vehicle/slip_speed_mps"
                 );
-                if (legacy_spring && c.params.suspension.is_some())
-                    || (legacy_tire && c.params.tire.is_some())
-                {
+                if (legacy_spring && c.params.suspension.is_some()) || (legacy_tire && !brush) {
                     return Err(Error::invalid(
                         &axis.path,
                         "axis does not change this model's forces. Select a coefficient inside /vehicle/suspension/<axle> or /vehicle/tire/<axle>",

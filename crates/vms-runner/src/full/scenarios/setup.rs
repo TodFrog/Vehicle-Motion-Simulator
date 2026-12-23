@@ -4,6 +4,7 @@ use crate::Result;
 use std::f64::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 use vms_vehicle::profile::{Component, ProfileSpec};
+use vms_vehicle::tire::Model;
 use vms_vehicle::wave::{GripChange, Program, Wave};
 use vms_vehicle::{Controls, GRAVITY, Road, Track};
 
@@ -97,9 +98,10 @@ impl<'a> Setup<'a> {
     pub fn friction(&self) -> [f64; 2] {
         let p = &self.base.params;
         let grip = self.controls.program.map_or(1.0, |x| x.min_grip());
-        let peak = p.tire.map_or([1.0; 2], |t| {
-            [t[0].peak_x.min(t[1].peak_x), t[0].peak_y.min(t[1].peak_y)]
-        });
+        let peak = match p.tire_model() {
+            Model::Brush(_) => [1.0; 2],
+            Model::Transient(t) => [t[0].peak_x.min(t[1].peak_x), t[0].peak_y.min(t[1].peak_y)],
+        };
         peak.map(|x| x * p.mu * grip)
     }
 
@@ -112,15 +114,16 @@ impl<'a> Setup<'a> {
     fn steer_gain(&self) -> f64 {
         let p = &self.base.params;
         let loads = self.loads();
-        let brush = [
-            p.front_cornering_stiffness_per_load,
-            p.rear_cornering_stiffness_per_load,
-        ];
-        let compliance: [f64; 2] = std::array::from_fn(|i| {
-            1.0 / p
-                .tire
-                .map_or(brush[i], |t| t[i].slip_stiffness_n(loads[i])[1] / loads[i])
-        });
+        let stiffness: [f64; 2] = match p.tire_model() {
+            Model::Brush(p) => [
+                p.front_cornering_stiffness_per_load,
+                p.rear_cornering_stiffness_per_load,
+            ],
+            Model::Transient(t) => {
+                std::array::from_fn(|i| t[i].slip_stiffness_n(loads[i])[1] / loads[i])
+            }
+        };
+        let compliance = stiffness.map(|x| 1.0 / x);
         let geometric = self.wheelbase() / self.speed().max(SPEED_FLOOR).powi(2);
         // An oversteering car needs less; do not follow it to zero.
         (geometric + (compliance[0] - compliance[1]) / GRAVITY).max(0.5 * geometric)
