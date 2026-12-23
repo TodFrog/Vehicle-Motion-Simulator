@@ -84,6 +84,9 @@ pub struct Workbench {
 }
 
 #[cfg(test)]
+mod tests;
+
+#[cfg(test)]
 pub fn preset(i: usize) -> Case {
     scenarios::apply(&PRESETS[i], &studio::base()).expect("verified built-in test")
 }
@@ -518,6 +521,15 @@ impl Workbench {
         preset_id: Option<usize>,
         setup: Arc<work::Setup>,
     ) {
+        // Everything that can fail comes before the first change.
+        let initial = match preset_id.map(|i| scenarios::apply(&PRESETS[i], &new)) {
+            Some(Ok(initial)) => initial,
+            Some(Err(e)) => {
+                self.fail(e);
+                return;
+            }
+            None => new.clone(),
+        };
         self.remember_scenario();
         self.save_preferences();
         if Arc::ptr_eq(&self.setup, &setup) {
@@ -530,17 +542,7 @@ impl Workbench {
             self.replace_setup(setup);
         }
         self.studio.named_error = None;
-        self.initial = if let Some(i) = preset_id {
-            match scenarios::apply(&PRESETS[i], &new) {
-                Ok(initial) => initial,
-                Err(e) => {
-                    self.fail(e);
-                    return;
-                }
-            }
-        } else {
-            new.clone()
-        };
+        self.initial = initial;
         self.draft = new;
         self.selected_preset = preset_id;
         let flat = self.draft.profile().is_none() && self.draft.input.road.height_m == 0.;
