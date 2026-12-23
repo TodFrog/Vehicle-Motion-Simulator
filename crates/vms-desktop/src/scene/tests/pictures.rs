@@ -1,11 +1,11 @@
-//! Pictures for review.
-use super::{offscreen::*, *};
+//! Pictures for review and for the comparison of two versions, see `album.rs`.
+use super::{album::Album, offscreen::*, *};
 
-/// Other vehicles with the box they must fill: set VMS_SCENE_OUT to an existing folder.
+/// Other vehicles with the box they must fill.
 #[test]
-#[ignore = "writes pictures"]
+#[ignore = "writes or compares pictures"]
 fn save_sizes() {
-    let out = std::path::PathBuf::from(std::env::var_os("VMS_SCENE_OUT").unwrap());
+    let mut album = Album::new("sizes");
     let gpu = device().unwrap();
     let mut renderer = gpu::Renderer::new(&gpu.0);
     let size = [960, 540];
@@ -38,16 +38,17 @@ fn save_sizes() {
             let v = scene.pose(&case, sample);
             let frame = pose::frame(&v, &scene.camera, size[0] as f32 / size[1] as f32);
             trace_box(&mut pixels, size, &frame, &actor);
-            save(&out.join(format!("size-{name}-{tag}.png")), size, &pixels);
+            album.add(&format!("{name}-{tag}"), size, &pixels);
         }
     }
+    album.finish();
 }
 
-/// Pictures for review: set VMS_SCENE_OUT to an existing folder.
+/// Every look of the road from several sides, then every kind with others around it.
 #[test]
-#[ignore = "writes pictures"]
+#[ignore = "writes or compares pictures"]
 fn save_pictures() {
-    let out = std::path::PathBuf::from(std::env::var_os("VMS_SCENE_OUT").unwrap());
+    let mut album = Album::new("roads");
     let gpu = device().unwrap();
     let mut renderer = gpu::Renderer::new(&gpu.0);
     let size = [1280, 720];
@@ -59,7 +60,7 @@ fn save_pictures() {
         let start = std::time::Instant::now();
         let pixels = picture(&gpu, &mut renderer, scene, case, &samples[k], size);
         eprintln!("{name} {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
-        save(&out.join(format!("{name}.png")), size, &pixels);
+        album.add(name, size, &pixels);
     };
     let plain = |id| scenario(id, VehicleKind::Sedan);
     for (look, mu) in [("dry", 0.95), ("wet", 0.6), ("snow", 0.3), ("ice", 0.15)] {
@@ -121,13 +122,14 @@ fn save_pictures() {
             2.0,
         );
     }
+    album.finish();
 }
 
-/// Pictures of a map and the reference vehicle: set VMS_SCENE_OUT to an existing folder.
+/// Pictures of a map and the reference vehicle.
 #[test]
-#[ignore = "writes pictures"]
+#[ignore = "writes or compares pictures"]
 fn save_map() {
-    let out = std::path::PathBuf::from(std::env::var_os("VMS_SCENE_OUT").unwrap());
+    let mut album = Album::new("map");
     let gpu = device().unwrap();
     let mut renderer = gpu::Renderer::new(&gpu.0);
     let size = [1280, 720];
@@ -137,7 +139,7 @@ fn save_map() {
     };
     let mut shoot = |name: &str, scene: &Scene, case: &Case, sample: &Sample| {
         let pixels = picture(&gpu, &mut renderer, scene, case, sample, size);
-        save(&out.join(format!("{name}.png")), size, &pixels);
+        album.add(name, size, &pixels);
     };
     for (look, mu) in [("dry", 0.95), ("wet", 0.6), ("snow", 0.3), ("ice", 0.15)] {
         let case = with_mu(reference.clone(), mu);
@@ -178,4 +180,34 @@ fn save_map() {
         scene.camera.distance = 5.0 + 1.2 * o.size_m[0] as f32;
         shoot(&format!("thing-{k}"), &scene, &reference, &samples[0]);
     }
+    album.finish();
+}
+
+/// Every kind on the bump of the first scenario, from all presets.
+#[test]
+#[ignore = "writes or compares pictures"]
+fn save_kinds() {
+    let mut album = Album::new("kinds");
+    let gpu = device().unwrap();
+    let mut renderer = gpu::Renderer::new(&gpu.0);
+    let size = [960, 540];
+    for kind in VehicleKind::ALL {
+        let mut case = Case {
+            params: Design::standard(kind).params(),
+            ..Case::default()
+        };
+        case.input.road.height_m = 0.08;
+        let (mut scene, samples) = ready(&case);
+        let sample = &samples[samples.partition_point(|s| s.time_s < 0.48)];
+        for view in [View::Orbit, View::Side, View::Top, View::Chase] {
+            scene.set_view(view);
+            let pixels = picture(&gpu, &mut renderer, &scene, &case, sample, size);
+            album.add(
+                &format!("{}-{view:?}", kind.id()).to_lowercase(),
+                size,
+                &pixels,
+            );
+        }
+    }
+    album.finish();
 }

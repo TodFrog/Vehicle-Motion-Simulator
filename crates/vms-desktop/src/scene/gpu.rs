@@ -62,7 +62,7 @@ pub const ACTORS: usize = 4;
 
 impl Frame {
     const LEN: usize = 16 * (3 + MODELS) + 4 * (11 + LOOK) + 4 * (9 + 2 * ACTORS) + Divide::LEN;
-    fn floats(&self) -> Vec<f32> {
+    pub(super) fn floats(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(Self::LEN);
         out.extend(self.view_proj.to_cols_array());
         self.light
