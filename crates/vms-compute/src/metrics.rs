@@ -56,6 +56,18 @@ impl From<vms_vehicle::Outcome> for Metrics {
     }
 }
 
+/// Absolute allowance of a final state from the heave on. The yaw rate and
+/// the position have limits of their own.
+fn allowance(state: usize) -> f64 {
+    match state {
+        idx::TIRE_UX.. => 1e-5,     // contact deflections, m
+        idx::SPIN.. => 0.02,        // rad/s
+        idx::VX.. => 0.002,         // m/s, roll and pitch rate in rad/s
+        idx::WHEEL_ANGLE.. => 0.01, // rad
+        _ => 1e-4,                  // heaves in m, body angles in rad
+    }
+}
+
 /// Mixed absolute and relative engineering guardrails for search, not a
 /// vehicle validation claim. Error is measured against this run's CPU f64.
 #[derive(Default, Clone, Debug, Serialize)]
@@ -122,14 +134,7 @@ impl Deviation {
                 if i == idx::R {
                     continue;
                 }
-                let tol = match i {
-                    2..=9 => 1e-4,
-                    10..=13 => 0.01,
-                    24..=27 => 0.02,
-                    28.. => 1e-5,
-                    _ => 0.002,
-                };
-                let error = delta(a[i], b[i], tol, 0.005);
+                let error = delta(a[i], b[i], allowance(i), 0.005);
                 if i >= idx::TIRE_UX {
                     diff.final_tire_deformation_m = diff.final_tire_deformation_m.max(error);
                 }
