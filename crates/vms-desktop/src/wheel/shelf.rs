@@ -207,8 +207,15 @@ impl Shelf {
         self.entries.get(self.selected?)?.driver.clone()
     }
 
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
     pub fn unsaved(&self) -> usize {
-        self.entries.iter().filter(|e| !e.saved).count()
+        self.unsaved_from(0)
+    }
+    /// Without the first entries of the list. New ones are always added at its end.
+    pub fn unsaved_from(&self, first: usize) -> usize {
+        self.entries[first..].iter().filter(|e| !e.saved).count()
     }
 
     pub fn keep_all(&mut self) -> Result<(), String> {

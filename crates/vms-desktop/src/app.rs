@@ -2,6 +2,7 @@
 use crate::charts::Signal;
 use crate::{
     Args,
+    exit::Exit,
     scene::{Scene, View},
     studio::{self, Panel, Studio},
     theme::*,
@@ -75,7 +76,7 @@ pub struct Workbench {
     pub(crate) view: View,
     last_frame: Instant,
     first_frame: bool,
-    closing: bool,
+    pub(crate) exit: Exit,
     message: String,
     dragging_since: Option<Instant>,
     pub(crate) pose_pending: bool,
@@ -248,7 +249,7 @@ impl Workbench {
             playing: false,
             looping: false,
             first_frame: true,
-            closing: false,
+            exit: Exit::Open,
             last_frame: Instant::now(),
             dragging_since: None,
             pose_pending: false,
@@ -377,7 +378,7 @@ impl Workbench {
         self.error = Some(message);
     }
     pub(crate) fn can_request_run(&self) -> bool {
-        !self.closing
+        !matches!(self.exit, Exit::Leaving { .. })
             && self.requested_run.is_none()
             && self.job.as_ref().is_none_or(|job| job.preview)
     }
@@ -401,9 +402,13 @@ impl Workbench {
         ctx.request_repaint();
     }
     fn submit_run(&mut self, ctx: &Context) {
-        if self.closing {
-            self.requested_run = None;
-            return;
+        match self.exit {
+            Exit::Open => {}
+            Exit::Asking => return,
+            Exit::Leaving { .. } => {
+                self.requested_run = None;
+                return;
+            }
         }
         if !self.busy()
             && let Some(section) = self.requested_run.take()
@@ -828,7 +833,7 @@ impl Workbench {
             }
         }
         self.first_frame = false;
-        if !self.rig.confirm_close
+        if self.exit != Exit::Asking
             && self.studio.panel.is_none()
             && self.error.is_none()
             && !self.show_help
@@ -879,16 +884,6 @@ impl Workbench {
             }
             ctx.request_repaint();
         }
-        if ctx.input(|i| i.viewport().close_requested())
-            && let Some(job) = &self.job
-        {
-            self.closing = true;
-            job.stop();
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.note("현재 작업을 정리한 뒤 창을 닫습니다.");
-        } else if self.closing && !self.busy() {
-            ctx.send_viewport_cmd(ViewportCommand::Close);
-        }
     }
     pub fn toggle_play(&mut self) {
         if !self.has_trace() {
@@ -907,7 +902,8 @@ impl Workbench {
     }
     pub fn show(&mut self, ctx: &Context) {
         self.process(ctx);
-        self.poll_wheel(ctx, ctx.input(|i| i.viewport().close_requested()));
+        self.poll_wheel(ctx);
+        self.poll_exit(ctx);
         self.refresh_validation();
         self.movie_keys(ctx);
         CentralPanel::default()
@@ -961,7 +957,7 @@ impl Workbench {
             });
         self.pickers(ctx);
         self.garage_window(ctx);
-        self.confirm_wheel_exit(ctx);
+        self.confirm_exit(ctx);
         self.submit_run(ctx);
         if let Some(message) = self.error.clone() {
             let mut open = true;

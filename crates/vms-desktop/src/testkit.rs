@@ -9,7 +9,8 @@ mod screens;
 use super::*;
 use eframe::egui::{
     CentralPanel, Context, Event, Frame, FullOutput, Id, Key, Modifiers, MouseWheelUnit,
-    PointerButton, Pos2, RawInput, Rect, Shape, Vec2, vec2,
+    PointerButton, Pos2, RawInput, Rect, Shape, Vec2, ViewportCommand, ViewportEvent, ViewportId,
+    vec2,
 };
 use std::{fs, path::Path};
 
@@ -20,6 +21,10 @@ pub struct Window {
     pub size: Vec2,
     /// Time between two frames, s.
     pub step: f64,
+    /// The application has let the window close.
+    pub closed: bool,
+    /// The next frame carries a request to close the window.
+    close: bool,
     clock: f64,
 }
 
@@ -31,6 +36,8 @@ impl Window {
             ctx,
             size,
             step: 1. / 60.,
+            closed: false,
+            close: false,
             clock: 0.,
         }
     }
@@ -40,16 +47,30 @@ impl Window {
     }
     pub fn input(&mut self, events: Vec<Event>) -> RawInput {
         self.clock += self.step;
-        RawInput {
+        let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.clock),
             events,
             ..RawInput::default()
+        };
+        if self.close {
+            let window = input.viewports.entry(ViewportId::ROOT).or_default();
+            window.events.push(ViewportEvent::Close);
         }
+        input
     }
+    /// Like the native window, it closes in a frame with a request that the application does not
+    /// cancel. The application itself asks through the same request, one frame later.
     pub fn frame(&mut self, events: Vec<Event>, draw: impl FnMut(&Context)) -> FullOutput {
         let input = self.input(events);
-        self.ctx.run(input, draw)
+        let out = self.ctx.run(input, draw);
+        let sent = |command| {
+            let window = out.viewport_output.get(&ViewportId::ROOT);
+            window.is_some_and(|w| w.commands.contains(&command))
+        };
+        self.closed |= self.close && !sent(ViewportCommand::CancelClose);
+        self.close = sent(ViewportCommand::Close);
+        out
     }
     pub fn focused(&self) -> Option<Id> {
         self.ctx.memory(|m| m.focused())
@@ -160,6 +181,14 @@ impl App {
         self.frame(vec![]);
     }
 
+    /// The close button of the window.
+    pub fn close(&mut self) {
+        self.window.close = true;
+        self.frame(vec![]);
+    }
+    pub fn sees(&mut self, text: &str) -> bool {
+        self.texts().iter().any(|(t, _)| t.trim() == text)
+    }
     pub fn click(&mut self, pos: impl Into<Pos2>) -> FullOutput {
         let pos = pos.into();
         self.frame(vec![Event::PointerMoved(pos), pointer(pos, true)]);

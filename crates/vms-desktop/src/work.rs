@@ -226,6 +226,30 @@ impl Job {
         self.cancel.store(true, Ordering::Relaxed);
     }
 }
+#[cfg(test)]
+impl Job {
+    /// A job that ends when the test sends its result.
+    pub fn held(preview: bool) -> (Self, mpsc::Sender<Result<Output, String>>) {
+        let (tx, rx) = mpsc::channel();
+        let progress = Progress {
+            phase: "save",
+            done: 0,
+            total: 1,
+        };
+        let job = Self {
+            rx,
+            cancel: Arc::default(),
+            pressure: Arc::default(),
+            progress: Arc::new(Mutex::new(progress)),
+            batch: false,
+            preview,
+        };
+        (job, tx)
+    }
+    pub fn stopped(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+}
 impl Drop for Job {
     fn drop(&mut self) {
         self.stop();

@@ -324,44 +324,11 @@ impl Workbench {
         self.handle_wheel(event);
     }
 
-    pub(crate) fn poll_wheel(&mut self, ctx: &Context, closing: bool) {
-        if closing {
-            self.finalize_wheel();
-            if !self.rig.exit_confirmed && self.rig.recordings.unsaved() > 0 {
-                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                self.rig.confirm_close = true;
-            }
-        } else {
-            let event = self.rig.wheel.poll(ctx);
-            self.handle_wheel(event);
-        }
+    pub(crate) fn poll_wheel(&mut self, ctx: &Context) {
+        let event = self.rig.wheel.poll(ctx);
+        self.handle_wheel(event);
     }
 
-    pub(crate) fn confirm_wheel_exit(&mut self, ctx: &Context) {
-        if !self.rig.confirm_close {
-            return;
-        }
-        Modal::new(Id::new("wheel-exit")).show(ctx, |ui| {
-            ui.set_width(386.);
-            let n = self.rig.recordings.unsaved();
-            ui.heading(format!("파일로 보관하지 않은 운전 기록 {n}개"));
-            ui.label("저장 없이 종료하면 목록에서 이 기록들이 사라집니다. CSV에는 시간과 핸들, 페달 입력값이 저장됩니다.");
-            ui.add_space(10.);
-            let save = self.rig.recordings.is_local() && ui.button("모두 이 PC에 보관하고 종료").clicked();
-            let leave = ui.button("저장 없이 종료").clicked();
-            if save || leave {
-                self.rig.confirm_close = false;
-                if save && let Err(e) = self.rig.recordings.keep_all() {
-                    self.fail(format!("남은 운전 기록을 저장하지 못해 종료하지 않았습니다.\n{e}"));
-                } else {
-                    self.rig.exit_confirmed = true;
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
-                }
-            } else if ui.button("돌아가기").clicked() || ctx.input(|i| i.key_pressed(Key::Escape)) {
-                self.rig.confirm_close = false;
-            }
-        });
-    }
     fn driver_controls(&mut self, ui: &mut Ui) {
         group(ui, "시험에 적용 중인 운전 기록");
         let d = self.setup.lab.driver.as_ref().unwrap();

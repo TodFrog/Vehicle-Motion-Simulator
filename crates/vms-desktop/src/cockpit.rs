@@ -26,8 +26,6 @@ pub struct Cockpit {
     pub panel: lab_panel::Panel,
     pub wheel: WheelPanel,
     pub recordings: crate::wheel::Shelf,
-    pub confirm_close: bool,
-    pub exit_confirmed: bool,
 }
 
 impl Cockpit {
@@ -50,8 +48,6 @@ impl Cockpit {
             panel: lab_panel::Panel::default(),
             wheel,
             recordings,
-            confirm_close: false,
-            exit_confirmed: false,
         }
     }
     pub fn snapshot(&self, setup: &Setup) -> Saved {

@@ -2,6 +2,7 @@
 //! and its renderer are exercised separately by --capture on the target machine.
 use super::*;
 use crate::app::{PRESETS, Section, Tab, preset};
+use crate::exit::Exit;
 use crate::testkit::{App, driver};
 use crate::work::Request;
 use eframe::egui::{Context, Event, Key};
@@ -740,9 +741,10 @@ fn new_files_and_history_return_the_previous_driver_and_protect_unsaved_recordin
         .apply_input(&t.window.ctx, preset(0), None, Default::default());
     t.finish();
     assert_eq!(t.work.rig.recordings.selected().as_deref(), Some(&changed));
-    t.work.poll_wheel(&t.window.ctx, true);
-    assert!(t.work.rig.confirm_close && !t.work.rig.exit_confirmed);
+    t.close();
+    assert_eq!(t.work.exit, Exit::Asking);
+    assert!(!t.window.closed);
     t.key(Key::Escape);
-    assert!(!t.work.rig.confirm_close);
+    assert_eq!(t.work.exit, Exit::Open);
     assert_eq!(t.work.rig.recordings.unsaved(), 1);
 }

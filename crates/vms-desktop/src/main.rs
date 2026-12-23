@@ -8,6 +8,7 @@ mod charts;
 mod cockpit;
 mod compare;
 mod controls;
+mod exit;
 #[cfg(test)]
 mod form_perf;
 #[cfg(feature = "frame-timing")]

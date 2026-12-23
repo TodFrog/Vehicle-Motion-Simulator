@@ -10,6 +10,7 @@ use super::{
 };
 use crate::{
     app::{Section, Tab},
+    exit::Exit,
     studio::Panel,
     work::Request,
 };
@@ -231,7 +232,7 @@ impl App {
         work.movie.expanded = false;
         work.show_help = false;
         work.error = None;
-        work.rig.confirm_close = false;
+        work.exit = Exit::Open;
     }
 
     fn screen(&mut self) -> String {
@@ -291,7 +292,7 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     app.work.error = Some("첫 줄\n둘째 줄".into());
     add(&mut app, "error");
     app.clear();
-    app.work.rig.confirm_close = true;
+    app.work.exit = Exit::Asking;
     add(&mut app, "exit");
     app.clear();
     app.work.open_garage();
