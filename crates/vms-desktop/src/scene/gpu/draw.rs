@@ -42,7 +42,7 @@ impl Renderer {
         });
         if self.place.as_ref().is_some_and(|p| p.cars.is_some()) {
             let mut frame = frame.clone();
-            frame.look = things::body().look;
+            frame.style = things::body().style();
             frame.sweep.w = 2.0;
             queue.write_buffer(
                 &self.standing.globals,

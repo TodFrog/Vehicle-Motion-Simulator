@@ -74,7 +74,7 @@ pub(super) fn fittings(m: &mut Mesh, b: &Body, rows: &Stations, paint: [f32; 3])
         m,
         b,
         rows,
-        if b.look[11][2] > 0.0 { trim } else { painted },
+        if b.look.cladding > 0.0 { trim } else { painted },
         48,
     );
     let glass = mat([0.02, 0.025, 0.03], 0.05, 0.0, Kind::Fitting);
@@ -128,8 +128,8 @@ pub(super) fn fittings(m: &mut Mesh, b: &Body, rows: &Stations, paint: [f32; 3])
 fn extras(m: &mut Mesh, b: &Body, painted: Mat, trim: Mat) {
     let bright = mat([0.55, 0.57, 0.60], 0.30, 0.9, Kind::Fitting);
     let height = |x: f32| curve(b.top, x) - curve(b.crown, x);
-    let [x0, x1, y1, _] = b.look[8];
-    if x0 < x1 {
+    if let Some(bed) = &b.look.bed {
+        let (x0, x1, y1) = (bed.start, bed.end, bed.half_width);
         // Open cargo bed inside the hole that the shader cuts into the shell.
         let liner = mat([0.030, 0.031, 0.034], 0.75, 0.0, Kind::Cabin);
         let (rail, floor) = (height(0.5 * (x0 + x1)) - 0.004, 0.80);
@@ -183,7 +183,7 @@ fn extras(m: &mut Mesh, b: &Body, painted: Mat, trim: Mat) {
         }
         return;
     }
-    let rear = b.look[2][3];
+    let rear = b.look.rear_window[1];
     let hatch = !b.shelf && !b.rows.is_empty();
     if hatch {
         // Roof spoiler above the rear window.

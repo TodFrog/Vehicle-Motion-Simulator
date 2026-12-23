@@ -48,7 +48,7 @@ fn numbered() -> Frame {
         car: four(),
         fit: four(),
         model: array::from_fn(|_| matrix()),
-        look: array::from_fn(|_| four().to_array()),
+        style: array::from_fn(|_| four().to_array()),
         area: four(),
         road: four(),
         weather: four(),
@@ -81,7 +81,7 @@ fn fields(frame: &Frame) -> Vec<(&'static str, Vec<f32>)> {
         car,
         fit,
         model,
-        look,
+        style,
         area,
         road,
         weather,
@@ -113,7 +113,7 @@ fn fields(frame: &Frame) -> Vec<(&'static str, Vec<f32>)> {
         ("car", one(car)),
         ("fit", one(fit)),
         ("model", matrices(model)),
-        ("style", look.as_flattened().to_vec()),
+        ("style", style.as_flattened().to_vec()),
         ("area", one(area)),
         ("road", one(road)),
         ("weather", one(weather)),
@@ -198,8 +198,13 @@ fn kinds_styles_and_counts_are_those_of_the_shader() {
     kinds.extend([("K_ROAD", kinds.len()), ("K_TRACK", kinds.len() + 1)]);
     assert_eq!(constants("K_"), kinds);
 
-    let styles: Vec<_> = constants("S_").iter().map(|s| s.1).collect();
-    assert_eq!(styles, (0..LOOK).collect::<Vec<_>>());
+    // In the order of `Look::rows`
+    let rows: [_; Look::ROWS] = [
+        "S_AXLE", "S_SIDE", "S_SCREEN", "S_PILLAR", "S_DOOR", "S_LAMP", "S_TAIL", "S_GRILLE",
+        "S_BED", "S_HANDLE", "S_ENDS", "S_TRIM",
+    ];
+    let rows: Vec<_> = rows.into_iter().zip(0..).collect();
+    assert_eq!(constants("S_"), rows);
 
     let fan = constants("FAN")[0].1;
     assert_eq!(SENSOR_VERTICES as usize, fan * 3 + 6);

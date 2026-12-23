@@ -1,6 +1,6 @@
 //! What the shader reads for every picture, and the numbers that `scene.wgsl` repeats by hand. The
 //! tests compare both.
-use super::{body::LOOK, surface::Divide};
+use super::{look::Look, surface::Divide};
 use glam::{Mat4, Vec3, Vec4};
 use std::ops::Range;
 
@@ -31,7 +31,8 @@ pub struct Frame {
     pub car: Vec4,
     pub fit: Vec4,
     pub model: [Mat4; MODELS],
-    pub look: [[f32; 4]; LOOK],
+    /// Windows, lamps and trim of the body, from `Body::style`.
+    pub style: [[f32; 4]; Look::ROWS],
     pub area: Vec4,
     pub road: Vec4,
     /// Overcast, rain, snowfall, time.
@@ -52,7 +53,8 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub const LEN: usize = 16 * (3 + MODELS) + 4 * (11 + LOOK) + 4 * (9 + 2 * ACTORS) + Divide::LEN;
+    pub const LEN: usize =
+        16 * (3 + MODELS) + 4 * (11 + Look::ROWS) + 4 * (9 + 2 * ACTORS) + Divide::LEN;
     pub fn floats(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(Self::LEN);
         out.extend(self.view_proj.to_cols_array());
@@ -68,7 +70,7 @@ impl Frame {
         self.model
             .iter()
             .for_each(|m| out.extend(m.to_cols_array()));
-        out.extend(self.look.as_flattened());
+        out.extend(self.style.as_flattened());
         out.extend(self.area.to_array());
         out.extend(self.road.to_array());
         let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));

@@ -125,7 +125,7 @@ pub fn frame(actor: &Actor, frame: &Frame) -> Frame {
     }
     let mut own = frame.clone();
     own.model = model;
-    own.look = body.look;
+    own.style = body.style();
     own.fit = vec4(fit.axle[0], fit.axle[1], 1.0, 0.0);
     own.car = vec4(x as f32, y as f32, cos as f32, sin as f32);
     // Unequal scales need corrected normals, see `place` in the shader.

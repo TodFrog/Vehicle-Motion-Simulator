@@ -151,7 +151,7 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
             pose.wheel_radius - pose.body.wheel_radius,
         ),
         model,
-        look: pose.body.look,
+        style: pose.body.style(),
         area: Vec4::from(pose.area),
         road: vec4(pose.blend, SKIRT, LIP, 0.0),
         weather: Vec4::ZERO,

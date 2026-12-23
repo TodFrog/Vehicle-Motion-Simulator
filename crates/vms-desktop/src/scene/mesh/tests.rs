@@ -28,7 +28,8 @@ fn geometry_is_finite_and_indexed() {
             // Seats and dashboard stay below the skin; the cargo bed is open.
             let (x, y, z) = (v[0], v[1].abs(), v[2]);
             let belt = curve(b.belt, x) + 0.03;
-            if v[10] == Kind::Cabin as u32 as f32 && z > belt && x > b.look[8][1].max(-4.0) {
+            let cabin = b.look.bed.as_ref().map_or(-4.0, |bed| bed.end);
+            if v[10] == Kind::Cabin as u32 as f32 && z > belt && x > cabin {
                 let edge = curve(b.top, x) - curve(b.crown, x);
                 let (roof, base) = (curve(b.roof, x), curve(b.width, x) - curve(b.inset, x));
                 let side = ((y - roof) / (base - roof)).clamp(0.0, 1.0);
@@ -67,11 +68,5 @@ fn body_covers_the_tyres() {
             assert!(widest(axle) > tyre, "{kind:?}: {} {tyre}", widest(axle));
         }
         assert!(b.arch > b.wheel_radius + 0.04);
-        assert_eq!(
-            b.look[0],
-            [b.axle[0], b.axle[1], b.wheel_radius, b.arch],
-            "{kind:?}"
-        );
-        assert_eq!(b.look[10][..2], [b.nose, b.tail], "{kind:?}");
     }
 }

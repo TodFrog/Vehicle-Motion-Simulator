@@ -4,6 +4,7 @@ mod body;
 mod bump;
 mod camera;
 mod gpu;
+mod look;
 mod map;
 mod mesh;
 mod other;

@@ -20,7 +20,7 @@ fn geometry() -> String {
     let mut add = |name: &str, text: String| writeln!(out, "{name}: {text}").unwrap();
     for (name, body) in Body::all() {
         let car = Car::new(body, [0.3, 0.2, 0.1]);
-        let look = floats(body.look.as_flattened());
+        let look = floats(body.style().as_flattened());
         let text = mesh_line(&car.mesh);
         let split = car.shell.end / 3;
         add(name, format!("{text}, shell of {split}, look {look:016x}"));

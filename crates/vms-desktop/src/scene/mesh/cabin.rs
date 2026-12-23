@@ -9,7 +9,7 @@ pub(super) fn cabin(m: &mut Mesh, b: &Body) {
     let o = b.cabin;
     let last = b.rows.last().map_or(-0.75, |x| x - 0.62);
     m.block(
-        vec3(0.5 * (0.90 + last), 0.0, b.look[4][3] + 0.095),
+        vec3(0.5 * (0.90 + last), 0.0, b.look.door_bottom + 0.095),
         vec3(0.5 * (0.90 - last), 0.72, 0.03),
         0.02,
         dark,

@@ -1,6 +1,7 @@
 //! Drawn shapes of the six vehicle kinds and of the reference electric CUV. These are original
 //! designs, not scans or tracings of any production vehicle, and they do not feed the vehicle model.
 //! The mesh and the shader read the same record, so windows, lamps and wheel openings stay aligned.
+use super::look::{Bed, Corners, Grille, HeadLamp, Look, TailLamp, edge};
 use glam::{Vec3, vec3};
 use vms_vehicle::{
     Params, VehicleKind,
@@ -8,9 +9,6 @@ use vms_vehicle::{
 };
 
 type Keys = &'static [(f32, f32)];
-
-/// Number of `vec4` entries in `Globals.style`.
-pub const LOOK: usize = 12;
 
 /// Lengths in metres with x forward from an origin 1.2 m behind the front axle and z above the road.
 pub struct Body {
@@ -45,8 +43,7 @@ pub struct Body {
     pub cabin: Vec3,
     pub rows: &'static [f32],
     pub shelf: bool,
-    /// Same order as `S_*` in `scene.wgsl`.
-    pub look: [[f32; 4]; LOOK],
+    pub look: Look,
     /// Dimensions the shape was drawn for.
     #[cfg_attr(not(test), allow(dead_code))]
     pub listed: Size,
@@ -106,14 +103,15 @@ impl Body {
             rear + (front - rear) * (x - r) / (f - r)
         }
     }
+    /// `Globals.style` of the shader.
+    pub fn style(&self) -> [[f32; 4]; Look::ROWS] {
+        self.look.rows(self)
+    }
     /// First and last x of the closed cabin.
     pub fn cabin_span(&self) -> [f32; 2] {
-        [self.look[2][2], self.look[2][1]]
+        [self.look.rear_window[0], self.look.windscreen[1]]
     }
 }
-
-/// Switches off a feature line by moving it away from the car.
-const OFF: f32 = 90.0;
 
 static SEDAN: Body = Body {
     axle: [1.2, -1.6],
@@ -214,20 +212,45 @@ static SEDAN: Body = Body {
     cabin: vec3(0.0, 0.0, 0.03),
     rows: &[-0.98],
     shelf: true,
-    look: [
-        [1.2, -1.6, 0.32, 0.376],
-        [0.86, 0.35, -1.66, 0.80],
-        [0.16, 0.985, -1.93, -1.02],
-        [-0.33, 0.10, -1.27, -0.25],
-        [0.66, -0.33, -1.298, 0.265],
-        [0.600, 0.036, 0.44, 1.87],
-        [0.810, 0.030, 0.0, 0.575],
-        [0.315, 0.062, 0.60, 1.0],
-        [OFF, -OFF, 0.0, OFF],
-        [-0.17, -1.08, 0.745, 0.012],
-        [2.08, -2.64, -2.02, 1.03],
-        [0.95, 0.245, 0.0, 0.685],
-    ],
+    look: Look {
+        side_window: [edge(0.86, 0.35), edge(-1.66, 0.80)],
+        windscreen: [0.16, 0.985],
+        rear_window: [-1.93, -1.02],
+        dark_roof: [-2.02, 1.03],
+        centre_pillar: edge(-0.33, 0.10),
+        rear_pillar: Some(edge(-1.27, -0.25)),
+        rear_pillar_half_width: 0.012,
+        front_door: 0.66,
+        middle_door: Some(-0.33),
+        rear_door: -1.298,
+        door_bottom: 0.265,
+        front_handle: -0.17,
+        rear_handle: Some(-1.08),
+        handle_height: 0.745,
+        bonnet_end: 1.87,
+        head_lamp: HeadLamp {
+            height: 0.600,
+            half_height: 0.036,
+            inner: 0.44,
+        },
+        tail_lamp: TailLamp {
+            height: 0.810,
+            half_height: 0.030,
+            upright: false,
+        },
+        tailgate: 0.575,
+        grille: Grille {
+            height: 0.315,
+            half_height: 0.062,
+            half_width: 0.60,
+        },
+        corners: Corners::Ducts,
+        bed: None,
+        window_line: 0.95,
+        sill: 0.245,
+        cladding: 0.0,
+        plate: 0.685,
+    },
     listed: VehicleKind::Sedan.size(),
 };
 
@@ -325,20 +348,45 @@ static SUV: Body = Body {
     cabin: vec3(-0.02, 0.0, 0.19),
     rows: &[-1.00],
     shelf: false,
-    look: [
-        [1.2, -1.55, 0.36, 0.428],
-        [0.80, 0.35, -2.09, 0.30],
-        [0.18, 0.94, -2.36, -2.12],
-        [-0.30, 0.10, -1.24, 0.10],
-        [0.66, -0.30, -1.22, 0.36],
-        [0.840, 0.040, 0.50, 1.96],
-        [0.900, 0.050, 0.0, 0.60],
-        [0.640, 0.115, 0.50, 1.0],
-        [OFF, -OFF, 0.0, OFF],
-        [-0.15, -1.06, 0.850, 0.034],
-        [2.12, -2.52, 0.14, 0.98],
-        [1.04, 0.395, 0.042, 0.72],
-    ],
+    look: Look {
+        side_window: [edge(0.80, 0.35), edge(-2.09, 0.30)],
+        windscreen: [0.18, 0.94],
+        rear_window: [-2.36, -2.12],
+        dark_roof: [0.14, 0.98],
+        centre_pillar: edge(-0.30, 0.10),
+        rear_pillar: Some(edge(-1.24, 0.10)),
+        rear_pillar_half_width: 0.034,
+        front_door: 0.66,
+        middle_door: Some(-0.30),
+        rear_door: -1.22,
+        door_bottom: 0.36,
+        front_handle: -0.15,
+        rear_handle: Some(-1.06),
+        handle_height: 0.850,
+        bonnet_end: 1.96,
+        head_lamp: HeadLamp {
+            height: 0.840,
+            half_height: 0.040,
+            inner: 0.50,
+        },
+        tail_lamp: TailLamp {
+            height: 0.900,
+            half_height: 0.050,
+            upright: false,
+        },
+        tailgate: 0.60,
+        grille: Grille {
+            height: 0.640,
+            half_height: 0.115,
+            half_width: 0.50,
+        },
+        corners: Corners::Ducts,
+        bed: None,
+        window_line: 1.04,
+        sill: 0.395,
+        cladding: 0.042,
+        plate: 0.72,
+    },
     listed: VehicleKind::Suv.size(),
 };
 
@@ -440,20 +488,45 @@ static REFERENCE: Body = Body {
     cabin: vec3(0.02, 0.0, 0.135),
     rows: &[-1.05],
     shelf: false,
-    look: [
-        [1.2, -1.8, 0.37055, 0.432],
-        [0.95, 0.35, -1.96, 0.75],
-        [0.24, 1.075, -2.44, -1.97],
-        [-0.30, 0.08, -1.37, 0.12],
-        [0.72, -0.30, -1.36, 0.30],
-        [0.775, 0.024, 0.40, 1.95],
-        [0.900, 0.026, 0.0, 0.60],
-        [0.375, 0.070, 0.56, -1.0],
-        [OFF, -OFF, 0.0, OFF],
-        [-0.14, -1.20, 0.800, 0.036],
-        [2.065, -2.59, 0.20, 1.045],
-        [1.00, 0.315, 0.034, 0.70],
-    ],
+    look: Look {
+        side_window: [edge(0.95, 0.35), edge(-1.96, 0.75)],
+        windscreen: [0.24, 1.075],
+        rear_window: [-2.44, -1.97],
+        dark_roof: [0.20, 1.045],
+        centre_pillar: edge(-0.30, 0.08),
+        rear_pillar: Some(edge(-1.37, 0.12)),
+        rear_pillar_half_width: 0.036,
+        front_door: 0.72,
+        middle_door: Some(-0.30),
+        rear_door: -1.36,
+        door_bottom: 0.30,
+        front_handle: -0.14,
+        rear_handle: Some(-1.20),
+        handle_height: 0.800,
+        bonnet_end: 1.95,
+        head_lamp: HeadLamp {
+            height: 0.775,
+            half_height: 0.024,
+            inner: 0.40,
+        },
+        tail_lamp: TailLamp {
+            height: 0.900,
+            half_height: 0.026,
+            upright: false,
+        },
+        tailgate: 0.60,
+        grille: Grille {
+            height: 0.375,
+            half_height: 0.070,
+            half_width: 0.56,
+        },
+        corners: Corners::SmoothLamps,
+        bed: None,
+        window_line: 1.00,
+        sill: 0.315,
+        cladding: 0.034,
+        plate: 0.70,
+    },
     listed: Design::ioniq5().size(),
 };
 
@@ -551,20 +624,45 @@ static HATCHBACK: Body = Body {
     cabin: vec3(-0.01, 0.0, 0.045),
     rows: &[-0.92],
     shelf: false,
-    look: [
-        [1.2, -1.4, 0.31, 0.368],
-        [0.83, 0.35, -1.62, 0.55],
-        [0.21, 0.965, -1.97, -1.72],
-        [-0.28, 0.10, -1.14, 0.10],
-        [0.65, -0.28, -1.09, 0.275],
-        [0.625, 0.044, 0.48, 1.80],
-        [0.835, 0.052, 0.0, 0.52],
-        [0.340, 0.070, 0.56, 1.0],
-        [OFF, -OFF, 0.0, OFF],
-        [-0.13, -0.93, 0.745, 0.026],
-        [2.00, -2.12, 0.17, 1.01],
-        [0.93, 0.255, 0.0, 0.65],
-    ],
+    look: Look {
+        side_window: [edge(0.83, 0.35), edge(-1.62, 0.55)],
+        windscreen: [0.21, 0.965],
+        rear_window: [-1.97, -1.72],
+        dark_roof: [0.17, 1.01],
+        centre_pillar: edge(-0.28, 0.10),
+        rear_pillar: Some(edge(-1.14, 0.10)),
+        rear_pillar_half_width: 0.026,
+        front_door: 0.65,
+        middle_door: Some(-0.28),
+        rear_door: -1.09,
+        door_bottom: 0.275,
+        front_handle: -0.13,
+        rear_handle: Some(-0.93),
+        handle_height: 0.745,
+        bonnet_end: 1.80,
+        head_lamp: HeadLamp {
+            height: 0.625,
+            half_height: 0.044,
+            inner: 0.48,
+        },
+        tail_lamp: TailLamp {
+            height: 0.835,
+            half_height: 0.052,
+            upright: false,
+        },
+        tailgate: 0.52,
+        grille: Grille {
+            height: 0.340,
+            half_height: 0.070,
+            half_width: 0.56,
+        },
+        corners: Corners::Ducts,
+        bed: None,
+        window_line: 0.93,
+        sill: 0.255,
+        cladding: 0.0,
+        plate: 0.65,
+    },
     listed: VehicleKind::Hatchback.size(),
 };
 
@@ -666,20 +764,45 @@ static SPORT: Body = Body {
     cabin: vec3(-0.28, 0.0, -0.095),
     rows: &[],
     shelf: false,
-    look: [
-        [1.2, -1.48, 0.335, 0.384],
-        [0.68, 0.35, -1.42, 1.05],
-        [-0.03, 0.835, -1.88, -0.94],
-        [-0.62, 0.35, OFF, 0.0],
-        [0.52, OFF, -0.68, 0.245],
-        [0.560, 0.026, 0.50, 1.84],
-        [0.775, 0.018, 0.0, 0.54],
-        [0.265, 0.075, 0.66, 1.0],
-        [OFF, -OFF, 0.0, OFF],
-        [-0.45, OFF, 0.690, 0.012],
-        [2.12, -2.34, -1.98, 0.88],
-        [0.84, 0.225, 0.0, 0.63],
-    ],
+    look: Look {
+        side_window: [edge(0.68, 0.35), edge(-1.42, 1.05)],
+        windscreen: [-0.03, 0.835],
+        rear_window: [-1.88, -0.94],
+        dark_roof: [-1.98, 0.88],
+        centre_pillar: edge(-0.62, 0.35),
+        rear_pillar: None,
+        rear_pillar_half_width: 0.012,
+        front_door: 0.52,
+        middle_door: None,
+        rear_door: -0.68,
+        door_bottom: 0.245,
+        front_handle: -0.45,
+        rear_handle: None,
+        handle_height: 0.690,
+        bonnet_end: 1.84,
+        head_lamp: HeadLamp {
+            height: 0.560,
+            half_height: 0.026,
+            inner: 0.50,
+        },
+        tail_lamp: TailLamp {
+            height: 0.775,
+            half_height: 0.018,
+            upright: false,
+        },
+        tailgate: 0.54,
+        grille: Grille {
+            height: 0.265,
+            half_height: 0.075,
+            half_width: 0.66,
+        },
+        corners: Corners::Ducts,
+        bed: None,
+        window_line: 0.84,
+        sill: 0.225,
+        cladding: 0.0,
+        plate: 0.63,
+    },
     listed: VehicleKind::Sport.size(),
 };
 
@@ -777,20 +900,45 @@ static MINIVAN: Body = Body {
     cabin: vec3(0.10, 0.0, 0.20),
     rows: &[-0.98, -1.90],
     shelf: false,
-    look: [
-        [1.2, -1.85, 0.35, 0.408],
-        [0.98, 0.35, -2.56, 0.28],
-        [0.24, 1.165, -2.81, -2.58],
-        [-0.14, 0.05, -1.32, 0.05],
-        [0.70, -0.14, -1.32, 0.29],
-        [0.755, 0.046, 0.46, 1.90],
-        [1.120, 0.150, 1.0, 0.56],
-        [0.450, 0.095, 0.60, 0.0],
-        [OFF, -OFF, 0.0, OFF],
-        [0.00, -0.31, 0.830, 0.034],
-        [2.14, -2.96, 0.20, 1.21],
-        [1.02, 0.265, 0.0, 0.76],
-    ],
+    look: Look {
+        side_window: [edge(0.98, 0.35), edge(-2.56, 0.28)],
+        windscreen: [0.24, 1.165],
+        rear_window: [-2.81, -2.58],
+        dark_roof: [0.20, 1.21],
+        centre_pillar: edge(-0.14, 0.05),
+        rear_pillar: Some(edge(-1.32, 0.05)),
+        rear_pillar_half_width: 0.034,
+        front_door: 0.70,
+        middle_door: Some(-0.14),
+        rear_door: -1.32,
+        door_bottom: 0.29,
+        front_handle: 0.00,
+        rear_handle: Some(-0.31),
+        handle_height: 0.830,
+        bonnet_end: 1.90,
+        head_lamp: HeadLamp {
+            height: 0.755,
+            half_height: 0.046,
+            inner: 0.46,
+        },
+        tail_lamp: TailLamp {
+            height: 1.120,
+            half_height: 0.150,
+            upright: true,
+        },
+        tailgate: 0.56,
+        grille: Grille {
+            height: 0.450,
+            half_height: 0.095,
+            half_width: 0.60,
+        },
+        corners: Corners::Plain,
+        bed: None,
+        window_line: 1.02,
+        sill: 0.265,
+        cladding: 0.0,
+        plate: 0.76,
+    },
     listed: VehicleKind::Minivan.size(),
 };
 
@@ -888,19 +1036,49 @@ static PICKUP: Body = Body {
     cabin: vec3(-0.03, 0.0, 0.33),
     rows: &[-0.84],
     shelf: false,
-    look: [
-        [1.2, -2.25, 0.39, 0.462],
-        [0.79, 0.35, -1.14, 0.12],
-        [0.20, 0.925, -1.41, -1.27],
-        [-0.27, 0.06, OFF, 0.0],
-        [0.66, -0.27, -1.18, 0.49],
-        [0.985, 0.062, 0.60, 1.96],
-        [0.960, 0.150, 1.0, 0.66],
-        [0.830, 0.150, 0.58, 0.0],
-        [-3.31, -1.60, 0.755, -1.50],
-        [-0.12, -1.02, 0.985, 0.012],
-        [2.15, -3.44, 0.16, 0.97],
-        [1.15, 0.47, 0.030, 0.80],
-    ],
+    look: Look {
+        side_window: [edge(0.79, 0.35), edge(-1.14, 0.12)],
+        windscreen: [0.20, 0.925],
+        rear_window: [-1.41, -1.27],
+        dark_roof: [0.16, 0.97],
+        centre_pillar: edge(-0.27, 0.06),
+        rear_pillar: None,
+        rear_pillar_half_width: 0.012,
+        front_door: 0.66,
+        middle_door: Some(-0.27),
+        rear_door: -1.18,
+        door_bottom: 0.49,
+        front_handle: -0.12,
+        rear_handle: Some(-1.02),
+        handle_height: 0.985,
+        bonnet_end: 1.96,
+        head_lamp: HeadLamp {
+            height: 0.985,
+            half_height: 0.062,
+            inner: 0.60,
+        },
+        tail_lamp: TailLamp {
+            height: 0.960,
+            half_height: 0.150,
+            upright: true,
+        },
+        tailgate: 0.66,
+        grille: Grille {
+            height: 0.830,
+            half_height: 0.150,
+            half_width: 0.58,
+        },
+        corners: Corners::Plain,
+        bed: Some(Bed {
+            start: -3.31,
+            end: -1.60,
+            half_width: 0.755,
+            cab_gap: -1.50,
+        }),
+        window_line: 1.15,
+        sill: 0.47,
+        cladding: 0.030,
+        plate: 0.80,
+    },
     listed: VehicleKind::Pickup.size(),
 };
