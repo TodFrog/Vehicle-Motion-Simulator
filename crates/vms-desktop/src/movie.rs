@@ -1,7 +1,6 @@
 //! The enlarged view reuses the same native scene, sample clock and transport.
 use crate::{
     app::Workbench,
-    exit::Exit,
     scene::{self, Actor, Sensor},
     theme::*,
 };
@@ -195,11 +194,7 @@ impl Workbench {
         }
     }
     pub(crate) fn movie_keys(&mut self, ctx: &Context) {
-        if self.studio.panel.is_some()
-            || self.exit == Exit::Asking
-            || self.garage.is_open()
-            || self.map_editor.editor_open()
-            || self.rig.panel.editor_open()
+        if self.input_taken()
             || self.show_help
             || self.error.is_some()
             || ctx.wants_keyboard_input()

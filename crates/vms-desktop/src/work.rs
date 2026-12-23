@@ -154,6 +154,7 @@ pub struct Job {
     pub progress: Arc<Mutex<Progress>>,
     pub batch: bool,
     pub preview: bool,
+    input: (Case, Arc<Setup>),
 }
 
 impl Job {
@@ -189,6 +190,7 @@ impl Job {
             progress: progress.clone(),
             batch,
             preview: matches!(job, Request::Preview),
+            input: (case.clone(), Arc::clone(&setup)),
         };
         let root = root.to_owned();
         let ctx = ctx.clone();
@@ -222,14 +224,23 @@ impl Job {
             }
         }
     }
+    /// The input is still the one that was given to this job.
+    pub fn answers(&self, case: &Case, setup: &Arc<Setup>) -> bool {
+        let (old, before) = &self.input;
+        old == case && (Arc::ptr_eq(before, setup) || before == setup)
+    }
     pub fn stop(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
 }
 #[cfg(test)]
 impl Job {
-    /// A job that ends when the test sends its result.
-    pub fn held(preview: bool) -> (Self, mpsc::Sender<Result<Output, String>>) {
+    /// A job for this input that ends when the test sends its result.
+    pub fn held(
+        preview: bool,
+        case: &Case,
+        setup: &Arc<Setup>,
+    ) -> (Self, mpsc::Sender<Result<Output, String>>) {
         let (tx, rx) = mpsc::channel();
         let progress = Progress {
             phase: "save",
@@ -243,6 +254,7 @@ impl Job {
             progress: Arc::new(Mutex::new(progress)),
             batch: false,
             preview,
+            input: (case.clone(), Arc::clone(setup)),
         };
         (job, tx)
     }

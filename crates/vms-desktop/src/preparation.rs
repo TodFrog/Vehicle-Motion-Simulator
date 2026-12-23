@@ -13,6 +13,9 @@ use vms_runner::{
     full::{Case, Sample},
 };
 
+#[cfg(test)]
+mod tests;
+
 impl Run {
     pub(crate) fn initial_pose(case: Case, setup: &Setup) -> runner::Result<Self> {
         case.validate()?;

@@ -1,7 +1,4 @@
-use crate::{
-    testkit::{App, driver},
-    work::Job,
-};
+use crate::testkit::{App, driver};
 use eframe::egui::Key;
 use std::fs;
 
@@ -44,8 +41,7 @@ fn an_idle_window_closes_at_once() {
 #[test]
 fn a_running_job_ends_before_the_window_closes() {
     let mut app = app(0);
-    let (job, end) = Job::held(false);
-    app.work.job = Some(job);
+    let end = app.hold_job(false);
     app.close();
     wait(&mut app);
     assert!(app.work.job.as_ref().unwrap().stopped());
@@ -60,8 +56,7 @@ fn going_back_keeps_the_window_open_and_the_application_usable() {
     for running in [false, true] {
         for escape in [false, true] {
             let mut app = app(1);
-            let (job, end) = Job::held(false);
-            app.work.job = running.then_some(job);
+            let end = running.then(|| app.hold_job(false));
             app.close();
             assert!(!app.window.closed && app.sees(LEAVE));
             if escape {
@@ -69,8 +64,9 @@ fn going_back_keeps_the_window_open_and_the_application_usable() {
             } else {
                 app.click_text(BACK);
             }
-            // Nobody listens when no job was running.
-            end.send(Err("CANCELLED".into())).ok();
+            if let Some(end) = end {
+                end.send(Err("CANCELLED".into())).unwrap();
+            }
             assert!(is_open(&mut app), "{running} {escape}");
             assert_eq!(app.work.rig.recordings.unsaved(), 1);
             // The next request asks again.
@@ -91,11 +87,12 @@ fn a_failed_save_keeps_the_window_open() {
         fs::create_dir_all(&folder).unwrap();
         // A file where the folder of the recordings has to be.
         fs::write(folder.join("recordings"), "").unwrap();
-        let (job, end) = Job::held(false);
-        app.work.job = running.then_some(job);
+        let end = running.then(|| app.hold_job(false));
         app.close();
         app.click_text(KEEP);
-        end.send(Err("CANCELLED".into())).ok();
+        if let Some(end) = end {
+            end.send(Err("CANCELLED".into())).unwrap();
+        }
         wait(&mut app);
         let error = app.work.error.take().unwrap();
         assert!(error.contains("종료하지 않았습니다"), "{error}");
@@ -115,8 +112,7 @@ fn a_failed_save_keeps_the_window_open() {
 #[test]
 fn a_recording_made_after_the_answer_is_not_lost() {
     let mut app = app(1);
-    let (job, end) = Job::held(false);
-    app.work.job = Some(job);
+    let end = app.hold_job(false);
     app.close();
     app.click_text(LEAVE);
     wait(&mut app);

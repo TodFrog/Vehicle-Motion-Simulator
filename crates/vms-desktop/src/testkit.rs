@@ -12,7 +12,7 @@ use eframe::egui::{
     PointerButton, Pos2, RawInput, Rect, Shape, Vec2, ViewportCommand, ViewportEvent, ViewportId,
     vec2,
 };
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::mpsc};
 
 /// A window without a screen. Its clock moves by the same step in every frame, so equal input
 /// always gives equal output.
@@ -181,6 +181,12 @@ impl App {
         self.frame(vec![]);
     }
 
+    /// Puts a job for the present input in place. It ends when its result is sent.
+    pub fn hold_job(&mut self, preview: bool) -> mpsc::Sender<Result<work::Output, String>> {
+        let (job, end) = work::Job::held(preview, &self.work.draft, &self.work.setup);
+        self.work.job = Some(job);
+        end
+    }
     /// The close button of the window.
     pub fn close(&mut self) {
         self.window.close = true;

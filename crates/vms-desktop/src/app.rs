@@ -705,11 +705,20 @@ impl Workbench {
             }
             if let Some(out) = job.poll() {
                 let superseded = job.preview && self.requested_run.is_some();
+                let outdated =
+                    !self.studio.loading_record && !job.answers(&self.draft, &self.setup);
                 self.job = None;
                 match out {
                     _ if superseded => self.note("미리보기를 종료하고 새 시험을 시작합니다."),
                     Err(e) if e.starts_with("CANCELLED") => self.note("시험을 취소했습니다."),
                     Err(e) => self.fail(e),
+                    Ok(Output::Simulation(run)) if outdated => {
+                        if run.run_id.is_some() {
+                            self.history = work::recent(&self.root);
+                        }
+                        self.note("입력이 바뀌어 이전 조건의 결과를 표시하지 않았습니다.");
+                        self.edited();
+                    }
                     Ok(Output::Simulation(run)) => {
                         let traffic = |r: &Run| {
                             r.experiment.as_ref().is_some_and(|e| {
@@ -804,8 +813,7 @@ impl Workbench {
         if let Some(start) = self.dragging_since {
             if !self.busy()
                 && self.requested_run.is_none()
-                && (!self.studio.auto_preview
-                    || !(self.map_editor.editor_open() || self.rig.panel.editor_open()))
+                && (!self.studio.auto_preview || !self.input_taken())
                 && !ctx.wants_keyboard_input()
                 && !ctx.input(|i| i.pointer.any_down())
                 && start.elapsed() > Duration::from_millis(180)
@@ -823,14 +831,7 @@ impl Workbench {
             }
         }
         self.first_frame = false;
-        if self.exit != Exit::Asking
-            && self.studio.panel.is_none()
-            && self.error.is_none()
-            && !self.show_help
-            && !self.garage.is_open()
-            && !self.map_editor.editor_open()
-            && !self.rig.panel.editor_open()
-        {
+        if !self.input_taken() && self.error.is_none() && !self.show_help {
             if ctx.input(|i| i.key_pressed(Key::F5)) {
                 self.request_run(ctx, self.section);
             } else if !ctx.wants_keyboard_input() {
@@ -874,6 +875,14 @@ impl Workbench {
             }
             ctx.request_repaint();
         }
+    }
+    /// A question, a picker or an editor is open. Shortcuts and automatic previews wait for it.
+    pub(crate) fn input_taken(&self) -> bool {
+        self.exit == Exit::Asking
+            || self.studio.panel.is_some()
+            || self.garage.is_open()
+            || self.map_editor.editor_open()
+            || self.rig.panel.editor_open()
     }
     pub fn toggle_play(&mut self) {
         if !self.has_trace() {
