@@ -1,8 +1,9 @@
 //! Experiments with traffic, sensors, a controller clock or recorded pedals.
 //! One session file holds every input, so a run needs nothing else.
 use super::*;
+use crate::reply::invalid;
 use vms_lab::experiment::{self, Ecu, Lab as Experiment};
-use vms_lab::session::{self, SESSION_LIMIT, Session};
+use vms_lab::session::{self, Session};
 use vms_lab::world::{Acc, Example, MAX_SENSORS, Motion, World, default_sensors};
 
 #[derive(Args)]
@@ -62,10 +63,6 @@ pub(super) struct Lab {
     check: bool,
 }
 
-fn invalid(message: impl ToString) -> Error {
-    Error::new(2, "INVALID_INPUT", "validate", message)
-}
-
 fn seconds(us: u32) -> f64 {
     f64::from(us) / 1e6
 }
@@ -86,7 +83,7 @@ impl LabInit {
 
     /// The session, and what the user should know about its duration.
     fn session(&self) -> Result<(Session, Vec<String>)> {
-        let case = full::parse(&input_bytes(&self.case)?)?;
+        let case = io::full_case(&self.case)?;
         let surrounded = self.traffic.is_some() || self.scene.is_some() || self.acc;
         let sensors = self.sensors.unwrap_or(usize::from(surrounded));
         if sensors > MAX_SENSORS {
@@ -192,9 +189,7 @@ impl LabInit {
 }
 
 fn encode(session: &Session) -> Result<Vec<u8>> {
-    session
-        .encode()
-        .map_err(|e| Error::new(6, "INTERNAL_ERROR", "lab", e))
+    session.encode().map_err(|e| reply::internal("lab", e))
 }
 
 /// What the experiment contains, without the recorded points.
@@ -214,31 +209,13 @@ fn describe(s: &Session, sha256: &str) -> Value {
 pub(super) fn init(args: LabInit) -> Result<Value> {
     let (session, notes) = args.session()?;
     let bytes = encode(&session)?;
-    let changed = |e: String| Error::new(6, "INTERNAL_ERROR", "lab", e);
-    // What a later command reads must be the session that was checked here.
-    let same = |text: &[u8]| -> Result<()> {
-        let read = Session::decode(text).map_err(changed)?;
-        if encode(&read)? == bytes {
-            Ok(())
-        } else {
-            Err(changed("the session changed when it was read back".into()))
-        }
-    };
-    let Some(out) = args.out.filter(|p| p != Path::new("-")) else {
-        let body: Value = serde_json::from_slice(&bytes).map_err(|e| changed(e.to_string()))?;
-        same(body.to_string().as_bytes())?;
-        for note in notes {
-            eprintln!("note: {note}");
-        }
-        return Ok(body);
-    };
-    same(&bytes)?;
-    vms::write_new(&out, &bytes)?;
-    Ok(
-        json!({"schema_version":"1.0","kind":"lab-init","status":"created",
-        "file":out.display().to_string(),"notes":notes,
-        "summary":describe(&session, &vms::digest(&bytes))}),
-    )
+    io::hand_over(&session, &bytes, args.out, notes, |file, notes| {
+        reply::body(
+            "lab-init",
+            json!({"status":"created","file":file,"notes":notes,
+                "summary":describe(&session, &vms::digest(&bytes))}),
+        )
+    })
 }
 
 pub(super) fn run(args: Lab, root: &Path) -> Result<Value> {
@@ -251,31 +228,30 @@ pub(super) fn run(args: Lab, root: &Path) -> Result<Value> {
         }
         let session = session::load_run(&args.input)
             .map_err(|e| Error::new(6, "INTEGRITY_ERROR", "verify", e).at(args.input.display()))?;
-        return Ok(
-            json!({"schema_version":"1.0","kind":"lab","status":"intact",
-            "run_dir":args.input.display().to_string(),
-            "summary":describe(&session, &vms::digest(&encode(&session)?))}),
-        );
+        return Ok(reply::body(
+            "lab",
+            json!({"status":"intact","run_dir":args.input.display().to_string(),
+                "summary":describe(&session, &vms::digest(&encode(&session)?))}),
+        ));
     }
-    let bytes = if args.input == Path::new("-") {
-        vms::read_bounded(io::stdin().lock(), SESSION_LIMIT)
-    } else {
-        vms::read_file(&args.input, SESSION_LIMIT)
-    }?;
-    let session = Session::decode(&bytes).map_err(|e| invalid(e).at(args.input.display()))?;
+    let session = io::session(&args.input)?;
     let summary = describe(&session, &vms::digest(&encode(&session)?));
     if args.check {
-        return Ok(json!({"schema_version":"1.0","kind":"lab","status":"valid","summary":summary}));
+        return Ok(reply::body(
+            "lab",
+            json!({"status":"valid","summary":summary}),
+        ));
     }
     let outcome = experiment::simulate(&session.case, &session.lab, || false)
         .map_err(|e| Error::new(5, "MODEL_RANGE", "simulate", e))?;
     let dir = session::save_run(root, &session, &outcome)
         .map_err(|e| Error::new(6, "IO_ERROR", "storage", e).at(root.display()))?;
-    Ok(
-        json!({"schema_version":"1.0","kind":"lab","status":"succeeded",
-        "run_dir":dir.display().to_string(),"backend":"cpu","precision":"f64",
-        "stats":outcome.stats,"warnings":outcome.warnings,
-        "refinement_limited":outcome.refinement_limited,"timing":outcome.timing,
-        "summary":summary}),
-    )
+    Ok(reply::body(
+        "lab",
+        json!({"status":"succeeded","run_dir":dir.display().to_string(),
+            "backend":"cpu","precision":"f64",
+            "stats":outcome.stats,"warnings":outcome.warnings,
+            "refinement_limited":outcome.refinement_limited,"timing":outcome.timing,
+            "summary":summary}),
+    ))
 }

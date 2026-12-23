@@ -1,4 +1,5 @@
 use super::*;
+use std::io::{Write, stderr};
 use std::time::{Duration, Instant};
 use vms_compute::{Backend, Budget, Decision, Options, Progress};
 
@@ -23,7 +24,7 @@ struct Work {
 
 impl Work {
     fn grid(&self) -> Result<batch::Grid> {
-        let bytes = input_bytes(&self.input)?;
+        let bytes = io::case(&self.input)?;
         let axes = self
             .axis
             .iter()
@@ -53,7 +54,7 @@ impl Work {
                     || last.elapsed() >= Duration::from_millis(200))
             {
                 let _ = writeln!(
-                    io::stderr().lock(),
+                    stderr().lock(),
                     "{}",
                     json!({"kind":"progress","phase":p.phase,"done":p.done,"total":p.total})
                 );
@@ -107,12 +108,7 @@ impl Sweep {
     pub(super) fn execute(self) -> Result<Value> {
         let grid = self.work.grid()?;
         if self.top == Some(0) {
-            return Err(Error::new(
-                2,
-                "INVALID_INPUT",
-                "validate",
-                "--top must be positive",
-            ));
+            return Err(reply::invalid("--top must be positive"));
         }
         let requested = Options {
             backend: match self.backend.as_str() {

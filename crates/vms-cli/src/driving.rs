@@ -1,5 +1,6 @@
 //! Catalog listing and case creation from the choices shared with the desktop.
 use super::*;
+use crate::reply::{internal, invalid};
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use vms_vehicle::catalog::{self, Design, Driven, Linkage, Power, Ride, VehicleKind};
 
@@ -72,13 +73,7 @@ fn duration_us(seconds: f64) -> Result<u32> {
     if (1.0..=f64::from(u32::MAX)).contains(&us) && (seconds * 1e6 - us).abs() < 1e-3 {
         Ok(us as u32)
     } else {
-        Err(Error::new(
-            2,
-            "INVALID_INPUT",
-            "validate",
-            "expected a positive time in whole microseconds",
-        )
-        .at("--duration-s"))
+        Err(invalid("expected a positive time in whole microseconds").at("--duration-s"))
     }
 }
 
@@ -119,7 +114,7 @@ impl Create {
             } else {
                 "/vehicle/design/linkage/0"
             };
-            Error::new(2, "INVALID_INPUT", "validate", e).at(path)
+            invalid(e).at(path)
         })?;
 
         let mut base = full::Case {
@@ -151,13 +146,7 @@ impl Create {
         .into_iter()
         .find(|(_, value)| value.is_some())
         {
-            return Err(Error::new(
-                2,
-                "INVALID_INPUT",
-                "validate",
-                format!("{flag} requires --aero on"),
-            )
-            .at(flag));
+            return Err(invalid(format!("{flag} requires --aero on")).at(flag));
         }
         base.input.speed_kmh = self.speed_kmh.unwrap_or(scenario.speed_kmh);
         let mut case = full::scenarios::apply(scenario, &base)?;
@@ -170,9 +159,7 @@ impl Create {
                 == (base.step_us, base.duration_us, base.seed)
             && case.method == base.method;
         if !kept {
-            return Err(Error::new(
-                6,
-                "INTERNAL_ERROR",
+            return Err(internal(
                 "create",
                 "the scenario replaced a chosen vehicle or test condition",
             ));
@@ -183,34 +170,30 @@ impl Create {
     pub(super) fn execute(self) -> Result<Value> {
         let case = self.case()?;
         let body = case.to_json();
-        let mut bytes = serde_json::to_vec_pretty(&body)
-            .map_err(|e| Error::new(6, "INTERNAL_ERROR", "create", e))?;
+        let mut bytes = serde_json::to_vec_pretty(&body).map_err(|e| internal("create", e))?;
         bytes.push(b'\n');
         // What a later command reads must be the case that was checked here.
         let read = full::parse(&bytes)?;
         if read.hash() != case.hash() {
-            return Err(Error::new(
-                6,
-                "INTERNAL_ERROR",
-                "create",
-                "the case changed when it was read back",
-            ));
+            return Err(internal("create", "the case changed when it was read back"));
         }
-        let Some(out) = self.out.filter(|p| p != Path::new("-")) else {
+        let Some(out) = io::new_file(self.out) else {
             return Ok(body);
         };
         vms::write_new(&out, &bytes)?;
-        let mut receipt = json!({"schema_version":"1.0","kind":"create","status":"created",
-            "file":out.display().to_string(),"case_id":case.case_id,"model":case.model(),
-            "plan_hash":case.hash(),
-            "summary":{"scenario":self.scenario,"design":case.params.design,
-                "speed_kmh":case.input.speed_kmh,"duration_s":f64::from(case.duration_us)/1e6,
-                "step_us":case.step_us,"samples":u64::from(case.ticks())+1,
-                "method":case.method,"seed":case.seed}});
+        let mut summary = json!({"scenario":self.scenario,"design":case.params.design,
+            "speed_kmh":case.input.speed_kmh,"duration_s":f64::from(case.duration_us)/1e6,
+            "step_us":case.step_us,"samples":u64::from(case.ticks())+1,
+            "method":case.method,"seed":case.seed});
         if let Some(aero) = case.params.aero {
-            receipt["summary"]["aero"] = json!(aero);
+            summary["aero"] = json!(aero);
         }
-        Ok(receipt)
+        Ok(reply::body(
+            "create",
+            json!({"status":"created","file":out.display().to_string(),
+                "case_id":case.case_id,"model":case.model(),"plan_hash":case.hash(),
+                "summary":summary}),
+        ))
     }
 }
 
@@ -304,7 +287,9 @@ pub(super) fn catalog() -> Value {
                 "duration_s":f64::from(s.duration_us)/1e6}})
         })
         .collect();
-    json!({"schema_version":"1.0","kind":"catalog","catalog":catalog::VERSION,"model":full::DRIVING,
+    reply::body(
+        "catalog",
+        json!({"catalog":catalog::VERSION,"model":full::DRIVING,
         "data_origin":"synthetic",
         "references":[{"id":"ioniq5","name":"Hyundai IONIQ 5","variant":"ioniq5-kr-lr-rwd-19-v1","model":full::REFERENCE,
             "description":"Long Range 2WD, 19-inch wheels, 84 kWh, Korean specifications. Estimated dynamics and an original simplified body.","aero_default":"on"}],
@@ -329,5 +314,6 @@ pub(super) fn catalog() -> Value {
                 "duration_s":"scenarios[].recommended.duration_s"},
             "methods":["ros2w","rk4"]},
         "usage":["vms create --scenario ID --vehicle ID --out CASE.json --json",
-            "vms plan CASE.json --json","vms run CASE.json --json"]})
+            "vms plan CASE.json --json","vms run CASE.json --json"]}),
+    )
 }

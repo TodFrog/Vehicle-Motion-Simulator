@@ -103,11 +103,7 @@ fn invalid(e: impl ToString) -> Error {
 }
 
 fn bytes(path: &Path, limit: u64) -> Result<Vec<u8>> {
-    let data = if path == Path::new("-") {
-        vms::read_bounded(io::stdin().lock(), limit)?
-    } else {
-        vms::read_file(path, limit)?
-    };
+    let data = io::read(path, limit)?;
     if data.iter().all(u8::is_ascii_whitespace) {
         return Err(invalid("Empty map input").at(path.display()));
     }
@@ -128,8 +124,8 @@ fn summary(m: &Map) -> Value {
 
 fn save(m: Map, out: Output) -> Result<Value> {
     m.validate().map_err(invalid)?;
-    let internal = |e| Error::new(6, "INTERNAL_ERROR", "map", e);
-    let Some(path) = out.out.filter(|p| p != Path::new("-")) else {
+    let internal = |e| reply::internal("map", e);
+    let Some(path) = io::new_file(out.out) else {
         return serde_json::to_value(m).map_err(internal);
     };
     let data = serde_json::to_vec_pretty(&m).map_err(internal)?;
@@ -137,9 +133,10 @@ fn save(m: Map, out: Output) -> Result<Value> {
         return Err(invalid("Encoded map exceeds the map file limit"));
     }
     vms::write_new(&path, &data)?;
-    Ok(
-        json!({"kind":"map","schema_version":"1.0","status":"created","file":path.display().to_string(),"sha256":vms::digest(&data),"summary":summary(&m)}),
-    )
+    Ok(reply::body(
+        "map",
+        json!({"status":"created","file":path.display().to_string(),"sha256":vms::digest(&data),"summary":summary(&m)}),
+    ))
 }
 
 fn reference(path: &Path) -> Result<Origin> {
@@ -173,9 +170,10 @@ pub(super) fn run(command: Command) -> Result<Value> {
                 let length=r.centerline.windows(2).map(|w|(w[1][0]-w[0][0]).hypot(w[1][1]-w[0][1])).sum::<f64>();
                 json!({"id":r.id,"name":r.name,"points":r.centerline.len(),"start_m":r.centerline.first(),"end_m":r.centerline.last(),"length_m":length,"width_m":r.width_m,"lanes":r.lanes,"one_way":r.one_way})
             }).collect::<Vec<_>>();
-            Ok(
-                json!({"kind":"map-inspect","schema_version":"1.0","status":"valid","summary":summary(&m),"roads":roads,"obstacles":m.obstacles}),
-            )
+            Ok(reply::body(
+                "map-inspect",
+                json!({"status":"valid","summary":summary(&m),"roads":roads,"obstacles":m.obstacles}),
+            ))
         }
         Command::Align {
             map,
@@ -200,14 +198,14 @@ pub(super) fn run(command: Command) -> Result<Value> {
         }
         Command::ToLocal { map, lat, lon } => {
             let [x, y] = reference(&map)?.to_local([lat, lon]).map_err(invalid)?;
-            Ok(json!({"kind":"map-local","schema_version":"1.0","x_m":x,"y_m":y}))
+            Ok(reply::body("map-local", json!({"x_m":x,"y_m":y})))
         }
         Command::ToGeo {
             map,
             position: XY { x, y },
         } => {
             let [lat, lon] = reference(&map)?.to_geo([x, y]).map_err(invalid)?;
-            Ok(json!({"kind":"map-geo","schema_version":"1.0","lat_deg":lat,"lon_deg":lon}))
+            Ok(reply::body("map-geo", json!({"lat_deg":lat,"lon_deg":lon})))
         }
         Command::AddObstacle {
             map,

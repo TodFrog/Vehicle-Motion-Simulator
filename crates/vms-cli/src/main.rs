@@ -3,14 +3,15 @@
 
 use clap::{Args, Parser, Subcommand, error::ErrorKind};
 use serde_json::{Value, json};
-use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use vms_runner::{self as vms, Error, Import, Result, batch, full};
 
 mod driving;
+mod io;
 mod lab;
 mod maps;
+mod reply;
 mod sensors;
 mod sweep;
 
@@ -196,24 +197,6 @@ struct Case {
     #[arg(long, requires = "source")]
     map: Option<PathBuf>,
 }
-fn input_bytes(path: &Path) -> Result<Vec<u8>> {
-    let data = if path == Path::new("-") {
-        vms::read_bounded(io::stdin().lock(), full::CASE_LIMIT)
-    } else {
-        vms::read_file(path, full::CASE_LIMIT)
-    }?;
-    // Only a full-car case may be larger. A blank file has no model to name.
-    let large = data.len() as u64 > vms::INPUT_LIMIT;
-    if large && (data.trim_ascii().is_empty() || !vms::is_full(&data)?) {
-        return Err(Error::new(
-            2,
-            "INPUT_TOO_LARGE",
-            "read",
-            format!("limit {} bytes for non full-car requests", vms::INPUT_LIMIT),
-        ));
-    }
-    Ok(data)
-}
 enum Resolved {
     Quarter(Box<vms::Plan>),
     Full(Box<full::Case>),
@@ -239,13 +222,10 @@ impl Resolved {
 }
 impl Case {
     fn plan(self) -> Result<Resolved> {
-        let bytes = input_bytes(&self.input)?;
+        let bytes = io::case(&self.input)?;
         if vms::is_full(&bytes)? {
             if self.source.is_some() || self.map.is_some() {
-                return Err(Error::new(
-                    2,
-                    "INVALID_INPUT",
-                    "validate",
+                return Err(reply::invalid(
                     "use vms road import to embed distance-based full-car data in a case before simulation",
                 ));
             }
@@ -273,18 +253,13 @@ fn execute(cli: Cli) -> Result<Value> {
                     axle,
                     out,
                 },
-        } => full::tire_test::compare(
-            &full::parse(&input_bytes(&input)?)?,
-            &axle,
-            &source,
-            out.as_deref(),
-        ),
+        } => full::tire_test::compare(&io::full_case(&input)?, &axle, &source, out.as_deref()),
         Cmd::Road {
             command: Road::Generate { input, out },
-        } => full::terrain::export(&full::parse(&input_bytes(&input)?)?, &out),
+        } => full::terrain::export(&io::full_case(&input)?, &out),
         Cmd::Road {
             command: Road::Import { input, source, out },
-        } => full::terrain::import(&full::parse(&input_bytes(&input)?)?, &source, &out),
+        } => full::terrain::import(&io::full_case(&input)?, &source, &out),
         Cmd::Columns {
             source,
             delimiter,
@@ -293,8 +268,7 @@ fn execute(cli: Cli) -> Result<Value> {
         } => vms::columns(&source, &delimiter, skip_rows, units_row),
         Cmd::Schema {
             command: Schema::Mapping,
-        } => serde_json::from_str(vms::MAPPING_SCHEMA)
-            .map_err(|e| Error::new(6, "INTERNAL_ERROR", "schema", e)),
+        } => serde_json::from_str(vms::MAPPING_SCHEMA).map_err(|e| reply::internal("schema", e)),
         Cmd::ExportRoad {
             case,
             revision,
@@ -308,12 +282,15 @@ fn execute(cli: Cli) -> Result<Value> {
         Cmd::Lab(c) => lab::run(c, root),
         Cmd::Sweep(s) => s.execute(),
         Cmd::Benchmark(b) => b.execute(),
-        Cmd::Version => {
-            Ok(json!({"kind":"version","schema_version":"1.0","app_version":vms::APP_VERSION}))
-        }
+        Cmd::Version => Ok(reply::body(
+            "version",
+            json!({"app_version":vms::APP_VERSION}),
+        )),
         Cmd::Models {
             command: Models::List,
-        } => Ok(json!({"schema_version":"1.0","kind":"models","models":[
+        } => Ok(reply::body(
+            "models",
+            json!({"models":[
             {"id":"quarter-car-2","version":"0.1.0","backends":["cpu/f64"],"road":["raised_cosine","sampled"],
              "sweep":{"road":["raised_cosine"],"methods":["rk4"],"backends":["cpu/f64","gpu/f32","auto"]},
              "signals":["time_s","road_z_m","body_z_m","body_vz_mps","wheel_z_m","wheel_vz_mps","body_az_mps2","wheel_az_mps2","susp_compression_m","tire_fz_n"]},
@@ -335,15 +312,17 @@ fn execute(cli: Cli) -> Result<Value> {
             {"id":"full-car-14","version":"1.4.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
              "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
              "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program","longitudinal_still_air","reference_variant"],
-             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()}]})),
+             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()}]}),
+        )),
         Cmd::Devices => {
             let adapter = vms_compute::adapter_info();
-            Ok(
-                json!({"schema_version":"1.0","kind":"devices","qualified":["cpu/f64"],
+            Ok(reply::body(
+                "devices",
+                json!({"qualified":["cpu/f64"],
                "hardware_probe":true,"cpu_logical_threads":std::thread::available_parallelism().ok().map(usize::from),
                "gpu":{"available":adapter.is_ok(),"adapter":adapter.as_ref().ok(),"diagnostic":adapter.as_ref().err(),
                "precision":"f32","scope":"sweep_and_benchmark","qualification":"use_benchmark"}}),
-            )
+            ))
         }
         Cmd::Schema {
             command: Schema::Request { model },
@@ -372,11 +351,12 @@ fn execute(cli: Cli) -> Result<Value> {
                     ));
                 }
             };
-            serde_json::from_str(schema).map_err(|e| Error::new(6, "INTERNAL_ERROR", "schema", e))
+            serde_json::from_str(schema).map_err(|e| reply::internal("schema", e))
         }
-        Cmd::Validate(c) => Ok(
-            json!({"schema_version":"1.0","kind":"validate","status":"valid","case_id":c.plan()?.describe()["case_id"]}),
-        ),
+        Cmd::Validate(c) => Ok(reply::body(
+            "validate",
+            json!({"status":"valid","case_id":c.plan()?.describe()["case_id"]}),
+        )),
         Cmd::Plan(c) => Ok(c.plan()?.describe()),
         Cmd::Run {
             case,
@@ -395,9 +375,10 @@ fn execute(cli: Cli) -> Result<Value> {
         Cmd::Import { source, map, out } => vms::normalize(&Import::load(&source, &map)?, &out),
         Cmd::Inspect { source, map } => {
             let data = Import::load(&source, &map)?;
-            Ok(
-                json!({"schema_version":"1.0","kind":"inspect","status":"valid","source":vms::describe_trace(&data,&data.trace()?)}),
-            )
+            Ok(reply::body(
+                "inspect",
+                json!({"status":"valid","source":vms::describe_trace(&data,&data.trace()?)}),
+            ))
         }
         Cmd::Compare {
             run_id,
@@ -406,17 +387,8 @@ fn execute(cli: Cli) -> Result<Value> {
         } => vms::compare(root, &run_id, &Import::load(&source, &map)?),
     }
 }
-/// "rejected" when the input was refused, "failed" once a run, a file or its
-/// verification went wrong.
-fn status(e: &Error) -> &'static str {
-    match e.stage {
-        "run" | "simulate" | "storage" | "verify" => "failed",
-        _ => "rejected",
-    }
-}
-
 fn main() -> ExitCode {
-    let response = match Cli::try_parse() {
+    let result = match Cli::try_parse() {
         Ok(cli) => execute(cli),
         Err(e) if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) => {
             return if e.print().is_ok() {
@@ -427,15 +399,5 @@ fn main() -> ExitCode {
         }
         Err(e) => Err(Error::new(2, "INVALID_ARGUMENT", "parse", e)),
     };
-    let (code, body) = match response {
-        Ok(body) => (0u8, body),
-        Err(e) => (
-            e.exit,
-            json!({"schema_version":"1.0","kind":"error","status":status(&e),"error":e}),
-        ),
-    };
-    if writeln!(io::stdout().lock(), "{body}").is_err() {
-        return ExitCode::from(6);
-    }
-    ExitCode::from(code)
+    reply::send(result)
 }

@@ -1,9 +1,10 @@
 //! Sensors of a session file, one change at a time. The input file is never
 //! written, and everything but the sensors goes into the new session as it was.
 use super::*;
+use crate::reply::invalid;
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use vms_lab::layouts::{self, Change, Layout, Spot};
-use vms_lab::session::{SESSION_LIMIT, Session};
+use vms_lab::session::Session;
 use vms_lab::world::{MAX_SENSORS, SensorKind, World};
 
 #[derive(Subcommand)]
@@ -130,30 +131,17 @@ fn spot() -> impl TypedValueParser<Value = Spot> {
     PossibleValuesParser::new(Spot::ALL.map(Spot::id)).try_map(|name| name.parse::<Spot>())
 }
 
-fn invalid(message: impl ToString) -> Error {
-    Error::new(2, "INVALID_INPUT", "validate", message)
-}
-fn internal(message: impl ToString) -> Error {
-    Error::new(6, "INTERNAL_ERROR", "sensors", message)
-}
-
-fn read(path: &Path) -> Result<Session> {
-    let bytes = if path == Path::new("-") {
-        vms::read_bounded(io::stdin().lock(), SESSION_LIMIT)
-    } else {
-        vms::read_file(path, SESSION_LIMIT)
-    }?;
-    Session::decode(&bytes).map_err(|e| invalid(e).at(path.display()))
-}
-
 fn list() -> Value {
     let params = vms_vehicle::Params::default();
     let layouts = Layout::ALL.map(
         |l| json!({"id":l.id(),"name":l.name(),"sensors":l.sensors(&params).len(),"info":l.info()}),
     );
     let spots = Spot::ALL.map(|s| json!({"id":s.id(),"name":s.name()}));
-    json!({"schema_version":"1.0","kind":"sensors","status":"available",
-        "layouts":layouts,"spots":spots,"kinds":KINDS.map(|k| k.0),"max_sensors":MAX_SENSORS})
+    reply::body(
+        "sensors",
+        json!({"status":"available","layouts":layouts,"spots":spots,
+            "kinds":KINDS.map(|k| k.0),"max_sensors":MAX_SENSORS}),
+    )
 }
 
 /// The layout with exactly these sensors on this car, if there is one.
@@ -176,11 +164,11 @@ pub(super) fn run(command: Command) -> Result<Value> {
     let (path, out) = match &command {
         Command::List => return Ok(list()),
         Command::Inspect { session } => {
-            let s = read(session)?;
-            return Ok(
-                json!({"schema_version":"1.0","kind":"sensors","status":"valid",
-                "summary":describe(&s)}),
-            );
+            let summary = describe(&io::session(session)?);
+            return Ok(reply::body(
+                "sensors",
+                json!({"status":"valid","summary":summary}),
+            ));
         }
         Command::Apply { session, out, .. }
         | Command::Add { session, out, .. }
@@ -188,7 +176,7 @@ pub(super) fn run(command: Command) -> Result<Value> {
         | Command::Edit { session, out, .. }
         | Command::Remove { session, out, .. } => (session.clone(), out.out.clone()),
     };
-    let mut s = read(&path)?;
+    let mut s = io::session(&path)?;
     let (params, step) = (s.case.params, s.case.step_us);
     let world = &mut s.lab.world;
     let followed = world.acc.as_ref().map(|acc| acc.sensor.clone());
@@ -235,25 +223,12 @@ pub(super) fn run(command: Command) -> Result<Value> {
 
     // Limits of the whole session, such as memory, apply to the new list.
     s.validate().map_err(|e| invalid(e).at(path.display()))?;
-    let bytes = s.encode().map_err(internal)?;
-    let same = |text: &[u8]| match Session::decode(text) {
-        Ok(read) if read == s => Ok(()),
-        Ok(_) => Err(internal("the session changed when it was read back")),
-        Err(e) => Err(internal(e)),
-    };
-    let Some(out) = out.filter(|p| p != Path::new("-")) else {
-        let body: Value = serde_json::from_slice(&bytes).map_err(internal)?;
-        same(body.to_string().as_bytes())?;
-        for note in notes {
-            eprintln!("note: {note}");
-        }
-        return Ok(body);
-    };
-    same(&bytes)?;
-    vms::write_new(&out, &bytes)?;
-    Ok(
-        json!({"schema_version":"1.0","kind":"sensors","status":"created",
-        "file":out.display().to_string(),"sensor":id,"notes":notes,
-        "session_sha256":vms::digest(&bytes),"summary":describe(&s)}),
-    )
+    let bytes = s.encode().map_err(|e| reply::internal("sensors", e))?;
+    io::hand_over(&s, &bytes, out, notes, |file, notes| {
+        reply::body(
+            "sensors",
+            json!({"status":"created","file":file,"sensor":id,"notes":notes,
+                "session_sha256":vms::digest(&bytes),"summary":describe(&s)}),
+        )
+    })
 }
