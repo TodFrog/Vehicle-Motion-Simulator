@@ -97,6 +97,20 @@ struct Args {
     #[cfg(feature = "frame-timing")]
     #[arg(long, requires = "timings")]
     wait_for_gpu: bool,
+    /// Stands for the user's folder in tests.
+    #[cfg(test)]
+    #[arg(skip)]
+    data: Option<PathBuf>,
+}
+
+impl Args {
+    /// Folder of the settings, the garage and the wheel files. Tests never get the real one.
+    fn user_folder(&self) -> Option<PathBuf> {
+        #[cfg(test)]
+        return self.data.clone();
+        #[cfg(not(test))]
+        std::env::var_os("LOCALAPPDATA").map(|v| PathBuf::from(v).join("VehicleMotionSim"))
+    }
 }
 
 fn main() {

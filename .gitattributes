@@ -11,3 +11,5 @@
 /tools/*.py text eol=lf
 /Cargo.lock text eol=lf
 /Cargo.toml text eol=lf
+# Written by earlier versions. Checksums and byte comparisons cover them.
+/crates/vms-desktop/fixtures/** -text

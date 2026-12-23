@@ -1,0 +1,228 @@
+{
+  "schema_version": "1.0",
+  "status": "succeeded",
+  "run_id": "run-18f3ef424faa6238-101fc",
+  "case_id": "steer-four-wheel",
+  "app_version": "0.6.0",
+  "model": "full-car-14@1.4.0",
+  "plan_hash": "8670482b72ef91313d5f61fb782c1b4471b818c48d45d35775080c13070b6116",
+  "backend": "cpu",
+  "precision": "f64",
+  "target_os": "windows",
+  "target_arch": "x86_64",
+  "step_us": 1000,
+  "ticks": 30,
+  "samples": 31,
+  "plan": {
+    "adaptive_max_substeps": 64,
+    "backend": "cpu",
+    "case_id": "steer-four-wheel",
+    "input": {
+      "case_id": "steer-four-wheel",
+      "compute": {
+        "backend": "cpu",
+        "precision": "f64"
+      },
+      "controls": {
+        "brake_nm": 0.0,
+        "front_drive_nm": 0.0,
+        "front_steer_deg": 1.75,
+        "program": {
+          "grip": [
+            1.0,
+            1.0
+          ],
+          "pedal": 0.07655473142315247,
+          "rear_brake_ratio": 1.0
+        },
+        "ramp_s": 0.5,
+        "rear_drive_nm": 0.0,
+        "rear_steer_deg": -0.5,
+        "start_s": 0.3
+      },
+      "model": {
+        "id": "full-car-14",
+        "version": "1.4.0"
+      },
+      "road": {
+        "front_distance_m": 5.0,
+        "height_m": 0.0,
+        "kind": "raised_cosine",
+        "length_m": 1.0,
+        "track": "both"
+      },
+      "schema_version": "1.0",
+      "seed": 2024,
+      "solver": {
+        "duration_us": 30000,
+        "method": "ros2w",
+        "step_us": 1000
+      },
+      "speed_kmh": 43.0,
+      "vehicle": {
+        "a_m": 1.53,
+        "b_m": 1.47,
+        "cg_height_m": 0.54,
+        "damper_n_s_per_m": 2510.0,
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "front_cornering_stiffness_per_load": 14.0,
+        "longitudinal_stiffness_per_load": 20.0,
+        "mu": 0.95,
+        "pitch_inertia_kg_m2": 3300.0,
+        "preset": "garage@1.0.0",
+        "rear_cornering_stiffness_per_load": 16.0,
+        "roll_inertia_kg_m2": 724.0,
+        "slip_speed_mps": 1.0,
+        "spring_n_per_m": 34100.0,
+        "sprung_mass_kg": 1931.0,
+        "suspension": [
+          {
+            "anti_roll_n_per_m": 11800.0,
+            "bump_gap_m": 0.075,
+            "bump_stop_n_per_m": 200000.0,
+            "compression_high_n_s_per_m": 881.0,
+            "compression_knee_mps": 0.126,
+            "compression_low_n_s_per_m": 1790.0,
+            "rebound_gap_m": 0.085,
+            "rebound_high_n_s_per_m": 1510.0,
+            "rebound_knee_mps": 0.126,
+            "rebound_low_n_s_per_m": 2850.0,
+            "rebound_stop_n_per_m": 200000.0,
+            "spring_n_per_m": 29600.0,
+            "stop_blend_m": 0.02,
+            "stop_damping_s_per_m": 0.3
+          },
+          {
+            "anti_roll_n_per_m": 0.0,
+            "bump_gap_m": 0.08,
+            "bump_stop_n_per_m": 200000.0,
+            "compression_high_n_s_per_m": 1030.0,
+            "compression_knee_mps": 0.141,
+            "compression_low_n_s_per_m": 2080.0,
+            "rebound_gap_m": 0.095,
+            "rebound_high_n_s_per_m": 1760.0,
+            "rebound_knee_mps": 0.141,
+            "rebound_low_n_s_per_m": 3330.0,
+            "rebound_stop_n_per_m": 200000.0,
+            "spring_n_per_m": 38600.0,
+            "stop_blend_m": 0.02,
+            "stop_damping_s_per_m": 0.3
+          }
+        ],
+        "tire": [
+          {
+            "carcass_x_n_per_m": 300000.0,
+            "carcass_y_n_per_m": 150000.0,
+            "curvature_x": 0.0,
+            "curvature_y": -0.5,
+            "damping_x_n_s_per_m": 1000.0,
+            "damping_y_n_s_per_m": 1500.0,
+            "low_speed_mps": 0.01,
+            "nominal_load_n": 4850.0,
+            "peak_load_x": 0.1,
+            "peak_load_y": 0.18,
+            "peak_x": 1.1,
+            "peak_y": 1.05,
+            "relaxation_cap_mps": 20.0,
+            "relaxation_speed_y_s_per_m": 0.0,
+            "rolling_constant": 0.01,
+            "rolling_linear_s_per_m": 0.0,
+            "rolling_quartic_s4_per_m4": 1e-9,
+            "shape_x": 1.6,
+            "shape_y": 1.35,
+            "stiffness_load_x": 0.05,
+            "stiffness_load_y": 0.5,
+            "stiffness_x": 22.0,
+            "stiffness_y": 16.0
+          },
+          {
+            "carcass_x_n_per_m": 300000.0,
+            "carcass_y_n_per_m": 150000.0,
+            "curvature_x": 0.0,
+            "curvature_y": -0.5,
+            "damping_x_n_s_per_m": 1000.0,
+            "damping_y_n_s_per_m": 1500.0,
+            "low_speed_mps": 0.01,
+            "nominal_load_n": 5030.0,
+            "peak_load_x": 0.1,
+            "peak_load_y": 0.18,
+            "peak_x": 1.1,
+            "peak_y": 1.05,
+            "relaxation_cap_mps": 20.0,
+            "relaxation_speed_y_s_per_m": 0.0,
+            "rolling_constant": 0.01,
+            "rolling_linear_s_per_m": 0.0,
+            "rolling_quartic_s4_per_m4": 1e-9,
+            "shape_x": 1.6,
+            "shape_y": 1.35,
+            "stiffness_load_x": 0.05,
+            "stiffness_load_y": 0.5,
+            "stiffness_x": 22.0,
+            "stiffness_y": 18.0
+          }
+        ],
+        "tire_n_per_m": 240000.0,
+        "track_m": 1.6425,
+        "unsprung_mass_kg": 51.0,
+        "wheel_radius_m": 0.37055,
+        "wheel_spin_inertia_kg_m2": 1.92,
+        "yaw_inertia_kg_m2": 3600.0
+      }
+    },
+    "kind": "plan",
+    "method": "ros2w",
+    "model": "full-car-14@1.4.0",
+    "observation": "at_grid_time",
+    "plan_hash": "8670482b72ef91313d5f61fb782c1b4471b818c48d45d35775080c13070b6116",
+    "precision": "f64",
+    "reason": "single_run_cpu_reference",
+    "samples": 31,
+    "schema_version": "1.0",
+    "source": null,
+    "status": "planned",
+    "substep_policy": "adaptive_dyadic",
+    "substeps": 1,
+    "suspension_model": "nonlinear",
+    "ticks": 30,
+    "tire_model": "transient_combined"
+  },
+  "signals_sha256": "dae4c9d03d5863de8d4aa7fc1b4fe31f243ced14a5a0e741d1d6168019af1b64",
+  "summary": {
+    "integration": {
+      "accepted_internal_steps": 30,
+      "finest_divisor": 1,
+      "intervals_at_limit": 0,
+      "max_substeps_per_interval": 1,
+      "split_intervals": 0
+    },
+    "max_compression_m": 3.892460453833235e-6,
+    "min_fz_n": 5139.61623175,
+    "peak_az_mps2": 0.00021526774668003206,
+    "peak_az_time_s": 0.03,
+    "peak_heave_m": 3.357066476014672e-8,
+    "peak_pitch_rad": 3.2523623769133953e-6,
+    "peak_roll_rad": 0.0,
+    "tire_fz_n_at_peak": [
+      5139.884365665425,
+      5139.884365665425,
+      5328.586388684983,
+      5328.586388684983
+    ],
+    "wheel_order": [
+      "FL",
+      "FR",
+      "RL",
+      "RR"
+    ]
+  }
+}

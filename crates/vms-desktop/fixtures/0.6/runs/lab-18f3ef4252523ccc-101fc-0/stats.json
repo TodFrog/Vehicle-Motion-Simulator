@@ -1,0 +1,23 @@
+{
+  "kind": "vms-lab-stats",
+  "refinement_limited": false,
+  "schema_version": "1.0",
+  "stats": {
+    "applications": 31,
+    "computations": 31,
+    "deadline_misses": 0,
+    "deliveries": 18,
+    "detections": 15,
+    "max_abs_offset_m": 0.0,
+    "min_gap_m": 91.99670097252599,
+    "min_ttc_s": 7.703884497709228,
+    "overlap_ticks": 0
+  },
+  "timing": {
+    "elapsed_s": 0.0011934,
+    "solver_s": 0.0000825,
+    "solver_s_per_sim_s": 0.0027500000000000003,
+    "total_s_per_sim_s": 0.03978
+  },
+  "warnings": []
+}

@@ -147,8 +147,7 @@ impl Studio {
         self.query.clear();
     }
     pub fn new(args: &Args) -> Self {
-        let private = !cfg!(test)
-            && !args.fresh
+        let private = !args.fresh
             && args.capture.is_none()
             && args.case.is_none()
             && args.case_path.is_none()
@@ -156,17 +155,9 @@ impl Studio {
             && args.scenario.is_none()
             && args.vehicle.is_none()
             && args.exercise.is_none();
-        let path = if private {
-            std::env::var_os("LOCALAPPDATA").map(|root| {
-                PathBuf::from(root)
-                    .join("VehicleMotionSim")
-                    .join("workbench-v3.json")
-            })
-        } else {
-            None
-        };
+        let folder = private.then(|| args.user_folder()).flatten();
         Self {
-            path,
+            path: folder.map(|dir| dir.join("workbench-v3.json")),
             keep_edits: true,
             ..Default::default()
         }

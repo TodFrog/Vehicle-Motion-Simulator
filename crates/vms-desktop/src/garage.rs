@@ -5,6 +5,8 @@
 //! takes no place in the garage.
 mod image;
 mod store;
+#[cfg(test)]
+pub use store::tests::write_examples;
 
 use crate::{theme::*, vehicle_art};
 use eframe::egui::*;

@@ -50,70 +50,76 @@ struct Setup {
     argv: &'static [&'static str],
     /// Example session, relative to the folder of the examples.
     session: Option<&'static str>,
+    /// Version whose saved files are used, see `saved`.
+    files: Option<&'static str>,
     prepare: fn(&mut App),
 }
 
-const SETUPS: [Setup; 11] = [
+const PLAIN: Setup = Setup {
+    name: "",
+    argv: &["--fresh"],
+    session: None,
+    files: None,
+    prepare: |_| {},
+};
+
+const SETUPS: [Setup; 12] = [
     Setup {
         name: "start",
-        argv: &["--fresh"],
-        session: None,
-        prepare: |_| {},
+        ..PLAIN
     },
     Setup {
         name: "bump",
         argv: &["--preview"],
-        session: None,
-        prepare: |_| {},
+        ..PLAIN
     },
     Setup {
         name: "lane",
         argv: &["--preview", "--scenario", "lane-double"],
-        session: None,
         prepare: |app| app.work.studio.last_custom = None,
+        ..PLAIN
     },
     Setup {
         name: "rough",
         argv: &["--preview", "--scenario", "rough-broken"],
-        session: None,
         prepare: |app| app.work.studio.profile_plot = true,
+        ..PLAIN
     },
     Setup {
         name: "ioniq5",
         argv: &["--fresh", "--vehicle", "ioniq5"],
-        session: None,
         prepare: |app| {
             app.work
                 .use_vehicle(vms_vehicle::ioniq5(), "Hyundai IONIQ 5".into());
             app.pass_edit_delay();
         },
+        ..PLAIN
     },
     Setup {
         name: "follow",
         argv: &[],
         session: Some("follow.json"),
         prepare: |app| run(app, Request::Persist),
+        ..PLAIN
     },
     Setup {
         name: "junction",
         argv: &["--preview"],
         session: Some("junction.json"),
-        prepare: |_| {},
+        ..PLAIN
     },
     Setup {
         name: "batch",
-        argv: &["--fresh"],
-        session: None,
         prepare: |app| {
             app.work.config.options.backend = Backend::Cpu;
             app.work.config.samples = [3, 2];
             run(app, Request::Sweep(app.work.config.clone()));
         },
+        ..PLAIN
     },
     Setup {
         name: "compare",
         argv: &["--preview"],
-        session: None,
         prepare: |app| {
             // The table of a batch that no longer fits the input offers to go back.
             app.work.config.options.backend = Backend::Cpu;
@@ -122,11 +128,10 @@ const SETUPS: [Setup; 11] = [
             app.work.compare_solver(&app.window.ctx);
             app.finish();
         },
+        ..PLAIN
     },
     Setup {
         name: "driver",
-        argv: &["--fresh"],
-        session: None,
         prepare: |app| {
             let lab = &mut std::sync::Arc::make_mut(&mut app.work.setup).lab;
             lab.driver = Some(driver());
@@ -135,16 +140,23 @@ const SETUPS: [Setup; 11] = [
             app.work.rig.recordings.put_back(driver(), true);
             run(app, Request::Preview);
         },
+        ..PLAIN
     },
     Setup {
         name: "invalid",
-        argv: &["--fresh"],
-        session: None,
         prepare: |app| {
             app.work.draft.input.speed_kmh = 900.;
             app.work.edited();
             app.pass_edit_delay();
         },
+        ..PLAIN
+    },
+    // Settings, garage and history of an earlier start
+    Setup {
+        name: "restored",
+        argv: &[],
+        files: Some("0.6"),
+        ..PLAIN
     },
 ];
 
@@ -237,7 +249,10 @@ fn open(setup: &Setup, size: [f32; 2]) -> App {
         .into_iter()
         .chain(setup.argv.iter().copied());
     let argv: Vec<_> = argv.chain(session.as_deref()).collect();
-    let mut app = App::sized(&argv, size.into(), Part::Everything);
+    let dir = setup
+        .files
+        .map_or_else(|| tempfile::tempdir().unwrap(), saved::copied);
+    let mut app = App::start(&argv, size.into(), Part::Everything, dir);
     (setup.prepare)(&mut app);
     app.fix();
     app
@@ -281,6 +296,16 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     app.clear();
     app.work.open_garage();
     add(&mut app, "garage");
+    if setup.files.is_some() {
+        for (button, name) in [
+            ("수정", "garage-edit"),
+            ("현재 차량 저장 (SUV)", "garage-new"),
+        ] {
+            app.click_text(button);
+            add(&mut app, name);
+            app.key(Key::Escape);
+        }
+    }
     app.key(Key::Escape);
     app.clear();
     app.work.section = Section::World;

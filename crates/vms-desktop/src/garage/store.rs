@@ -468,9 +468,29 @@ fn from_base64(text: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use vms_vehicle::{Aero, VehicleKind, catalog::Design};
+
+    /// The vehicles of `testkit::saved`.
+    pub fn write_examples(root: &Path) {
+        let plain = Vehicle {
+            name: "기본 제원".into(),
+            source: Source::Unstated,
+            note: String::new(),
+            params: Params::default(),
+            photo: None,
+        };
+        let reference = Vehicle {
+            name: "연습용 전용 외형".into(),
+            source: Source::Published,
+            params: vms_vehicle::ioniq5(),
+            ..plain.clone()
+        };
+        for vehicle in [car("연습용 SUV"), plain, reference] {
+            add(root, vehicle).unwrap();
+        }
+    }
 
     fn car(name: &str) -> Vehicle {
         let mut params = Design::standard(VehicleKind::Suv).params();
@@ -548,6 +568,22 @@ mod tests {
             ]
         );
         assert!(!text.contains(dir.path().to_str().unwrap()));
+    }
+
+    #[test]
+    fn vehicles_of_earlier_versions_come_back_byte_for_byte() {
+        use crate::testkit::saved::{VERSIONS, copied};
+        for version in VERSIONS {
+            let dir = copied(version);
+            let root = dir.path().join("user/garage");
+            let listing = list(&root).unwrap();
+            assert_eq!(listing.unreadable, 0);
+            assert_eq!(listing.saved.len(), fs::read_dir(&root).unwrap().count());
+            for (k, saved) in listing.saved.iter().enumerate() {
+                let bytes = full(&root, k).encode().unwrap();
+                assert_eq!(bytes, fs::read(file(&root, &saved.id)).unwrap());
+            }
+        }
     }
 
     #[test]

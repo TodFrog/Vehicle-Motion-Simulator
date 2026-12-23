@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "kind": "vms-lab-run",
+  "status": "succeeded",
+  "app_version": "0.5.0",
+  "run_id": "lab-18f3ef68de450734-d904-0",
+  "model": "full-car-14@1.2.0",
+  "plan_hash": "ef246cbb5be770e5bcb191245e7ff27d565131871e30a37f905062660e5916d2",
+  "input_hash": "87475c56fde9b7b0ca6ff307545ac84ddb7359105930f0e1eb1a01e41be94fe0",
+  "samples": 31,
+  "session_sha256": "72a94bba4ea061af9969a3d753750115bc8b1e31484a92cf58644918088328d5",
+  "signals_sha256": "b6b0ef90422210cb1db0c51fd22e8396d791deafa4fc9164048ed6086de787f9",
+  "frames_sha256": "4bc8424a549713b8c7d3b9f0d908f10a5213735e1a8983c2653e5202faa4d40c",
+  "stats_sha256": "70b59283e1b7f72dd786ca636d6ace17fce927176ca203807ad1c2f996cece41"
+}

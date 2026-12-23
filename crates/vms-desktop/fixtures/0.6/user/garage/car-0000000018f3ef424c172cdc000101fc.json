@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "name": "기본 제원",
+  "source": "unstated",
+  "params": {
+    "a_m": 1.2,
+    "b_m": 1.6,
+    "track_m": 1.6,
+    "cg_height_m": 0.55,
+    "sprung_mass_kg": 1320.0,
+    "unsprung_mass_kg": 40.0,
+    "roll_inertia_kg_m2": 500.0,
+    "pitch_inertia_kg_m2": 2100.0,
+    "yaw_inertia_kg_m2": 2300.0,
+    "wheel_spin_inertia_kg_m2": 1.2,
+    "wheel_radius_m": 0.32,
+    "spring_n_per_m": 30000.0,
+    "damper_n_s_per_m": 1800.0,
+    "tire_n_per_m": 210000.0,
+    "mu": 0.95,
+    "longitudinal_stiffness_per_load": 20.0,
+    "front_cornering_stiffness_per_load": 14.0,
+    "rear_cornering_stiffness_per_load": 16.0,
+    "slip_speed_mps": 1.0
+  }
+}

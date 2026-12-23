@@ -85,11 +85,10 @@ impl Cockpit {
 }
 
 pub fn garage_path(args: &Args) -> Option<PathBuf> {
-    if cfg!(test) || args.fresh || args.capture.is_some() || args.exercise.is_some() {
+    if args.fresh || args.capture.is_some() || args.exercise.is_some() {
         return None;
     }
-    std::env::var_os("LOCALAPPDATA")
-        .map(|v| PathBuf::from(v).join("VehicleMotionSim").join("garage"))
+    args.user_folder().map(|dir| dir.join("garage"))
 }
 
 fn lab_issue(raw: &str) -> &'static str {

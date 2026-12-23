@@ -1,7 +1,8 @@
 //! Shared tools of the UI tests: a window that exists only in memory and the whole application in
-//! it. Nothing here opens a native window or a file dialog, and `cfg!(test)` keeps the application
-//! away from the settings, garage and runs of the user.
+//! it. Nothing here opens a native window or a file dialog, and `Args::user_folder` keeps tests away
+//! from the settings, the garage and the wheel files of the user.
 pub mod dump;
+pub mod saved;
 mod screens;
 
 use super::*;
@@ -9,6 +10,7 @@ use eframe::egui::{
     CentralPanel, Context, Event, Frame, FullOutput, Id, Key, Modifiers, MouseWheelUnit,
     PointerButton, Pos2, RawInput, Rect, Shape, Vec2, vec2,
 };
+use std::{fs, path::Path};
 
 /// A window without a screen. Its clock moves by the same step in every frame, so equal input
 /// always gives equal output.
@@ -101,10 +103,17 @@ impl App {
         Self::sized(argv, vec2(1500., 900.), Part::Everything)
     }
     pub fn sized(argv: &[&str], size: Vec2, part: Part) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::start(argv, size, part, tempfile::tempdir().unwrap())
+    }
+    /// With the files of a user: `user` holds the settings, the garage and the wheel files.
+    pub fn with_files(argv: &[&str], dir: tempfile::TempDir) -> Self {
+        fs::create_dir_all(dir.path().join("user")).unwrap();
+        Self::start(argv, vec2(1500., 900.), Part::Everything, dir)
+    }
+    fn start(argv: &[&str], size: Vec2, part: Part, dir: tempfile::TempDir) -> Self {
         let window = Window::new(size);
         let mut app = Self {
-            work: start(&window.ctx, argv, dir.path().join("runs")),
+            work: start(&window.ctx, argv, dir.path()),
             window,
             part,
             dir,
@@ -114,7 +123,7 @@ impl App {
     }
     /// Close the application and start it again in the same window and folder.
     pub fn restart(&mut self, argv: &[&str]) {
-        self.work = start(&self.window.ctx, argv, self.work.root.clone());
+        self.work = start(&self.window.ctx, argv, self.dir.path());
     }
     /// Opens or closes the details of the present settings page. The map has none.
     pub fn details(&mut self, open: bool) {
@@ -217,9 +226,10 @@ pub fn show(work: &mut Workbench, part: Part, ctx: &Context) {
         .show(ctx, |ui| work.inspector(ui, ctx.screen_rect()));
 }
 
-fn start(ctx: &Context, argv: &[&str], runs: PathBuf) -> Workbench {
+fn start(ctx: &Context, argv: &[&str], dir: &Path) -> Workbench {
     let mut args = Args::parse_from(argv);
-    args.runs_dir = runs;
+    args.runs_dir = dir.join("runs");
+    args.data = Some(dir.join("user")).filter(|d| d.exists());
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
     Workbench::new(&cc, &args).unwrap()
 }

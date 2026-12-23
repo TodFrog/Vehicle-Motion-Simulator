@@ -449,6 +449,32 @@ mod tests {
     }
 
     #[test]
+    fn files_of_earlier_versions_come_back_byte_for_byte() {
+        use crate::testkit::saved::{VERSIONS, copied};
+        for version in VERSIONS {
+            let dir = copied(version);
+            let root = dir.path().join("user/wheel");
+            let read = |name: &str| fs::read(root.join(name)).unwrap();
+            let old = ["calibration.json", "options.json"].map(read);
+            let mut shelf = Shelf::new(Some(root.clone()));
+            let settings = shelf.calibration().unwrap();
+            assert!(settings.calibration.is_some() && shelf.auto());
+            shelf.save_calibration(&settings).unwrap();
+            shelf.set_auto(true).unwrap();
+            assert_eq!(["calibration.json", "options.json"].map(read), old);
+            let kinds: Vec<_> = shelf.entries.iter().map(|e| e.kind).collect();
+            assert_eq!(kinds, Kind::ALL);
+            for i in 0..kinds.len() {
+                shelf.select(Some(i));
+                let copy = dir.path().join(format!("{i}.csv"));
+                shelf.export(&copy).unwrap();
+                let file = shelf.entries[i].file.clone().unwrap();
+                assert_eq!(fs::read(copy).unwrap(), fs::read(file).unwrap());
+            }
+        }
+    }
+
+    #[test]
     fn calibration_survives_and_an_unreadable_file_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("wheel");
