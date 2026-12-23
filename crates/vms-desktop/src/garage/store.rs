@@ -1,10 +1,11 @@
 //! Files of the private garage: one JSON per vehicle, only in the given folder.
 use super::image;
+use crate::workspace::json_file;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     hash::{DefaultHasher, Hash, Hasher},
-    io::{ErrorKind, Write},
+    io::ErrorKind,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -346,16 +347,7 @@ pub fn load(root: &Path, saved: &Saved) -> Result<(Vehicle, bool), String> {
 
 /// Writes a complete file beside the target, so a crash never leaves half a vehicle.
 fn temporary(root: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let path = root.join(format!("{id}.{}.tmp", std::process::id()));
-    let what = "차량을 저장하지 못했습니다";
-    let mut file = fs::File::create_new(&path).map_err(|e| failed(what, &e))?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
-    drop(file);
-    if let Err(e) = written {
-        let _ = fs::remove_file(&path);
-        return Err(failed(what, &e));
-    }
-    Ok(path)
+    json_file::beside(&file(root, id), bytes).map_err(|e| failed("차량을 저장하지 못했습니다", &e))
 }
 
 /// Saves a new vehicle. An existing file or name is never replaced.

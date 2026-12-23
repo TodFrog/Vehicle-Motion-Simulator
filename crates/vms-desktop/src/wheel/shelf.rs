@@ -2,10 +2,11 @@
 //! Records stay in the list until the application closes. They reach the disk
 //! only when the user asks for it, always as new files. Nothing is deleted.
 use super::*;
+use crate::workspace::json_file;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
-    io::{ErrorKind, Write},
+    io::ErrorKind,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -380,37 +381,15 @@ fn load<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
 /// Replace a settings file in one step. A file that this version cannot read
 /// is kept under a backup name first.
 fn store<T: Serialize + DeserializeOwned>(path: &Path, value: &T) -> Result<(), String> {
-    let text = |e: std::io::Error| e.to_string();
     let bytes = serde_json::to_vec(&Stored {
         format: FORMAT,
         value,
     })
     .map_err(|e| e.to_string())?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(text)?;
+    if load::<T>(path).is_err() && !json_file::back_up(path) {
+        return Err("읽을 수 없는 기존 설정 파일을 백업하지 못했습니다.".into());
     }
-    if load::<T>(path).is_err() {
-        let kept = (1..=1024).any(|i| {
-            let backup = path.with_extension(format!("backup-{i}.json"));
-            fs::hard_link(path, backup).is_ok()
-        });
-        if !kept {
-            return Err("읽을 수 없는 기존 설정 파일을 백업하지 못했습니다.".into());
-        }
-    }
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let tmp = path.with_extension(format!("{}-{nonce}.tmp", std::process::id()));
-    let mut file = fs::File::create_new(&tmp).map_err(text)?;
-    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
-    drop(file);
-    let result = written.and_then(|()| fs::rename(&tmp, path));
-    if result.is_err() {
-        // Only the temporary file made above.
-        let _ = fs::remove_file(&tmp);
-    }
-    result.map_err(text)
+    json_file::replace(path, &bytes).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

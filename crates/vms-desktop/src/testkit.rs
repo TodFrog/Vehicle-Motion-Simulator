@@ -1,6 +1,6 @@
 //! Shared tools of the UI tests: a window that exists only in memory and the whole application in
-//! it. Nothing here opens a native window or a file dialog, and `Args::user_folder` keeps tests away
-//! from the settings, the garage and the wheel files of the user.
+//! it. Nothing here opens a native window or a file dialog, and the application is only told about
+//! the folder of the test, never about the settings, the garage and the wheel files of the user.
 mod cli;
 pub mod dump;
 pub mod saved;
@@ -265,9 +265,9 @@ pub fn show(work: &mut Workbench, part: Part, ctx: &Context) {
 fn start(ctx: &Context, argv: &[&str], dir: &Path) -> Workbench {
     let mut args = Args::parse_from(argv);
     args.runs_dir = dir.join("runs");
-    args.data = Some(dir.join("user")).filter(|d| d.exists());
+    let paths = Paths::new(Some(dir.join("user")).filter(|d| d.exists()), &args);
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-    Workbench::new(&cc, &args).unwrap()
+    Workbench::new(&cc, &args, paths).unwrap()
 }
 
 /// A made-up drive: straight on, then a little to the left.

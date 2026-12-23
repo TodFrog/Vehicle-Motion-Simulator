@@ -7,6 +7,7 @@ use crate::{
     studio::{self, Panel, Studio},
     theme::*,
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
+    workspace::paths::Paths,
 };
 use eframe::egui::*;
 use std::{
@@ -124,9 +125,10 @@ impl Workbench {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         args: &Args,
+        paths: Paths,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let root = std::path::absolute(&args.runs_dir)?;
-        let mut studio = Studio::new(args);
+        let mut studio = Studio::new(paths.settings);
         let mut selected_preset = None;
         let mut restored = false;
         let mut config = SweepConfig::default();
@@ -225,8 +227,8 @@ impl Workbench {
             setup,
             from_history: run.run_id.is_some(),
             map_editor: Default::default(),
-            rig: crate::cockpit::Cockpit::new(&studio.preferences, args),
-            garage: crate::garage::Garage::new(crate::cockpit::garage_path(args)),
+            rig: crate::cockpit::Cockpit::new(&studio.preferences, paths.wheel),
+            garage: crate::garage::Garage::new(paths.garage),
             replay_map: Default::default(),
             movie: crate::movie::Movie::new(args.movie, args.view == "auto"),
             scene,

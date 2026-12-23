@@ -5,13 +5,13 @@ use crate::{
     app::{Section, Tab, Workbench},
     charts::Signal,
     work::{Request, SweepConfig},
+    workspace::json_file,
 };
 use eframe::egui::Context;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
     path::{Path, PathBuf},
 };
 use vms_runner::{
@@ -146,18 +146,9 @@ impl Studio {
         self.keep_edits = true;
         self.query.clear();
     }
-    pub fn new(args: &Args) -> Self {
-        let private = !args.fresh
-            && args.capture.is_none()
-            && args.case.is_none()
-            && args.case_path.is_none()
-            && args.run_id.is_none()
-            && args.scenario.is_none()
-            && args.vehicle.is_none()
-            && args.exercise.is_none();
-        let folder = private.then(|| args.user_folder()).flatten();
+    pub fn new(path: Option<PathBuf>) -> Self {
         Self {
-            path: folder.map(|dir| dir.join("workbench-v3.json")),
+            path,
             keep_edits: true,
             ..Default::default()
         }
@@ -198,21 +189,7 @@ impl Studio {
     /// can replace it. Never truncate an earlier backup or a user file.
     pub fn discard_invalid(&mut self) {
         let path = self.path.take().filter(|path| {
-            let Ok(meta) = fs::symlink_metadata(path) else {
-                return false;
-            };
-            if !meta.is_file() {
-                return false;
-            }
-            for i in 1..=1024 {
-                let backup = path.with_extension(format!("backup-{i}.json"));
-                match fs::hard_link(path, backup) {
-                    Ok(()) => return true,
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                    Err(_) => return false,
-                }
-            }
-            false
+            fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) && json_file::back_up(path)
         });
         *self = Self {
             path,
@@ -311,21 +288,7 @@ impl Studio {
             return Err(std::io::Error::other("Workspace exceeds the load limit"));
         }
         let _: Preferences = serde_json::from_slice(&bytes)?;
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-        let mut file = fs::File::create_new(&tmp)?;
-        let result = (|| {
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&tmp, path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(tmp);
-        }
-        result
+        json_file::replace(path, &bytes)
     }
 }
 

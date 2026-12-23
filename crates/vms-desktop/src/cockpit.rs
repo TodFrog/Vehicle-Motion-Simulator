@@ -1,5 +1,5 @@
 //! Equipment that can be edited without replacing a driving scenario.
-use crate::{Args, app::Workbench, lab_panel, studio, wheel::WheelPanel, work::Setup};
+use crate::{app::Workbench, lab_panel, studio, wheel::WheelPanel, work::Setup};
 use eframe::egui::Context;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
@@ -32,9 +32,8 @@ pub struct Cockpit {
 }
 
 impl Cockpit {
-    pub fn new(saved: &Saved, args: &Args) -> Self {
-        let recordings =
-            crate::wheel::Shelf::new(garage_path(args).map(|path| path.with_file_name("wheel")));
+    pub fn new(saved: &Saved, folder: Option<PathBuf>) -> Self {
+        let recordings = crate::wheel::Shelf::new(folder);
         let wheel = WheelPanel::new(
             recordings
                 .calibration()
@@ -81,13 +80,6 @@ impl Cockpit {
         // Retain the pre-edit case until the inspector has detected changed fields.
         self.fresh = false;
     }
-}
-
-pub fn garage_path(args: &Args) -> Option<PathBuf> {
-    if args.fresh || args.capture.is_some() || args.exercise.is_some() {
-        return None;
-    }
-    args.user_folder().map(|dir| dir.join("garage"))
 }
 
 /// Only settings saved by an earlier version hold both. The map page stays open for them.

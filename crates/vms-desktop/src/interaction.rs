@@ -259,7 +259,7 @@ fn bad_capture_input_never_starts_or_records_a_fallback_experiment() {
             .chain(source),
         );
         args.runs_dir = dir.path().join("runs");
-        assert!(Workbench::new(&cc, &args).is_err());
+        assert!(Workbench::new(&cc, &args, Paths::default()).is_err());
         assert!(!args.runs_dir.exists());
     }
 }
