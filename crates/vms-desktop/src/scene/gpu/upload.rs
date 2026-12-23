@@ -1,13 +1,13 @@
 //! What the graphics card keeps between frames: vehicles, the road, the wheel tracks and the map.
 use super::Renderer;
 use crate::scene::{
-    body::Body,
     map::{Cell, Layout},
     mesh::{Car, Mesh},
     road::{Road, Row},
     surface::Trail,
     things,
 };
+use crate::vehicle::Body;
 use std::ops::Range;
 use vms_lab::map::Obstacle;
 use vms_vehicle::VehicleKind;

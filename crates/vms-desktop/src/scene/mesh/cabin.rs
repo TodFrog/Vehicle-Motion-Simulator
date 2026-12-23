@@ -1,6 +1,6 @@
 //! What the windows show: floor, dashboard, seats and steering wheel.
 use super::{Kind, Mesh, mat};
-use crate::scene::body::Body;
+use crate::vehicle::Body;
 use glam::{Vec3, vec3};
 
 pub(super) fn cabin(m: &mut Mesh, b: &Body) {

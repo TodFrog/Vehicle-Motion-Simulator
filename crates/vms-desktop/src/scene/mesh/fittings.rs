@@ -5,7 +5,7 @@ use super::{
     mat, mix,
     skin::{Stations, body_point, curve},
 };
-use crate::scene::body::Body;
+use crate::vehicle::Body;
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 

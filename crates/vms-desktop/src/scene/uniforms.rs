@@ -1,6 +1,7 @@
 //! What the shader reads for every picture, and the numbers that it repeats by hand. The tests
 //! compare both.
-use super::{look::Look, surface::Divide};
+use super::surface::Divide;
+use crate::vehicle::Look;
 use glam::{Mat4, Vec3, Vec4};
 use std::ops::Range;
 

@@ -2,7 +2,7 @@ use super::{
     skin::{body_point, curve, stations},
     *,
 };
-use crate::scene::body::Body;
+use crate::vehicle::Body;
 use vms_vehicle::VehicleKind;
 
 fn check(mesh: &Mesh) {

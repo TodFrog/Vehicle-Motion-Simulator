@@ -1,10 +1,8 @@
 //! Animated 3D view of the vehicle on the test road.
 //! The scene is rendered offscreen with its own depth buffer and shown as an egui image.
-mod body;
 mod bump;
 mod camera;
 mod gpu;
-mod look;
 mod map;
 mod mesh;
 mod other;
@@ -15,7 +13,7 @@ mod surface;
 mod things;
 mod uniforms;
 
-use body::Body;
+use crate::vehicle::Body;
 use camera::{Camera, FARTHEST, FARTHEST_ON_MAP, Framing};
 pub use camera::{VIEWS, View};
 use eframe::{egui, egui_wgpu::RenderState};
@@ -420,7 +418,7 @@ impl Scene {
 }
 
 fn paint(kind: VehicleKind) -> [f32; 3] {
-    let c = egui::Rgba::from(crate::vehicle_art::color(kind));
+    let c = egui::Rgba::from(crate::vehicle::color(kind));
     [c.r(), c.g(), c.b()]
 }
 

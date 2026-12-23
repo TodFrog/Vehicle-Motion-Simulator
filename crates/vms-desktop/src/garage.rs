@@ -15,7 +15,7 @@ use crate::{
         theme::*,
         widgets::*,
     },
-    vehicle_art,
+    vehicle,
     work::dialogs,
 };
 use eframe::egui::*;
@@ -862,7 +862,7 @@ fn picture(ui: &Ui, r: Rect, texture: Option<TextureId>, params: &Params) {
             let all = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
             p.image(id, r, all, Color32::WHITE);
         }
-        None => vehicle_art::paint_params(&p, r.shrink(8.), params, true),
+        None => vehicle::paint_params(&p, r.shrink(8.), params, true),
     }
 }
 

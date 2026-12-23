@@ -1,6 +1,6 @@
 //! Painted skin of a body: a B-spline surface through cross-sections from tail to nose.
 use super::{Kind, Mesh, STRIDE, mat, mix};
-use crate::scene::body::Body;
+use crate::vehicle::Body;
 use glam::{Vec3, vec2, vec3};
 use std::f32::consts::PI;
 

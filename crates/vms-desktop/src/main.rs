@@ -18,7 +18,7 @@ mod testkit;
 #[cfg(test)]
 mod tests;
 mod ui;
-mod vehicle_art;
+mod vehicle;
 mod wheel;
 mod work;
 mod workspace;

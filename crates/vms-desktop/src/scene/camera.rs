@@ -1,5 +1,5 @@
 //! The camera with its presets, its limits and the moves of the pointer.
-use super::body::Body;
+use crate::vehicle::Body;
 use glam::{Vec3, vec2, vec3};
 use std::f32::consts::{FRAC_PI_2, PI};
 use vms_vehicle::Params;

@@ -6,7 +6,7 @@ use super::{
     skin::{shell, stations},
     wheel::simple_wheel,
 };
-use crate::scene::body::Body;
+use crate::vehicle::Body;
 use glam::vec3;
 use std::ops::Range;
 

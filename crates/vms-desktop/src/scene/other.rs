@@ -4,11 +4,11 @@
 //! The simulated vehicle never comes through here.
 use super::{
     Actor,
-    body::Body,
     mesh::{Car, STRIDE, WHEEL_RADIUS},
     pose,
     uniforms::{Frame, MODELS},
 };
+use crate::vehicle::Body;
 use glam::{Mat4, Vec4, vec3, vec4};
 use std::{f32::consts::TAU, sync::OnceLock};
 use vms_vehicle::VehicleKind;

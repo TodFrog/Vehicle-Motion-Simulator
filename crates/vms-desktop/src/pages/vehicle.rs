@@ -4,7 +4,7 @@ use crate::{
     app::Workbench,
     pickers::Panel,
     ui::{form::*, icons::*, names, theme::*, widgets::*},
-    vehicle_art,
+    vehicle,
     workspace::scenario_edits,
 };
 use eframe::egui::*;
@@ -201,7 +201,7 @@ impl Workbench {
                 WHITE,
             );
         } else {
-            vehicle_art::paint_params(
+            vehicle::paint_params(
                 &p,
                 rect(r.left() + 6., r.top() + 6., width - 9., r.height() - 12.),
                 params,

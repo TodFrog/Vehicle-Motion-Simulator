@@ -1,10 +1,10 @@
 //! Fixed obstacles of a map. Every drawn shape fills the box that the sensors and the overlap check
 //! use: length along its heading, width across and height. Original generic shapes only.
 use super::{
-    body::Body,
     mesh::{self, Kind, Mat, Mesh, STRIDE, WHEEL_RADIUS, mat},
     other::Fit,
 };
+use crate::vehicle::Body;
 use glam::{Vec3, vec2, vec3};
 use vms_lab::map::{Obstacle, ObstacleKind};
 use vms_vehicle::VehicleKind;
