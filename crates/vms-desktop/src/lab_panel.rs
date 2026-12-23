@@ -85,9 +85,10 @@ fn light(world: &World) -> World {
     }
 }
 
-/// Nearest multiple of the solver step in `low..=1 s`.
+/// Nearest multiple of the solver step in `low..=1 s`. A step that cannot run counts as the nearest
+/// one that can.
 fn align(us: f64, step_us: u32, low: u32) -> u32 {
-    let step = step_us.max(1);
+    let step = step_us.clamp(1, 1000);
     let most = MAX_TIME_US / step;
     let ticks = (us / f64::from(step)).round() as u32;
     ticks.clamp(low.div_ceil(step), most) * step

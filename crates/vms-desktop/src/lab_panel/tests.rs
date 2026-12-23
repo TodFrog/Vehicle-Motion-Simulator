@@ -619,3 +619,25 @@ fn more_sensors_never_share_a_place() {
     }
     rig.valid();
 }
+
+/// The step is typed into a free field, and the page is drawn before the step is refused.
+#[test]
+fn an_impossible_step_does_not_stop_the_sensor_page() {
+    for step in [1_000_001, u32::MAX, 0, 1, 1000, 1001] {
+        let mut rig = Rig::new();
+        rig.click("5");
+        rig.click("켬");
+        rig.case.step_us = step;
+        rig.detailed = true;
+        rig.frame(vec![]);
+        rig.click("4");
+        for us in [0., 1., 20_000., 2e6] {
+            for low in [0, 1] {
+                let time = align(us, step, low);
+                let span = low..=MAX_TIME_US;
+                assert!(span.contains(&time), "{us} {step} {low}: {time}");
+                assert!(time.is_multiple_of(step.clamp(1, 1000)));
+            }
+        }
+    }
+}
