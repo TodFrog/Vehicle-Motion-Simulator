@@ -1,6 +1,7 @@
 //! Shared tools of the UI tests: a window that exists only in memory and the whole application in
 //! it. Nothing here opens a native window or a file dialog, and `Args::user_folder` keeps tests away
 //! from the settings, the garage and the wheel files of the user.
+mod cli;
 pub mod dump;
 pub mod saved;
 mod screens;
