@@ -193,6 +193,28 @@ fn pilot_counts_setup_repeated_work_and_serial_rechecks() {
 }
 
 #[test]
+fn the_error_names_the_first_failing_case_however_long_it_runs() {
+    let mut batch = full(40, 1000, 900);
+    let Cases::Full(rows) = &mut batch.cases else {
+        unreachable!()
+    };
+    // All of these spin their wheels out of range, the first one last.
+    for (case, start_s) in [(7, 0.6), (8, 0.), (9, 0.), (30, 0.)] {
+        rows[case].1.controls.front_drive_nm = 10_000.;
+        rows[case].1.controls.start_s = start_s;
+        rows[case].1.controls.ramp_s = 0.01;
+    }
+    for threads in [1, 4] {
+        for _ in 0..5 {
+            let mut go = |_: Progress| Decision::Proceed;
+            let err = cpu(&batch, 40, threads, "cpu", &mut go).unwrap_err();
+            assert_eq!(err.code, "NUMERICAL_FAILURE");
+            assert!(err.message.starts_with("case 7: step "), "{}", err.message);
+        }
+    }
+}
+
+#[test]
 fn every_audit_names_the_case_that_fails_on_the_cpu() {
     // Accepted inputs, but the last car spins its wheels out of range.
     for steps in [500, 10_001] {

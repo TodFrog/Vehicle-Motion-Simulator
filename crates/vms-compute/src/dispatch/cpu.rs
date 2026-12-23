@@ -11,6 +11,8 @@ pub(super) fn reference(batch: &Batch, case: usize) -> Result<Metrics> {
         .map_err(|e| Failure::new("NUMERICAL_FAILURE", format!("case {case}: {e}")))
 }
 
+/// Runs the first `n` cases. An error names the first case that fails, and
+/// the cases after its chunk do not run.
 pub(super) fn cpu(
     batch: &Batch,
     n: usize,
@@ -30,13 +32,17 @@ pub(super) fn cpu(
     let chunk = threads * (32768 / batch.steps as usize).clamp(1, 32);
     for start in (0..n).step_by(chunk) {
         let end = (start + chunk).min(n);
-        let part: Result<Vec<_>> = pool.install(|| {
+        let part: Vec<_> = pool.install(|| {
             (start..end)
                 .into_par_iter()
                 .map(|j| reference(batch, j))
                 .collect()
         });
-        values.extend(part?);
+        // Look for errors in case order. A parallel search would name the case
+        // that fails first in time, which differs from run to run.
+        for value in part {
+            values.push(value?);
+        }
         if notify_at(notify, phase, end as u64 * u64::from(batch.steps), total)? == Decision::Yield
         {
             thread::sleep(Duration::from_millis(4));
