@@ -3,6 +3,7 @@ mod album;
 mod geometry;
 mod offscreen;
 mod pictures;
+mod snow;
 mod timing;
 
 use super::*;

@@ -35,7 +35,9 @@ struct Globals {
 @group(1) @binding(2) var layer: texture_2d<f32>;
 
 const K_SOLID = 0u; const K_BODY = 1u; const K_GROUND = 2u; const K_LEAF = 3u; const K_BUMP = 4u;
-const K_BUILDING = 5u; const K_CABIN = 6u; const K_WHEEL = 7u; const K_PAINT = 8u; const K_ROAD = 9u; const K_TRACK = 10u;
+const K_BUILDING = 5u; const K_CABIN = 6u; const K_WHEEL = 7u; const K_PAINT = 8u; const K_FITTING = 9u;
+// Only made here, no mesh has them.
+const K_ROAD = 10u; const K_TRACK = 11u;
 const PI = 3.14159265;
 const S_AXLE = 0;    // front, rear, wheel centre height, opening radius
 const S_SIDE = 1;    // side window: front x, slope, rear x, slope
@@ -1000,10 +1002,10 @@ struct Output { @location(0) color: vec4<f32> }
             s.ao = mix(0.22, 0.95, smoothstep(-0.02, 0.10, abs(i.local.y))) ;
             if dot(n, v) < 0.0 { n = -n; }
         }
+        case K_FITTING: { if dot(n, v) < 0.0 { n = -n; } }
         default: {
             if dot(n, v) < 0.0 { n = -n; }
-            // Roofs and rails beside the road, not the parts of a vehicle.
-            if distance(i.world.xy, g.car.xy) > 4.0 { s.color = mix(s.color, vec3(0.77, 0.82, 0.89), 0.9 * snowy() * smoothstep(0.5, 0.9, n.z)); }
+            s.color = mix(s.color, vec3(0.77, 0.82, 0.89), 0.9 * snowy() * smoothstep(0.5, 0.9, n.z));
         }
     }
     n = normalize(n - vec3(tilt, 0.0));

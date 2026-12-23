@@ -173,6 +173,7 @@ fn kinds_styles_and_counts_are_those_of_the_shader() {
         Kind::Cabin => "K_CABIN",
         Kind::Wheel => "K_WHEEL",
         Kind::Paint => "K_PAINT",
+        Kind::Fitting => "K_FITTING",
     };
     let all = [
         Kind::Solid,
@@ -184,6 +185,7 @@ fn kinds_styles_and_counts_are_those_of_the_shader() {
         Kind::Cabin,
         Kind::Wheel,
         Kind::Paint,
+        Kind::Fitting,
     ];
     let mut kinds: Vec<_> = all.map(|k| (name(k), k as usize)).to_vec();
     // Made in the shader, so no mesh has them.

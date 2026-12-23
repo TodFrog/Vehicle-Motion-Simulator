@@ -16,6 +16,7 @@ pub const CHUNK: f32 = 120.0;
 /// Must match the `K_*` constants in `scene.wgsl`.
 #[derive(Clone, Copy)]
 pub enum Kind {
+    /// Anything beside the road. Snow lies on it.
     Solid = 0,
     Body = 1,
     Ground = 2,
@@ -25,6 +26,8 @@ pub enum Kind {
     Cabin = 6,
     Wheel = 7,
     Paint = 8,
+    /// Solid part of a vehicle, without snow.
+    Fitting = 9,
 }
 
 #[derive(Clone, Copy)]
@@ -89,7 +92,7 @@ impl Parked {
             &mut m,
             b,
             &rows,
-            mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Solid),
+            mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Fitting),
             16,
         );
         let painted = mat([0.5; 3], 0.32, 0.84, Kind::Paint);
@@ -589,7 +592,7 @@ fn arches(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], lip: Mat, steps:
 }
 
 fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
-    let trim = mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Solid);
+    let trim = mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Fitting);
     let painted = mat(paint, 0.32, 0.84, Kind::Paint);
     // Vehicles with cladding get dark arch lips.
     arches(
@@ -599,7 +602,7 @@ fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3
         if b.look[11][2] > 0.0 { trim } else { painted },
         48,
     );
-    let glass = mat([0.02, 0.025, 0.03], 0.05, 0.0, Kind::Solid);
+    let glass = mat([0.02, 0.025, 0.03], 0.05, 0.0, Kind::Fitting);
     for s in [-1.0f32, 1.0] {
         let at = |x: f32, y: f32, z: f32| (vec3(x, y, z) + b.mirror) * vec3(1.0, s, 1.0);
         let shape = |c: Vec3, k: f32| {
@@ -648,7 +651,7 @@ fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3
 
 /// Parts that only some vehicles have.
 fn extras(m: &mut Mesh, b: &Body, painted: Mat, trim: Mat) {
-    let bright = mat([0.55, 0.57, 0.60], 0.30, 0.9, Kind::Solid);
+    let bright = mat([0.55, 0.57, 0.60], 0.30, 0.9, Kind::Fitting);
     let height = |x: f32| {
         let z = curve(b.top, x) - curve(b.crown, x);
         0.5 + (z - 0.5) * b.squash
