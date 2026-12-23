@@ -22,6 +22,8 @@ mod movie;
 mod preparation;
 mod scene;
 mod studio;
+#[cfg(test)]
+mod testkit;
 mod theme;
 mod vehicle_art;
 mod wheel;

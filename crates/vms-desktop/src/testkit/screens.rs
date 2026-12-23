@@ -1,0 +1,357 @@
+//! The screens that a refactoring must not change. `ui_dump` writes all of them as text:
+//!
+//! `VMS_UI_OUT=<new folder>` writes the dumps, `VMS_UI_BASE=<folder>` compares with earlier ones.
+//! Both can be set. The fonts of the PC decide the positions, so compare only dumps of one PC.
+//!
+//! `cargo test --release -p vms-desktop ui_dump -- --ignored --nocapture`
+use super::{
+    dump::{self, Dump},
+    *,
+};
+use crate::{
+    app::{Section, Tab},
+    studio::Panel,
+    work::Request,
+};
+use vms_compute::Backend;
+
+const WINDOWS: [[f32; 2]; 3] = [[1060., 680.], [1500., 900.], [1920., 1080.]];
+/// Widths of the settings column in the smallest and in a large window.
+const COLUMNS: [f32; 2] = [280., 352.];
+const PAGES: [(Section, &str); 8] = [
+    (Section::Experiment, "experiment"),
+    (Section::Vehicle, "vehicle"),
+    (Section::Controls, "controls"),
+    (Section::Batch, "batch"),
+    (Section::World, "world"),
+    (Section::Computer, "computer"),
+    (Section::Wheel, "wheel"),
+    (Section::Map, "map"),
+];
+const TABS: [(Tab, &str); 7] = [
+    (Tab::Signals, "signals"),
+    (Tab::Wheels, "wheels"),
+    (Tab::Batch, "batch"),
+    (Tab::Compare, "compare"),
+    (Tab::Log, "log"),
+    (Tab::Lab, "lab"),
+    (Tab::Map, "map"),
+];
+const PICKERS: [(Panel, &str); 4] = [
+    (Panel::Vehicles, "vehicles"),
+    (Panel::Scenarios, "scenarios"),
+    (Panel::Solver, "solver"),
+    (Panel::Reset, "reset"),
+];
+
+/// How to bring the application to the state that is dumped.
+struct Setup {
+    name: &'static str,
+    argv: &'static [&'static str],
+    /// Example session, relative to the folder of the examples.
+    session: Option<&'static str>,
+    prepare: fn(&mut App),
+}
+
+const SETUPS: [Setup; 11] = [
+    Setup {
+        name: "start",
+        argv: &["--fresh"],
+        session: None,
+        prepare: |_| {},
+    },
+    Setup {
+        name: "bump",
+        argv: &["--preview"],
+        session: None,
+        prepare: |_| {},
+    },
+    Setup {
+        name: "lane",
+        argv: &["--preview", "--scenario", "lane-double"],
+        session: None,
+        prepare: |app| app.work.studio.last_custom = None,
+    },
+    Setup {
+        name: "rough",
+        argv: &["--preview", "--scenario", "rough-broken"],
+        session: None,
+        prepare: |app| app.work.studio.profile_plot = true,
+    },
+    Setup {
+        name: "ioniq5",
+        argv: &["--fresh", "--vehicle", "ioniq5"],
+        session: None,
+        prepare: |app| {
+            app.work
+                .use_vehicle(vms_vehicle::ioniq5(), "Hyundai IONIQ 5".into());
+            app.pass_edit_delay();
+        },
+    },
+    Setup {
+        name: "follow",
+        argv: &[],
+        session: Some("follow.json"),
+        prepare: |app| run(app, Request::Persist),
+    },
+    Setup {
+        name: "junction",
+        argv: &["--preview"],
+        session: Some("junction.json"),
+        prepare: |_| {},
+    },
+    Setup {
+        name: "batch",
+        argv: &["--fresh"],
+        session: None,
+        prepare: |app| {
+            app.work.config.options.backend = Backend::Cpu;
+            app.work.config.samples = [3, 2];
+            run(app, Request::Sweep(app.work.config.clone()));
+        },
+    },
+    Setup {
+        name: "compare",
+        argv: &["--preview"],
+        session: None,
+        prepare: |app| {
+            // The table of a batch that no longer fits the input offers to go back.
+            app.work.config.options.backend = Backend::Cpu;
+            app.work.config.samples = [2, 2];
+            run(app, Request::Sweep(app.work.config.clone()));
+            app.work.compare_solver(&app.window.ctx);
+            app.finish();
+        },
+    },
+    Setup {
+        name: "driver",
+        argv: &["--fresh"],
+        session: None,
+        prepare: |app| {
+            let lab = &mut std::sync::Arc::make_mut(&mut app.work.setup).lab;
+            lab.driver = Some(driver());
+            lab.ecu = Some(Default::default());
+            app.work.lab_changed();
+            app.work.rig.recordings.put_back(driver(), true);
+            run(app, Request::Preview);
+        },
+    },
+    Setup {
+        name: "invalid",
+        argv: &["--fresh"],
+        session: None,
+        prepare: |app| {
+            app.work.draft.input.speed_kmh = 900.;
+            app.work.edited();
+            app.pass_edit_delay();
+        },
+    },
+];
+
+fn run(app: &mut App, request: Request) {
+    app.work.start(&app.window.ctx, request);
+    app.finish();
+}
+
+impl App {
+    /// Manual edits are taken over after a short pause.
+    pub fn pass_edit_delay(&mut self) {
+        std::thread::sleep(Duration::from_millis(200));
+        self.frame(vec![]);
+        self.finish();
+    }
+
+    /// Names and times that differ from run to run are set to fixed values.
+    fn fix(&mut self) {
+        let work = &mut self.work;
+        let id = work.run.run_id.take();
+        if id.is_some() {
+            work.run.run_id = Some("run-0".into());
+            work.history = vec![
+                ("run-0".into(), "실험 follow-lead".into()),
+                ("run-1".into(), "lane-double".into()),
+                ("run-2".into(), "시험 이름이 목록보다 긴 기록".into()),
+            ];
+        }
+        if let Some(trace) = work
+            .run
+            .experiment
+            .as_mut()
+            .and_then(std::sync::Arc::get_mut)
+        {
+            trace.timing.elapsed_s = 1.25;
+        }
+        let mut took = None;
+        if let Some(search) = &mut work.results {
+            took = Some(format!("{:.1} ms", search.report.timings.elapsed_ms));
+            search.report.timings.elapsed_ms = 12.5;
+        }
+        for mut text in std::mem::take(&mut work.log).into_iter().rev() {
+            for (real, fixed) in [(&id, "run-0"), (&took, "12.5 ms")] {
+                if let Some(real) = real {
+                    text = text.replace(real.as_str(), fixed);
+                }
+            }
+            work.note(text);
+        }
+        work.root = "runs".into();
+        work.time = 0.4 * work.duration();
+        if !work.has_trace() {
+            work.time = 0.;
+        }
+    }
+
+    /// Forgets scroll positions, focus and everything else of the last screen.
+    fn clear(&mut self) {
+        self.window.ctx.memory_mut(|m| {
+            m.data = Default::default();
+            m.reset_areas();
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
+        let work = &mut self.work;
+        work.studio.panel = None;
+        work.studio.detail = [false; 4];
+        work.rig.details = [false; 3];
+        work.section = Section::Experiment;
+        work.tab = Tab::Signals;
+        work.movie.expanded = false;
+        work.show_help = false;
+        work.error = None;
+        work.rig.confirm_close = false;
+    }
+
+    fn screen(&mut self) -> String {
+        self.settle();
+        dump::frame(&self.frame(vec![]))
+    }
+}
+
+fn open(setup: &Setup, size: [f32; 2]) -> App {
+    let session = setup.session.map(|name| {
+        let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/lab/");
+        format!("{examples}{name}")
+    });
+    let argv = ["VMS-Desktop"]
+        .into_iter()
+        .chain(setup.argv.iter().copied());
+    let argv: Vec<_> = argv.chain(session.as_deref()).collect();
+    let mut app = App::sized(&argv, size.into(), Part::Everything);
+    (setup.prepare)(&mut app);
+    app.fix();
+    app
+}
+
+/// The whole window: every result tab, picker, editor and message.
+fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
+    let mut app = open(setup, size);
+    let prefix = format!("{}/{}x{}", setup.name, size[0], size[1]);
+    let mut add = |app: &mut App, name: &str| out.add(format!("{prefix}/{name}"), app.screen());
+    for (tab, name) in TABS {
+        if tab == Tab::Map && app.work.setup.lab.map.is_none() {
+            continue;
+        }
+        app.clear();
+        app.work.tab = tab;
+        add(&mut app, &format!("tab-{name}"));
+    }
+    for (section, name) in PAGES {
+        app.clear();
+        app.work.section = section;
+        add(&mut app, &format!("page-{name}"));
+    }
+    for (panel, name) in PICKERS {
+        app.clear();
+        app.work.studio.panel = Some(panel);
+        add(&mut app, &format!("pick-{name}"));
+    }
+    app.clear();
+    app.work.movie.expanded = true;
+    add(&mut app, "movie");
+    app.clear();
+    app.work.show_help = true;
+    add(&mut app, "help");
+    app.clear();
+    app.work.error = Some("첫 줄\n둘째 줄".into());
+    add(&mut app, "error");
+    app.clear();
+    app.work.rig.confirm_close = true;
+    add(&mut app, "exit");
+    app.clear();
+    app.work.open_garage();
+    add(&mut app, "garage");
+    app.key(Key::Escape);
+    app.clear();
+    app.work.section = Section::World;
+    app.work.rig.panel.open_editor();
+    add(&mut app, "sensor-editor");
+    app.work.rig.panel.hide_editor();
+    // Last, because an empty map is added to a test without one.
+    app.clear();
+    app.work.section = Section::Map;
+    app.work.map_editor.open_editor();
+    add(&mut app, "map-editor");
+}
+
+/// The complete settings pages, without scrolling, and the order of their fields.
+fn columns(setup: &Setup, width: f32, out: &mut Dump) {
+    // Only the whole application collects finished jobs, so it draws until everything is ready.
+    let mut app = open(setup, [width, 6000.]);
+    app.part = Part::Inspector;
+    for (section, page) in PAGES {
+        for open in [false, true] {
+            app.clear();
+            app.work.section = section;
+            app.details(open);
+            let details = if open { "-details" } else { "" };
+            let name = format!("{}/column-{width}/{page}{details}", setup.name);
+            out.add(name.clone(), app.screen());
+            out.add(format!("{name}-tab"), dump::tab_order(&mut app));
+        }
+    }
+}
+
+fn everything(setups: &[Setup]) -> Dump {
+    let mut out = Dump::default();
+    for setup in setups {
+        println!("{}", setup.name);
+        for size in WINDOWS {
+            windows(setup, size, &mut out);
+        }
+        for width in COLUMNS {
+            columns(setup, width, &mut out);
+        }
+    }
+    out
+}
+
+#[test]
+fn the_same_input_gives_the_same_screens() {
+    let once = || {
+        let mut out = Dump::default();
+        windows(&SETUPS[0], WINDOWS[0], &mut out);
+        columns(&SETUPS[0], COLUMNS[0], &mut out);
+        out
+    };
+    let (a, b) = (once(), once());
+    assert!(a.len() > 40);
+    let changed = a.differences(&b);
+    assert!(changed.is_empty(), "{}", changed.join("\n"));
+}
+
+#[test]
+#[ignore = "writes or compares every screen, see the top of this file"]
+fn ui_dump() {
+    let folder = |name| std::env::var_os(name).map(PathBuf::from);
+    let now = everything(&SETUPS);
+    println!("{} screens", now.len());
+    if let Some(dir) = folder("VMS_UI_OUT") {
+        now.write(&dir);
+    }
+    if let Some(dir) = folder("VMS_UI_BASE") {
+        let changed = now.differences(&Dump::read(&dir));
+        println!("{}", changed.join("\n"));
+        assert!(changed.is_empty(), "{} screens differ", changed.len());
+    }
+}
