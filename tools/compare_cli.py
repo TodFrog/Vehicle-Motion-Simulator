@@ -113,7 +113,10 @@ def add(name, run, *args):
 
 
 def case(name):
-    return lambda run: add(name, run)
+    def register(run):
+        add(name, run)
+        return run
+    return register
 
 
 def example(path):
@@ -137,19 +140,26 @@ def commands(*rows):
 
 # --- Discovery, schemas and arguments ---
 
-COMMANDS = """sensors map version devices models catalog create lab-init lab road tire schema validate plan run
-sweep benchmark result columns import inspect export export-road compare""".split()
-SUBCOMMANDS = {"sensors": "list inspect apply add place edit remove".split(), "models": ["list"],
-               "map": "sample import inspect align to-local to-geo add-obstacle remove-obstacle".split(),
-               "road": ["generate", "import"], "tire": ["compare"], "schema": ["mapping", "request"]}
 MODELS = ["quarter-car-2@0.1.0", *(f"full-car-14@1.{n}.0" for n in range(5))]
 
 add("discover/lists", commands(["version"], ["--version"], ["--json", "version"], ["models", "list"], ["catalog"],
                                ["devices"], ["sensors", "list"], ["schema", "mapping"], ["schema", "request"],
                                ["schema", "request", "--model", "full-car-14"]))
 add("discover/schemas", commands(*(["schema", "request", "--model", m] for m in MODELS)))
-add("discover/help", commands(["--help"], ["-h"], *([c, "--help"] for c in COMMANDS)))
-add("discover/subcommand-help", commands(*([c, s, "--help"] for c, subs in SUBCOMMANDS.items() for s in subs)))
+
+
+@case("discover/help")
+def every_help(vms, *path):
+    """The help and two usage errors of the program, then of each command that it lists."""
+    text = vms(*path, "--help").decode()
+    vms(*path, "--wrong")
+    vms(*path, "a", "b", "c", "d")
+    listed = text.partition("\nCommands:\n")[2].partition("\n\n")[0]
+    for name in re.findall(r"^  (\S+)", listed, re.MULTILINE):
+        every_help(vms, *path, name)
+
+
+add("discover/short-help", commands(["-h"], ["map", "-h"]))
 add("discover/arguments", commands(
     [], ["nonsense"], ["help"], ["run"], ["result"], ["create", "--scenario"], ["export-road", "x", "--revision", "1.5"],
     ["create", "--scenario", "bump-both", "--vehicle", "tank"], ["create", "--scenario", "nowhere"],
