@@ -65,13 +65,18 @@ impl Renderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            self.bind(&mut pass, &self.shadow[layer]);
+            self.bind(&mut pass, &self.pipelines.shadow[layer]);
             self.vehicles(&mut pass, moving.actors);
             if layer == 1 && !open {
                 pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
             }
             self.solids(&mut pass);
-            self.cars(&mut pass, &self.standing_shadow[layer], frame, SHADOW_REACH);
+            self.cars(
+                &mut pass,
+                &self.pipelines.standing_shadow[layer],
+                frame,
+                SHADOW_REACH,
+            );
         }
         self.roads(&mut encoder, frame);
         {
@@ -94,7 +99,7 @@ impl Renderer {
                 occlusion_query_set: None,
             });
             pass.set_bind_group(1, &self.shadow_group, &[]);
-            self.bind(&mut pass, &self.opaque);
+            self.bind(&mut pass, &self.pipelines.opaque);
             // Near objects first, so the costly road and scenery shading is rejected behind them.
             self.vehicles(&mut pass, moving.actors);
             if frame.bump.z > 0.0 {
@@ -104,11 +109,11 @@ impl Renderer {
                 pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
             }
             self.solids(&mut pass);
-            self.cars(&mut pass, &self.standing_opaque, frame, CARS_REACH);
-            self.bind(&mut pass, &self.opaque);
+            self.cars(&mut pass, &self.pipelines.standing, frame, CARS_REACH);
+            self.bind(&mut pass, &self.pipelines.opaque);
             pass.draw_indexed(l.ground.clone(), 0, 0..1);
             if let (Some(surface), Some(road)) = (&self.surface, moving.road) {
-                pass.set_pipeline(&self.uneven);
+                pass.set_pipeline(&self.pipelines.uneven);
                 let [behind, near, ahead] = road.parts(frame.eye.x);
                 for (rows, part) in [
                     (&surface.coarse, behind),
@@ -124,7 +129,7 @@ impl Renderer {
             }
             if let (Some(ruts), true) = (&self.trail, frame.cover.iter().any(|c| *c != Vec4::ZERO))
             {
-                pass.set_pipeline(&self.track);
+                pass.set_pipeline(&self.pipelines.track);
                 pass.set_vertex_buffer(0, ruts.slice(..));
                 pass.set_vertex_buffer(1, ruts.slice((Trail::LEN * 4) as u64..));
                 for part in moving.trail.iter().filter(|part| !part.is_empty()) {
@@ -133,13 +138,13 @@ impl Renderer {
                 pass.set_vertex_buffer(1, self.slots.slice(..));
             }
             // The sky sits at the cleared far depth, so it only shades uncovered samples.
-            pass.set_pipeline(&self.sky);
+            pass.set_pipeline(&self.pipelines.sky);
             pass.draw(0..3, 0..1);
             if frame.sensor.w > 0.0 {
-                pass.set_pipeline(&self.sensor);
+                pass.set_pipeline(&self.pipelines.sensor);
                 pass.draw(0..SENSOR_VERTICES, 0..1);
             }
-            pass.set_pipeline(&self.glass);
+            pass.set_pipeline(&self.pipelines.glass);
             for (slot, (kind, _)) in self.others.iter().zip(moving.actors) {
                 if let Some(car) = self.body(*kind) {
                     pass.set_bind_group(0, &slot.group, &[]);
@@ -153,7 +158,7 @@ impl Renderer {
                 pass.draw_indexed(car.shell.clone(), 0, 1..2);
             }
             if frame.weather.y > 0.0 || frame.weather.z > 0.0 {
-                pass.set_pipeline(&self.fall);
+                pass.set_pipeline(&self.pipelines.fall);
                 pass.draw(0..3, 0..1);
             }
         }
@@ -191,14 +196,14 @@ impl Renderer {
         let [pieces, marks] = map::near(&place.cells, eye, ROADS_REACH);
         if let Some(buffer) = &place.pieces {
             pass.set_vertex_buffer(0, buffer.slice(..));
-            for pipeline in &self.lanes {
+            for pipeline in &self.pipelines.lanes {
                 pass.set_pipeline(pipeline);
                 pieces.iter().for_each(|part| pass.draw(0..6, part.clone()));
             }
         }
         if let Some(buffer) = &place.marks {
             pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.set_pipeline(&self.marks);
+            pass.set_pipeline(&self.pipelines.marks);
             marks.iter().for_each(|part| pass.draw(0..6, part.clone()));
         }
     }
