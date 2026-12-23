@@ -121,10 +121,34 @@ pub struct Report {
     pub steps_per_case: u32,
     pub step_us: u32,
     pub selected_index: usize,
+    /// Audit of the GPU values in `results`; empty and `None` for CPU values,
+    /// also when they replace a rejected GPU attempt.
     pub cpu_rechecks: Vec<Check>,
     pub rechecks_passed: Option<bool>,
     #[serde(skip)]
     pub results: Vec<Metrics>,
+}
+
+impl Report {
+    /// Describes a CPU run without results yet.
+    fn new(batch: &Batch, requested: Options) -> Self {
+        Self {
+            requested,
+            backend: Backend::Cpu,
+            precision: "f64",
+            reason: "explicit".into(),
+            cpu_threads: cpu_threads(requested.budget),
+            adapter: None,
+            timings: Timings::default(),
+            cases: batch.count(),
+            steps_per_case: batch.steps,
+            step_us: batch.step_us,
+            selected_index: 0,
+            cpu_rechecks: Vec::new(),
+            rechecks_passed: None,
+            results: Vec::new(),
+        }
+    }
 }
 
 fn elapsed(t: Instant) -> f64 {
@@ -431,25 +455,35 @@ fn require_tolerance(checks: &[Check]) -> Result<()> {
     Ok(())
 }
 
+/// Makes GPU values the result of the report once the CPU audit accepts them.
+fn adopt(
+    report: &mut Report,
+    batch: &Batch,
+    values: Vec<Metrics>,
+    notify: Notify<'_>,
+) -> Result<()> {
+    let t = Instant::now();
+    let checks = audit(batch, &values, report.cpu_threads, notify);
+    report.timings.verification_ms = elapsed(t);
+    let checks = checks?;
+    // On an error the report stays that of the CPU run that replaces these
+    // values. The reason names the worst rejected case.
+    require_tolerance(&checks)?;
+    report.cpu_rechecks = checks;
+    report.rechecks_passed = Some(true);
+    if full_audit(batch) {
+        report.reason = "explicit_gpu_all_cases_cpu_verified".into();
+    }
+    report.results = values;
+    report.backend = Backend::Gpu;
+    report.precision = "f32";
+    Ok(())
+}
+
 pub fn execute(batch: &Batch, requested: Options, notify: Notify<'_>) -> Result<Report> {
     let start = Instant::now();
     preflight(batch, requested.backend)?;
-    let mut report = Report {
-        requested,
-        backend: Backend::Cpu,
-        precision: "f64",
-        reason: "explicit".into(),
-        cpu_threads: cpu_threads(requested.budget),
-        adapter: None,
-        timings: Timings::default(),
-        cases: batch.count(),
-        steps_per_case: batch.steps,
-        step_us: batch.step_us,
-        selected_index: 0,
-        cpu_rechecks: Vec::new(),
-        rechecks_passed: None,
-        results: Vec::new(),
-    };
+    let mut report = Report::new(batch, requested);
     let auto = requested.backend == Backend::Auto;
     // A mandatory full CPU pass already costs at least the direct CPU work.
     // Avoid both pilots and never extrapolate a four-case audit to this path.
@@ -511,20 +545,7 @@ pub fn execute(batch: &Batch, requested: Options, notify: Notify<'_>) -> Result<
             let values = values?;
             // Release the device and exclusive GPU lease before CPU verification.
             drop(hardware);
-            let t = Instant::now();
-            let checks = audit(batch, &values, report.cpu_threads, notify);
-            report.timings.verification_ms = elapsed(t);
-            report.cpu_rechecks = checks?;
-            let result = require_tolerance(&report.cpu_rechecks);
-            report.rechecks_passed = Some(result.is_ok());
-            result?;
-            if full_audit(batch) {
-                report.reason = "explicit_gpu_all_cases_cpu_verified".into();
-            }
-            report.results = values;
-            report.backend = Backend::Gpu;
-            report.precision = "f32";
-            Ok(())
+            adopt(&mut report, batch, values, notify)
         })();
         if let Err(e) = attempt {
             if e.code == "CANCELLED" || !auto {
@@ -866,6 +887,30 @@ mod tests {
         assert!(!prefer_gpu(&mut t, 2048, 8));
         t.device_setup_ms = 0.;
         assert!(prefer_gpu(&mut t, 2048, 8));
+    }
+
+    #[test]
+    fn rejected_gpu_values_leave_the_report_of_a_cpu_run() {
+        let batch = full(9, 1000, 100);
+        let mut go = |_: Progress| Decision::Proceed;
+        let good = cpu(&batch, 9, 2, "cpu", &mut go).unwrap();
+        let mut report = Report::new(&batch, Options::default());
+        adopt(&mut report, &batch, good.clone(), &mut go).unwrap();
+        assert_eq!((report.backend, report.precision), (Backend::Gpu, "f32"));
+        assert_eq!(report.rechecks_passed, Some(true));
+        assert!(!report.cpu_rechecks.is_empty());
+
+        // The dispatcher recomputes everything in f64 after this error, so
+        // the delivered report must not carry the verdict on other values.
+        let mut bad = good;
+        bad[8].final_state[0] += 0.02;
+        let mut report = Report::new(&batch, Options::default());
+        let err = adopt(&mut report, &batch, bad, &mut go).unwrap_err();
+        assert_eq!(err.code, "GPU_TOLERANCE_FAILED");
+        assert!(err.message.contains("case 8:"), "{}", err.message);
+        assert_eq!((report.backend, report.precision), (Backend::Cpu, "f64"));
+        assert_eq!(report.rechecks_passed, None);
+        assert!(report.cpu_rechecks.is_empty() && report.results.is_empty());
     }
 
     #[test]
