@@ -111,6 +111,31 @@ enum RoadRequest {
     Bump(Bump),
     Profile(ProfileSpec),
 }
+/// `RoadRequest` can only say that no kind of road matched. Read the road again
+/// as the kind that it claims to be, for an error that names the mistake.
+fn road_error(bytes: &[u8]) -> Option<Error> {
+    #[derive(Deserialize)]
+    struct Fields<T> {
+        road: T,
+    }
+    #[derive(Deserialize)]
+    #[serde(expecting = "a road with a kind")]
+    struct Kind {
+        kind: String,
+    }
+    let road: Kind = match request::decode(bytes) {
+        Ok(Fields { road }) => road,
+        Err(e) => return Some(e),
+    };
+    match road.kind.as_str() {
+        "raised_cosine" => request::decode::<Fields<Bump>>(bytes).err(),
+        "synthetic" | "samples" | "table" => request::decode::<Fields<ProfileSpec>>(bytes).err(),
+        _ => Some(Error::invalid(
+            "/road/kind",
+            "expected raised_cosine, synthetic, samples or table",
+        )),
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Solver {
@@ -157,7 +182,10 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if bytes.len() as u64 > CASE_LIMIT {
         return Err(Error::invalid("/", "case too large"));
     }
-    let r: Request = request::decode(bytes)?;
+    let r: Request = request::decode(bytes).map_err(|e| {
+        let road = e.path.as_deref() == Some("/road");
+        road.then(|| road_error(bytes)).flatten().unwrap_or(e)
+    })?;
     if r.schema_version != "1.0" {
         return Err(Error::invalid("/schema_version", "expected 1.0"));
     }
@@ -252,6 +280,24 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     Ok(case)
 }
 
+/// The field that a message of the vehicle model is about. The message starts
+/// with its name, or with an axle, a part and a name ("front tire peak_x ...").
+fn locate(input: &Value, message: &str) -> String {
+    let words: Vec<_> = message.split_whitespace().take(3).collect();
+    let paths = match words[..] {
+        [axle @ ("front" | "rear"), part, name] => {
+            let part = format!("/vehicle/{part}/{}", usize::from(axle == "rear"));
+            vec![format!("{part}/{name}"), part]
+        }
+        [name, ..] => ["/vehicle", "/road", "/controls", "/solver", ""]
+            .map(|parent| format!("{parent}/{name}"))
+            .into(),
+        [] => vec![],
+    };
+    let found = paths.into_iter().find(|p| input.pointer(p).is_some());
+    found.unwrap_or_else(|| "/".into())
+}
+
 impl Case {
     /// Rebuild the resolved road atomically, preserving stored nodes if unchanged.
     pub fn reseed(&mut self, seed: u64) -> Result<()> {
@@ -343,16 +389,7 @@ impl Case {
                 self.step_us,
                 self.method == "rk4",
             )
-            .map_err(|e| {
-                let key = e.split_whitespace().next().unwrap_or("");
-                let input = self.to_json();
-                let path = ["/vehicle", "/road", "/controls", "/solver", ""]
-                    .into_iter()
-                    .map(|parent| format!("{parent}/{key}"))
-                    .find(|path| input.pointer(path).is_some())
-                    .unwrap_or_else(|| "/".into());
-                Error::invalid(&path, &e)
-            })
+            .map_err(|e| Error::invalid(&locate(&self.to_json(), &e), &e))
     }
     pub fn substeps(&self) -> u32 {
         if self.method == "rk4" {
