@@ -59,7 +59,7 @@ cargo test --release --locked --workspace
 .\target\release\VMS-Desktop.exe --scenario lane-double --vehicle ioniq5
 ```
 
-With Python 3.11, `python -B tools/run_tests.py` runs the same tests with several test programs at once.
+With Python 3.11, `python -B tools/run_tests.py` runs the same tests with several test programs at once. `python -B tools/compare_cli.py OLD.exe NEW.exe` runs a fixed list of commands with two builds of `vms.exe` and reports every difference in their output and files.
 
 `vms-engine` and `vms-vehicle` compute the equations of motion. `vms-runner` manages cases and records. `vms-lab` adds the driving environment, sensors and command timing. `vms-compute` and `vms-gpu` run parameter sweeps. See [the CLI catalog](docs/catalog-cli.md), [the map editor](docs/map-editor.md) and [compatibility notes](docs/interop.md) for details.
 
@@ -182,7 +182,7 @@ cargo test --release --workspace --locked
 .\target\release\VMS-Desktop.exe examples/full/bump.json
 ```
 
-`python -B tools/run_tests.py`는 같은 시험을 여러 실행 파일로 나누어 동시에 실행한다. Python 3.11이 필요하다.
+`python -B tools/run_tests.py`는 같은 시험을 여러 실행 파일로 나누어 동시에 실행한다. `python -B tools/compare_cli.py 이전.exe 새.exe`는 두 `vms.exe`로 정해진 명령을 실행해 출력과 파일의 차이를 모두 보여 준다. 두 도구 모두 Python 3.11이 필요하다.
 
 `vms-vehicle`과 `vms-engine`이 각각 전차량과 1/4 차량의 물리식을 제공한다. `vms-gpu`와 `vms-compute`가 병렬 계산, 장치 선택과 CPU 대조를 담당한다. `vms-runner`에서 입력, 계획, 시계열과 결과 저장을 관리한다. `vms-cli`와 `vms-desktop`은 이 실행기를 공유한다. `vms-simulink`는 같은 전차량 모델을 호출하며 단독 빌드에서 GPU 의존성을 제외한다. `vms-exchange`와 `vms-fmi2`는 1/4 차량 교환을 담당한다. 소스의 `docs/architecture/`에는 초기 설계와 당시 시안이 있다. 현재 명령은 `vms.exe --help`에서 확인한다.
 
