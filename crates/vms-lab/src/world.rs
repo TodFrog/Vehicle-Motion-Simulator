@@ -11,6 +11,7 @@ mod outline;
 mod rig;
 mod sensing;
 mod sensor;
+mod spot;
 mod traffic;
 
 pub use acc::{Acc, AccOutput};
@@ -19,6 +20,7 @@ pub use outline::Outline;
 pub use rig::{Frame, Rig, SensorOutput, TargetState};
 pub use sensing::{Detection, Measurement};
 pub use sensor::{Measures, Noise, Sensor, SensorKind, default_sensors};
+pub use spot::{Mounting, Spot};
 pub use traffic::{Brake, LaneChange, Motion, Pose, Rules, Traffic, Waypoint};
 
 use serde::{Deserialize, Serialize};

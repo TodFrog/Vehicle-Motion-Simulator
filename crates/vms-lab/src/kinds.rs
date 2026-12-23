@@ -36,6 +36,19 @@ macro_rules! kinds {
 }
 pub(crate) use kinds;
 
+pub(crate) fn find<T: Copy>(all: &[T], text: &str, id: fn(T) -> &'static str) -> Option<T> {
+    all.iter().copied().find(|&x| id(x) == text)
+}
+pub(crate) fn unknown<T: Copy>(
+    what: &str,
+    text: &str,
+    all: &[T],
+    id: fn(T) -> &'static str,
+) -> String {
+    let known: Vec<_> = all.iter().map(|&x| id(x)).collect();
+    format!("unknown {what} {text:?}, use one of: {}", known.join(", "))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{map::ObstacleKind, world::SensorKind};
