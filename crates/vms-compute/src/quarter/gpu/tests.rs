@@ -1,6 +1,7 @@
 //! Checks of `quarter.wgsl` against the Rust side that need no GPU.
-use super::{Interval, Packet, Record, WORKGROUP};
+use super::{Interval, Packet, Record};
 use std::mem::offset_of;
+use vms_gpu::WORKGROUP;
 use wgpu::naga::{
     Module, TypeInner,
     front::wgsl,
@@ -32,7 +33,7 @@ fn shader_is_valid_and_matches_the_rust_layouts() {
     assert_eq!(main.name, "main");
     assert_eq!(main.workgroup_size, [WORKGROUP, 1, 1]);
     // The layout comes from the shader, so an unused binding would make the
-    // bind group in `run_tile` invalid.
+    // bind group of the tile invalid.
     let used = module
         .global_variables
         .iter()

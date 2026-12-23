@@ -1,12 +1,38 @@
 //! Which batches the shader accepts, and how much work one command holds.
-use super::{packet, packet::Packet, program::ProgramPacket};
+use super::{Features, packet, packet::Packet, program::ProgramPacket};
 use vms_vehicle::{Input, Params, profile::Profile, validate};
 
 /// Cases in the device buffers at once. The shared profile is uploaded once per run.
 pub(super) const TILE: usize = 8192;
-// Work bounds of one command, not latency guarantees.
-pub(super) const MAX_TICKS: u32 = 128;
-pub(super) const MAX_CASE_STEPS: u32 = 262144;
+
+/// Work of one command. These are bounds, not latency guarantees.
+pub(super) struct Bounds {
+    ticks: u32,
+    vehicle_steps: u32,
+}
+
+impl Bounds {
+    pub fn of(cases: &[(Params, Input)], features: Features) -> Self {
+        let (ticks, vehicle_steps) = if cases.iter().any(|(p, _)| p.tire.is_some()) {
+            // A fully refined transient-tire tick takes 64 accepted trials
+            // and at most 63 retries. Bound both lane and dispatch work.
+            (32, 16_384)
+        } else if features.advanced || features.programmed {
+            (128, 131_072)
+        } else {
+            (128, 262_144)
+        };
+        Self {
+            ticks,
+            vehicle_steps,
+        }
+    }
+
+    /// Ticks of one command for a tile of this size.
+    pub fn ticks(&self, cases: u32) -> u32 {
+        self.ticks.min(self.vehicle_steps / cases)
+    }
+}
 
 /// Full-car f32 time stays below the 16 s binade boundary. The dispatch
 /// layer requires an independent f64 check of every lane above 10 s.

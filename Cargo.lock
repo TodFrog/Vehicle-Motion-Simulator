@@ -2752,7 +2752,6 @@ name = "vms-compute"
 version = "0.6.0"
 dependencies = [
  "bytemuck",
- "pollster",
  "rayon",
  "serde",
  "vms-engine",

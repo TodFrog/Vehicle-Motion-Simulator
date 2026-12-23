@@ -1,5 +1,5 @@
 use super::*;
-use crate::adapter_info;
+use crate::{Record as _, adapter_info};
 use vms_vehicle::{Controls, Environment, Method, Road, Stepper, Track, validate};
 
 mod shader;
@@ -112,14 +112,14 @@ fn the_first_device_error_is_reported() {
     }
     let gpu = Gpu::new().unwrap();
     for label in ["cause", "consequence"] {
-        let _invalid = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        let _invalid = gpu.device.raw.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: 16,
-            usage: Usage::empty(),
+            usage: wgpu::BufferUsages::empty(),
             mapped_at_creation: false,
         });
     }
-    let error = gpu.check().unwrap_err();
+    let error = gpu.device.check().unwrap_err();
     eprintln!("{error}");
     assert!(error.contains("'cause'"), "{error}");
 }

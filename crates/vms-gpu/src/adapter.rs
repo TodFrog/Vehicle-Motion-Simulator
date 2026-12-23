@@ -12,7 +12,7 @@ static INSTANCES: [OnceLock<wgpu::Instance>; 2] = [const { OnceLock::new() }; 2]
 
 /// Use the same adapter policy for both physics profiles. Avoid loading a
 /// second driver stack if Vulkan already identifies a discrete compute GPU.
-pub fn compute_adapter() -> Result<(wgpu::Adapter, String), String> {
+pub(crate) fn compute_adapter() -> Result<(wgpu::Adapter, String), String> {
     use wgpu::{Backends, DeviceType, DownlevelFlags};
     let mut integrated = None;
     let groups = [Backends::VULKAN, Backends::DX12 | Backends::METAL];

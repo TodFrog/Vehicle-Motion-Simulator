@@ -1,9 +1,10 @@
 //! `cargo test -p vms-compute quarter` covers the CPU parts. The GPU tests need
 //! hardware: add `-- --ignored --nocapture`. They fail if no adapter exists.
 
-use super::gpu::{Packet, Record, TILE, next_ticks};
+use super::gpu::{Packet, Record, TILE};
 use super::*;
-use std::time::{Duration, Instant};
+use std::time::Instant;
+use vms_gpu::Record as _;
 
 fn case() -> Case {
     Case {
@@ -187,15 +188,6 @@ fn record_layout_and_failures() {
         .decode(9)
         .is_err()
     );
-}
-
-#[test]
-fn command_length_adapts() {
-    let ms = Duration::from_millis;
-    assert_eq!(next_ticks(100, 1, Duration::ZERO), 200);
-    assert_eq!(next_ticks(100, 1, ms(3)), 100);
-    assert_eq!(next_ticks(100, 1, ms(30)), 10);
-    assert_eq!(next_ticks(100, 64, ms(30)), 64);
 }
 
 fn go(_: u64, _: u64) -> bool {

@@ -1,17 +1,11 @@
 use super::{Case, Outcome, check_grid};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
-use vms_gpu::{DeviceErrors, Error};
-use wgpu::{BufferUsages as Usage, util::DeviceExt};
+use vms_gpu::{Device, Error, Pace, Progress, Tile};
 
 /// Trajectories per dispatch. Buffers stay near 3 MiB each.
 pub(super) const TILE: usize = 65_536;
-const WORKGROUP: u32 = 64;
 /// First and shortest command: at most this many vehicle-steps and ticks.
 const FLOOR_CASE_STEPS: u32 = 1 << 20;
 const FLOOR_TICKS: u32 = 1024;
-/// Aim below the 5 ms goal. This is a control target, not a guarantee.
-const TARGET: Duration = Duration::from_millis(3);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -73,8 +67,10 @@ pub(super) struct Record {
     pub pad: [u32; 2],
 }
 
-impl Record {
-    pub(super) fn decode(&self, steps: u32) -> Result<Outcome, String> {
+impl vms_gpu::Record for Record {
+    type Outcome = Outcome;
+
+    fn decode(&self, steps: u32) -> Result<Outcome, String> {
         let finite = self
             .state
             .iter()
@@ -109,62 +105,28 @@ struct Interval {
     pad: [u32; 2],
 }
 
-/// Next command length: at most doubles, and shrinks at once when slow.
-///
-/// The floor matters because `elapsed` includes a submission latency that does
-/// not depend on the length. Without it, a latency above the target would
-/// shrink small batches to one tick per command.
-pub(super) fn next_ticks(ticks: u32, floor: u32, elapsed: Duration) -> u32 {
-    let scale = TARGET.as_secs_f64() / elapsed.as_secs_f64().max(1e-6);
-    ((f64::from(ticks) * scale.min(2.0)) as u32).max(floor)
-}
-
 /// A hardware device with the compiled quarter-car pipeline.
 ///
 /// Use it from a worker thread: [`Gpu::run`] blocks. After a device error every
 /// call fails, and a new `Gpu` is needed.
 pub struct Gpu {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    device: Device,
     pipeline: wgpu::ComputePipeline,
-    name: String,
-    errors: DeviceErrors,
 }
 
 impl Gpu {
     /// Opens a hardware adapter. There is no software fallback.
     pub fn new() -> Result<Self, String> {
-        let (adapter, name) = vms_gpu::compute_adapter()?;
-        let request = adapter.request_device(&wgpu::DeviceDescriptor::default(), None);
-        let (device, queue) = pollster::block_on(request).map_err(|e| e.to_string())?;
-        let errors = DeviceErrors::watch(&device);
-        let module = device.create_shader_module(wgpu::include_wgsl!("quarter.wgsl"));
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("quarter-car RK4"),
-            layout: None,
-            module: &module,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let gpu = Self {
-            device,
-            queue,
-            pipeline,
-            name,
-            errors,
-        };
-        gpu.check()?;
-        Ok(gpu)
+        let device = Device::open()?;
+        let module = device.shader(wgpu::include_wgsl!("quarter.wgsl"));
+        let pipeline = device.compile("quarter-car RK4", &module, &Default::default());
+        device.check()?;
+        Ok(Self { device, pipeline })
     }
 
     /// Adapter name and graphics API.
     pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn check(&self) -> Result<(), String> {
-        self.errors.check()
+        self.device.name()
     }
 
     /// Runs all cases on one time grid and returns results in input order.
@@ -184,14 +146,11 @@ impl Gpu {
         steps: u32,
         progress: &mut dyn FnMut(u64, u64) -> bool,
     ) -> Result<Vec<Outcome>, Error> {
-        self.check()?;
+        self.device.check()?;
         check_grid(step_us, steps)?;
         if cases.is_empty() {
             return Err("no cases".into());
         }
-        let total = (cases.len() as u64)
-            .checked_mul(steps.into())
-            .ok_or("GPU workload too large")?;
         let packets = cases
             .iter()
             .enumerate()
@@ -201,130 +160,31 @@ impl Gpu {
                     .map_err(|e| format!("case {i}: {e}"))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        if !progress(0, total) {
-            return Err(Error::Cancelled);
-        }
-        let mut out = Vec::with_capacity(cases.len());
-        for tile in packets.chunks(TILE) {
-            let done = out.len() as u64 * u64::from(steps);
-            self.run_tile(tile, step_us, steps, &mut out, &mut |n| {
-                progress(done + n, total)
-            })?;
+        let mut progress = Progress::start(cases.len(), steps, progress)?;
+        let dt_s = f64::from(step_us) / 1e6;
+        let mut out = Vec::new();
+        for packets in packets.chunks(TILE) {
+            let count = packets.len() as u32;
+            let tile = Tile {
+                pipeline: &self.pipeline,
+                cases: &self.device.upload("quarter cases", packets),
+                more: &[],
+                count,
+                steps,
+                pace: Pace::Adaptive((FLOOR_CASE_STEPS / count).clamp(1, FLOOR_TICKS)),
+                interval: &|ticks| Interval {
+                    count,
+                    start: ticks.start,
+                    end: ticks.end,
+                    dt: dt_s as f32,
+                    half_dt: (dt_s / 2.0) as f32,
+                    sixth_dt: (dt_s / 6.0) as f32,
+                    pad: [0; 2],
+                },
+            };
+            tile.run::<Record>(&self.device, &mut progress, &mut out)?;
         }
         Ok(out)
-    }
-
-    fn run_tile(
-        &self,
-        packets: &[Packet],
-        step_us: u32,
-        steps: u32,
-        out: &mut Vec<Outcome>,
-        progress: &mut dyn FnMut(u64) -> bool,
-    ) -> Result<(), Error> {
-        let count = packets.len() as u32;
-        let bytes =
-            size_of_val(packets) as u64 / size_of::<Packet>() as u64 * size_of::<Record>() as u64;
-        let input = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("quarter cases"),
-                contents: bytemuck::cast_slice(packets),
-                usage: Usage::STORAGE,
-            });
-        let buffer = |label, size, usage| {
-            self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        let records = buffer("quarter records", bytes, Usage::STORAGE | Usage::COPY_SRC);
-        let uniform = buffer(
-            "quarter interval",
-            size_of::<Interval>() as u64,
-            Usage::UNIFORM | Usage::COPY_DST,
-        );
-        let staging = buffer("quarter readback", bytes, Usage::MAP_READ | Usage::COPY_DST);
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("quarter"),
-            layout: &self.pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: input.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: records.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: uniform.as_entire_binding(),
-                },
-            ],
-        });
-        self.check()?;
-
-        let dt_s = f64::from(step_us) / 1e6;
-        let floor = (FLOOR_CASE_STEPS / count).clamp(1, FLOOR_TICKS);
-        let mut ticks = floor;
-        let mut start = 0;
-        while start < steps {
-            let end = start + ticks.min(steps - start);
-            let interval = Interval {
-                count,
-                start,
-                end,
-                dt: dt_s as f32,
-                half_dt: (dt_s / 2.0) as f32,
-                sixth_dt: (dt_s / 6.0) as f32,
-                pad: [0; 2],
-            };
-            let clock = Instant::now();
-            self.queue
-                .write_buffer(&uniform, 0, bytemuck::bytes_of(&interval));
-            let mut encoder = self.device.create_command_encoder(&Default::default());
-            {
-                let mut pass = encoder.begin_compute_pass(&Default::default());
-                pass.set_pipeline(&self.pipeline);
-                pass.set_bind_group(0, &group, &[]);
-                pass.dispatch_workgroups(count.div_ceil(WORKGROUP), 1, 1);
-            }
-            if end == steps {
-                encoder.copy_buffer_to_buffer(&records, 0, &staging, 0, bytes);
-            }
-            self.queue.submit([encoder.finish()]);
-            self.device.poll(wgpu::Maintain::Wait);
-            self.check()?;
-            // A truncated last interval would only distort the estimate.
-            if end - start == ticks {
-                ticks = next_ticks(ticks, floor, clock.elapsed());
-            }
-            start = end;
-            if !progress(u64::from(count) * u64::from(end)) {
-                return Err(Error::Cancelled);
-            }
-        }
-
-        let slice = staging.slice(..);
-        let (sender, receiver) = mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = sender.send(result);
-        });
-        self.device.poll(wgpu::Maintain::Wait);
-        self.check()?;
-        receiver
-            .try_recv()
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
-        let data = slice.get_mapped_range();
-        for record in bytemuck::cast_slice::<_, Record>(&data) {
-            let result = record.decode(steps);
-            out.push(result.map_err(|e| format!("case {}: {e}", out.len()))?);
-        }
-        Ok(())
     }
 }
 

@@ -18,8 +18,10 @@ pub(super) struct Record {
     pub padding: [u32; 3],
 }
 
-impl Record {
-    pub fn decode(&self, steps: u32) -> Result<Outcome, String> {
+impl crate::Record for Record {
+    type Outcome = Outcome;
+
+    fn decode(&self, steps: u32) -> Result<Outcome, String> {
         if self.failed != 0 || self.completed != steps || self.intervals_at_limit > steps {
             let reason = match self.failed {
                 2 => "wheel travel exceeds road profile spacing",

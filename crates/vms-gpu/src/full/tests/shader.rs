@@ -1,5 +1,6 @@
 //! Checks of `vehicle.wgsl` against the Rust side that need no GPU.
 use super::*;
+use crate::WORKGROUP;
 use std::mem::offset_of;
 use vms_vehicle::{
     Environment, Suspension, Tire, VehicleKind,
@@ -73,7 +74,7 @@ fn every_pipeline_variant_is_valid_and_uses_all_bindings() {
     assert_eq!(main.name, "main");
     assert_eq!(main.workgroup_size, [WORKGROUP, 1, 1]);
     // The layout comes from the shader, so an unused binding would make the
-    // bind group in `run_with` invalid.
+    // bind group of the tile invalid.
     let used = module
         .global_variables
         .iter()
