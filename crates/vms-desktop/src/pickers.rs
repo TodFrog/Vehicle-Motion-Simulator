@@ -1,4 +1,16 @@
-use super::*;
+//! The windows in which something is chosen before a test: vehicle, scenario, method and reset.
+use crate::{
+    app::Workbench,
+    pages::Section,
+    results::Tab,
+    ui::{form::*, icons::*, names, theme::*, widgets::*},
+    vehicle_art,
+    work::SweepConfig,
+    workspace::{preferences::Panel, scenario_edits},
+};
+use eframe::egui::*;
+use vms_runner::full::scenarios::ALL;
+use vms_vehicle::{Method, VehicleKind, catalog::Design};
 
 impl Workbench {
     pub fn pickers(&mut self, ctx: &Context) {

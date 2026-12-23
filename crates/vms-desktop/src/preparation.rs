@@ -4,19 +4,9 @@ use crate::{
     ui::{names, theme::*, widgets::*},
 };
 use eframe::egui::*;
-use std::sync::Arc;
 use vms_lab::map::Map;
 
 impl Workbench {
-    pub(crate) fn preview_toggle(&mut self, ui: &mut Ui) {
-        ui.add_space(6.);
-        if ui.checkbox(&mut self.studio.auto_preview,"입력 변경 시 자동 미리보기")
-            .on_hover_text("자동 미리보기는 저장하지 않습니다. 시험 실행은 매번 초기 상태에서 새로 계산합니다.")
-            .changed() && self.studio.auto_preview && !self.calculated(){
-                self.edited();
-        }
-    }
-
     pub(crate) fn preparation(&self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         if self.pose_pending {
@@ -179,44 +169,6 @@ impl Workbench {
             font(13.),
             SOFT,
         );
-    }
-
-    pub(crate) fn map_controls(&mut self, ui: &mut Ui) {
-        if self.paused() {
-            self.map_editor.hide_editor();
-            self.paused_experiment(ui);
-            return;
-        }
-        let lab = &mut Arc::make_mut(&mut self.setup).lab;
-        let action = self
-            .map_editor
-            .show(ui, &mut lab.map, &mut lab.follow_route);
-        if self.map_editor.changed {
-            self.lab_changed();
-        }
-        if self.setup.lab.follow_route.is_some() {
-            ui.label(RichText::new("도로 중심선을 향해 자동으로 조향합니다. 속도는 가감속 설정을 따릅니다. 도로 끝에서는 조향을 풉니다.").color(SOFT));
-        }
-        if self
-            .setup
-            .lab
-            .map
-            .as_ref()
-            .is_some_and(|m| !m.obstacles.is_empty())
-        {
-            ui.label(
-                RichText::new("장애물의 감지와 차체 겹침을 계산합니다. 충돌 반력은 없습니다.")
-                    .color(SOFT),
-            );
-        }
-        if let Some(action) = action
-            && !self.busy()
-        {
-            self.playing = false;
-            if let Err(e) = self.map_dialog(action) {
-                self.fail(e);
-            }
-        }
     }
 }
 

@@ -7,7 +7,6 @@ mod app;
 mod args;
 mod charts;
 mod compare;
-mod controls;
 #[cfg(test)]
 mod form_perf;
 mod garage;
@@ -19,6 +18,7 @@ mod map_editor;
 mod movie;
 mod native;
 mod pages;
+mod pickers;
 mod preparation;
 mod results;
 mod scene;

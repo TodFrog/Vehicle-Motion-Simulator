@@ -1,6 +1,7 @@
 //! Every coefficient of the transient tire, one collapsed section per axle.
 //! Showing or focusing a value never changes it, whatever the value is.
-use super::*;
+use crate::ui::{form::*, theme::*, widgets::*};
+use eframe::egui::*;
 use vms_vehicle::Tire;
 
 /// Width of the number box and of the unit beside it.

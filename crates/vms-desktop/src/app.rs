@@ -37,6 +37,7 @@ mod sidebar;
 mod startup;
 mod transport;
 mod viewport;
+mod wheel;
 mod windows;
 pub(crate) use exit::Exit;
 pub use startup::views;

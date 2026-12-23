@@ -4,6 +4,15 @@ use crate::{app::Workbench, results::Tab, ui::icons::Icon, workspace::preference
 use eframe::egui::{Context, Id, Ui};
 use std::ops::{Index, IndexMut};
 
+mod batch;
+mod commands;
+mod computer;
+mod experiment;
+mod map;
+mod vehicle;
+mod wheel;
+mod world;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Experiment,

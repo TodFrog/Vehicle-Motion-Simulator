@@ -4,7 +4,13 @@
 //! Strengths are relative to the commands of the untouched test, so "보통" is
 //! what the test recommends for this vehicle and speed. Drawing never edits:
 //! values change only on a click or a drag.
-use super::*;
+use super::Section;
+use crate::{
+    app::Workbench,
+    ui::{form::*, names, theme::*, widgets::*},
+};
+use eframe::egui::*;
+use vms_runner::full::Case;
 use vms_vehicle::{
     Controls, GRAVITY, Params,
     wave::{GripChange, Program, Wave},
@@ -1311,8 +1317,9 @@ fn grip_details(ui: &mut Ui, scope: &Scope, c: &mut Controls) {
 mod tests {
     use super::*;
     use crate::testkit::{self, pointer};
-    use vms_runner::full::scenarios;
-    use vms_vehicle::Tire;
+    use crate::workspace::scenario_edits;
+    use vms_runner::full::scenarios::{self, ALL};
+    use vms_vehicle::{Tire, VehicleKind, catalog::Design};
 
     const WIDTHS: [f32; 2] = [211., 266.];
 
