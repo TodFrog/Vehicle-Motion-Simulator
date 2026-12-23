@@ -100,7 +100,7 @@ impl Plan {
          "backend":"cpu","precision":"f64","reason":if self.case.compute.backend=="cpu"{"explicit"}else{"only_qualified_backend"}})
     }
 }
-fn parse(bytes: &[u8]) -> Result<Case> {
+pub(crate) fn parse(bytes: &[u8]) -> Result<Case> {
     if bytes.len() as u64 > INPUT_LIMIT {
         return Err(Error::invalid("/", "case too large"));
     }

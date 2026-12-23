@@ -218,6 +218,9 @@ impl Grid {
             full_base = Some(c);
             base
         } else {
+            if let contract::Road::Sampled { .. } = contract::parse(bytes)?.road {
+                return Err(Error::invalid("/road", "sweeps require raised_cosine"));
+            }
             let c = plan(bytes, None)?;
             (
                 c.describe()["input"].take(),
@@ -296,7 +299,7 @@ impl Grid {
                     height_m,
                 } = case.case.road
                 else {
-                    return Err(Error::invalid("/road", "sweeps require raised_cosine"));
+                    unreachable!("no axis changes the kind of road");
                 };
                 q.push(quarter::Case {
                     params: case.case.vehicle.params(),
@@ -495,6 +498,14 @@ mod tests {
             .is_err()
         );
         assert!(Grid::build(source, axes(&["/vehicle/damping_scale=-0.2,1"]), 2).is_err());
+    }
+    #[test]
+    fn a_measured_road_is_refused_by_its_kind() {
+        let replay = include_bytes!("../../../examples/quarter/replay.json");
+        let damper = axes(&["/vehicle/damper_n_s_m=1000,1500"]);
+        let error = Grid::build(replay, damper, 2).err().unwrap();
+        assert_eq!(error.path.unwrap(), "/road");
+        assert_eq!(error.message, "sweeps require raised_cosine");
     }
     #[test]
     fn reject_malformed_stale_or_oversize_grid() {
