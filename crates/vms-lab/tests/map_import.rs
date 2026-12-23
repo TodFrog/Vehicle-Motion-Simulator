@@ -192,3 +192,27 @@ fn a_road_name_is_made_printable() {
         assert_eq!(map.roads[0].name, expected);
     }
 }
+
+/// Files with history keep deleted nodes. The JSON reader always skipped them.
+#[test]
+fn a_node_without_a_place_is_skipped() {
+    let with = |node: &str| XML.replace("</osm>", &format!("{node}</osm>"));
+    let expected = import_osm(XML.as_bytes(), None).unwrap();
+    for node in [
+        r#"<node id="4" visible="false"/>"#,
+        r#"<node id="4" lat="0"/>"#,
+        r#"<node id="4" lon="0"/>"#,
+    ] {
+        let map = import_osm(with(node).as_bytes(), None).unwrap();
+        assert_eq!(map, expected, "{node}");
+    }
+    for node in [
+        r#"<node id="4" lat="x" lon="0"/>"#,
+        r#"<node id="4" lat="0" lon=""/>"#,
+        r#"<node lat="0" lon="0"/>"#,
+        r#"<node visible="false"/>"#,
+    ] {
+        let error = import_osm(with(node).as_bytes(), None).unwrap_err();
+        assert!(error.contains("OSM"), "{node}: {error}");
+    }
+}

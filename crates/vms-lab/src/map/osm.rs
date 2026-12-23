@@ -282,6 +282,12 @@ fn number<T: std::str::FromStr>(e: &BytesStart, key: &[u8]) -> Result<T, String>
         .map_err(|_| format!("Invalid OSM {}", String::from_utf8_lossy(key)))
 }
 
+/// `None` without the attribute. A value that is no number is an error.
+fn optional(e: &BytesStart, key: &[u8]) -> Result<Option<f64>, String> {
+    let found = e.try_get_attribute(key).map_err(|e| e.to_string())?;
+    found.map(|_| number(e, key)).transpose()
+}
+
 fn xml(s: &str) -> Result<Dataset, String> {
     let mut r = Reader::from_str(s);
     r.config_mut().expand_empty_elements = true;
@@ -300,10 +306,15 @@ fn xml(s: &str) -> Result<Dataset, String> {
                     (1, b"osm") if !root => root = true,
                     (1, _) => return Err("Expected one <osm> document".into()),
                     (2, b"remark" | b"error") => return Err(INCOMPLETE.into()),
-                    (2, b"node") => data.node(
-                        number(&e, b"id")?,
-                        [number(&e, b"lat")?, number(&e, b"lon")?],
-                    )?,
+                    (2, b"node") => {
+                        let id = number(&e, b"id")?;
+                        // A deleted node has no place.
+                        if let (Some(lat), Some(lon)) =
+                            (optional(&e, b"lat")?, optional(&e, b"lon")?)
+                        {
+                            data.node(id, [lat, lon])?
+                        }
+                    }
                     (2, b"way") => {
                         way = Some(Element {
                             id: number(&e, b"id")?,
@@ -313,12 +324,9 @@ fn xml(s: &str) -> Result<Dataset, String> {
                     (3, b"nd") => {
                         if let Some(w) = &mut way {
                             w.nodes.push(number(&e, b"ref")?);
-                            if e.try_get_attribute(b"lat")
-                                .map_err(|e| e.to_string())?
-                                .is_some()
-                            {
+                            if let Some(lat) = optional(&e, b"lat")? {
                                 w.geometry.get_or_insert_default().push(Some(Geo {
-                                    lat: number(&e, b"lat")?,
+                                    lat,
                                     lon: number(&e, b"lon")?,
                                 }))
                             }
