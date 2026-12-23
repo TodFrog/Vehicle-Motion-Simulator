@@ -17,14 +17,13 @@
 use rayon::prelude::*;
 use std::{fmt::Write as _, fs, path::Path, process::ExitCode, sync::Arc};
 use vms_compute::{Backend, Batch, Budget, Cases, Decision, Metrics, Options, execute, quarter};
-use vms_engine::Stepper;
 use vms_vehicle::{
-    Aero, Controls, Environment, Input, Params, Road, Suspension, Tire, Track, VehicleKind,
+    Aero, Controls, Environment, Input, Method, Params, Road, Stepper, Suspension, Tire, Track,
+    VehicleKind,
     catalog::{Design, Driven, Linkage, Power, Ride},
-    check_state, initial, observe_with,
+    initial,
     ports::Commands,
     profile::{Component, Profile, ProfileSpec},
-    rk4_substeps, try_step_rk4_with, try_step_with,
     wave::{GripChange, Program, Wave},
 };
 
@@ -171,37 +170,33 @@ impl Run {
     }
 
     /// The loop every driver uses: check, observe, step.
-    fn drive(&self, rk4: bool, out: &mut Record) -> Result<(), String> {
-        let (p, u) = (&self.params, &self.input);
-        let dt = f64::from(self.step_us) * 1e-6;
-        let substeps = if rk4 { rk4_substeps(self.step_us) } else { 1 };
-        let mut state = initial(p, u);
+    fn drive(&self, method: Method, out: &mut Record) -> Result<(), String> {
+        let stepper = Stepper::new(&self.params, &self.input, method, self.step_us);
+        let mut state = initial(&self.params, &self.input);
         for tick in 0..=self.ticks {
             let at = |e: String| format!("tick {tick}: {e}");
-            let t = f64::from(tick) * dt;
             let env = self.environment(tick);
-            env.validate(p, u, self.step_us, rk4).map_err(at)?;
-            check_state(&state).map_err(at)?;
-            env.check_step(p, &state, dt / f64::from(substeps))
-                .map_err(at)?;
-            let seen = observe_with(p, u, t, &state, env).channels();
-            let start = state;
+            stepper.validate(&env).map_err(at)?;
+            stepper.check(&env, &state).map_err(at)?;
+            let stage = stepper.evaluate(env, stepper.time_s(tick), &state);
+            let seen = stage.observations().channels();
             let mut report = [0.0; 3];
-            let mut result = Ok(());
-            if tick == self.ticks {
-            } else if rk4 {
-                result = try_step_rk4_with(p, u, t, dt, &mut state, env);
-            } else {
-                result = try_step_with(p, u, t, dt, &mut state, env).map(|r| {
-                    report = [
-                        f64::from(r.accepted),
-                        f64::from(r.finest_divisor),
-                        f64::from(u8::from(r.limit_reached)),
-                    ];
+            let mut result = Ok(state);
+            if tick < self.ticks {
+                result = stage.advance().map(|(next, r)| {
+                    // Fixed for the explicit method, so not recorded.
+                    if method == Method::Ros2w {
+                        report = [
+                            f64::from(r.accepted),
+                            f64::from(r.finest_divisor),
+                            f64::from(u8::from(r.limit_reached)),
+                        ];
+                    }
+                    next
                 });
             }
-            out.row([&start[..], &seen, &report]);
-            result.map_err(|e| at(format!("within interval: {e}")))?;
+            out.row([&state[..], &seen, &report]);
+            state = result.map_err(|e| at(format!("within interval: {e}")))?;
         }
         Ok(())
     }
@@ -220,17 +215,19 @@ impl Run {
     }
 
     fn records(&self) -> Vec<Record> {
-        [
-            ("ros2w", false, self.clone()),
-            ("rk4", true, self.slow_enough_for_rk4()),
-        ]
-        .map(|(method, rk4, run)| {
-            let mut out = Record::new(format!("full/{method}/{}", self.name), FULL_COLUMNS);
-            let end = run.drive(rk4, &mut out);
-            out.notes.extend(end.err());
-            out
-        })
-        .into()
+        Method::ALL
+            .map(|method| {
+                let run = match method {
+                    Method::Ros2w => self.clone(),
+                    Method::Rk4 => self.slow_enough_for_rk4(),
+                };
+                let mut out =
+                    Record::new(format!("full/{}/{}", method.id(), self.name), FULL_COLUMNS);
+                let end = run.drive(method, &mut out);
+                out.notes.extend(end.err());
+                out
+            })
+            .into()
     }
 }
 
@@ -757,7 +754,7 @@ fn quarter_record(step_us: u32) -> Record {
     let mut out = Record::new(format!("quarter/rk4-{step_us}us"), QUARTER_COLUMNS);
     for case in quarter_cases() {
         let dt = f64::from(step_us) * 1e-6;
-        let stepper = Stepper::new(&case.params, dt).unwrap();
+        let stepper = vms_engine::Stepper::new(&case.params, dt).unwrap();
         let road = |half_tick: u32| {
             let x = case.speed_kmh / 3.6 * 0.5 * dt * f64::from(half_tick) - case.front_distance_m;
             let phase = (x / case.length_m).clamp(0.0, 1.0) * std::f64::consts::TAU;

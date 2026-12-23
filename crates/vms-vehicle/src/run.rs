@@ -71,8 +71,7 @@ impl<'a> Stepper<'a> {
 
     /// Accepts the inputs of the run, or new external inputs before a step.
     pub fn validate(&self, env: &Environment<'_>) -> Result<(), String> {
-        let rk4 = self.method == Method::Rk4;
-        env.validate(self.params, self.input, self.step_us, rk4)
+        env.validate(self.params, self.input, self.step_us, self.method)
     }
 
     /// Rejects a diverged state, or motion too fast for the road profile.

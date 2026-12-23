@@ -6,7 +6,7 @@ use vms_vehicle::{Input, Params};
 #[ignore = "requires a compute GPU"]
 fn adaptive_braking_with_lift_and_speed_dependent_relaxation() {
     use vms_vehicle::{
-        Controls, Environment, Suspension, Tire, initial, profile::Profile, try_step_with,
+        Controls, Environment, Method, Suspension, Tire, initial, profile::Profile, try_step_with,
     };
     let profile = Profile::from_nodes(
         0.5,
@@ -71,7 +71,7 @@ fn adaptive_braking_with_lift_and_speed_dependent_relaxation() {
                 profile: Some(&profile),
                 ..Default::default()
             };
-            env.validate(p, u, step_us, false).unwrap();
+            env.validate(p, u, step_us, Method::Ros2w).unwrap();
             let mut s = initial(p, u);
             let mut most = 0;
             let mut warnings = 0;

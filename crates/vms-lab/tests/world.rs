@@ -420,7 +420,8 @@ fn drive(world: &World, case: &Case, seconds: f64) -> Run {
             commands: Some(rig.commands(base, &state)),
             ..case.environment()
         };
-        env.validate(p, u, case.step_us, false).unwrap();
+        env.validate(p, u, case.step_us, vms_vehicle::Method::Ros2w)
+            .unwrap();
         vms_vehicle::try_step_with(p, u, time, dt, &mut state, env).unwrap();
     }
     Run {

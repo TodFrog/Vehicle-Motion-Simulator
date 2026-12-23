@@ -9,7 +9,9 @@
 //! It is a conditional diagnostic, not a reconstruction of the driver's torque.
 
 use std::io::{self, BufRead, BufWriter, Write};
-use vms_vehicle::{Environment, Input, Params, idx, initial, ports::Commands, try_step_with};
+use vms_vehicle::{
+    Environment, Input, Method, Params, idx, initial, ports::Commands, try_step_with,
+};
 
 const HEADER: &str = "window,tick,steer_rad,vx_sensor_mps";
 const DT: f64 = 0.001;
@@ -76,7 +78,7 @@ fn replay(
             }),
             ..Default::default()
         };
-        let result = env.validate(p, &input, 500, false).and_then(|()| {
+        let result = env.validate(p, &input, 500, Method::Ros2w).and_then(|()| {
             for half in 0..2 {
                 let t = (f64::from(n) + 0.5 * f64::from(half)) * DT;
                 if try_step_with(p, &input, t, 0.5 * DT, &mut state, env)?.limit_reached {

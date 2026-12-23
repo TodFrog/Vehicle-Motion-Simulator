@@ -23,8 +23,8 @@ include the paired left/right anti-roll term. The optional speed correction
 uses each axle's capped wheel-frame speed in the lateral decay, elastic
 force, viscous force and slip input.
 
-Transient tires use the same dyadic contact refinement as CPU
-`step_counted`. At most 64 accepted substeps and 63 rejected predictors
+Transient tires use the same dyadic contact refinement as `integrate` in
+the CPU model. At most 64 accepted substeps and 63 rejected predictors
 fit one tick. A rejected predictor updates neither state nor compensated
 sums. Only the outer clock contributes to the reported peaks. Precision
 can change an individual split decision near a threshold.

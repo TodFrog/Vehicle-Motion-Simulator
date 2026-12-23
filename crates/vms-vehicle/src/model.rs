@@ -122,27 +122,14 @@ pub fn step_with(
     state: &mut State,
     env: Environment<'_>,
 ) {
-    step_counted(params, input, time_s, dt_s, state, env);
+    let first = evaluate(params, input, env, time_s, state);
+    integrate::<false>(first, params, input, time_s, dt_s, state, env)
+        .expect("unchecked integration cannot fail");
 }
 
 /// The limit is on accepted subdivisions. The external clock, command hold and
 /// sampling grid are fixed. The legacy brush path always takes one step.
 pub const MAX_SUBDIVISIONS: u32 = 64;
-
-/// As [step_with], returning the number of accepted internal steps.
-pub fn step_counted(
-    params: &Params,
-    input: &Input,
-    time_s: f64,
-    dt_s: f64,
-    state: &mut State,
-    env: Environment<'_>,
-) -> u32 {
-    let first = evaluate(params, input, env, time_s, state);
-    integrate::<false>(first, params, input, time_s, dt_s, state, env)
-        .expect("unchecked integration cannot fail")
-        .accepted
-}
 
 /// Counts internal steps, not extra samples on the external signal grid.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -245,19 +232,7 @@ pub fn rk4_substeps(step_us: u32) -> u32 {
 /// [`rk4_substeps`]. A slow explicit reference for [`step`]: check inputs with
 /// [`crate::validate_rk4`], because wheel spin is stiff at low speed.
 pub fn step_rk4(params: &Params, input: &Input, time_s: f64, dt_s: f64, state: &mut State) {
-    step_rk4_with(params, input, time_s, dt_s, state, Environment::default());
-}
-
-/// Unchecked reference step with `env` held constant. Drivers should use
-/// [`try_step_rk4_with`] to catch changing relaxation rates in flight.
-pub fn step_rk4_with(
-    params: &Params,
-    input: &Input,
-    time_s: f64,
-    dt_s: f64,
-    state: &mut State,
-    env: Environment<'_>,
-) {
+    let env = Environment::default();
     let count = rk4_substeps((dt_s * 1e6).round() as u32);
     let h = dt_s / f64::from(count);
     for n in 0..count {
@@ -277,7 +252,7 @@ fn rk4(
         .expect("unchecked reference integration cannot fail");
 }
 
-/// As [`step_rk4_with`], checking the actual rates at all four stages of
+/// As [`step_rk4`] with `env` held constant, checking the actual rates at all four stages of
 /// every internal step. Initial-speed bounds alone can miss a free-spinning
 /// unloaded wheel. As in [`try_step_with`], the caller validates inputs and
 /// the initial state, and gets the original state back on any failure.

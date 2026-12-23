@@ -438,7 +438,7 @@ fn grip_changes_smoothly_and_survives_external_commands() {
         }),
         ..Environment::default()
     };
-    env.validate(&params, &input, 1000, false).unwrap();
+    env.validate(&params, &input, 1000, Method::Ros2w).unwrap();
     let mut state = initial(&params, &input);
     for n in 0..1500 {
         let t = f64::from(n) * 1e-3;
@@ -457,7 +457,7 @@ fn grip_changes_smoothly_and_survives_external_commands() {
         );
     }
     input.controls.program.as_mut().unwrap().grip[0] = 0.0;
-    assert!(env.validate(&params, &input, 1000, false).is_err());
+    assert!(env.validate(&params, &input, 1000, Method::Ros2w).is_err());
 }
 
 #[test]

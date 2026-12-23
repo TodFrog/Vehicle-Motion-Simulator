@@ -2,7 +2,9 @@
 //! file dependencies. All corner arrays use front-left, front-right,
 //! rear-left, rear-right order.
 
-use crate::{Input, Observations, Params, profile::Profile, validate, validate_rk4, wave::Program};
+use crate::{
+    Input, Method, Observations, Params, profile::Profile, validate, validate_rk4, wave::Program,
+};
 use std::f64::consts::FRAC_PI_4;
 
 /// Direct wheel commands bypass the open-loop commands in the case. The grip
@@ -88,7 +90,7 @@ impl Environment<'_> {
         params: &Params,
         input: &Input,
         step_us: u32,
-        rk4: bool,
+        method: Method,
     ) -> Result<(), String> {
         if self.profile.is_some() && self.road_m.is_some() {
             return Err("external road plates and spatial profile are mutually exclusive".into());
@@ -113,13 +115,15 @@ impl Environment<'_> {
                 ..Default::default()
             };
         }
-        let check_dynamics = if rk4 { validate_rk4 } else { validate };
+        let check_dynamics = match method {
+            Method::Ros2w => validate,
+            Method::Rk4 => validate_rk4,
+        };
         check_dynamics(params, &effective, step_us)?;
         if let Some(profile) = self.profile {
-            let substeps = if rk4 { crate::rk4_substeps(step_us) } else { 1 };
             profile.validate_step(
                 input.speed_kmh / 3.6,
-                f64::from(step_us) * 1e-6 / f64::from(substeps),
+                f64::from(step_us) * 1e-6 / f64::from(method.substeps(step_us)),
             )?;
         }
         Ok(())

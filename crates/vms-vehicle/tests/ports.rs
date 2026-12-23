@@ -20,7 +20,7 @@ fn unloaded_wheel_deflection_decays_and_stiff_rk4_is_rejected_atomically() {
         road_m: Some([-0.05, 0., 0., 0.]),
         ..Default::default()
     };
-    e.validate(&p, &u, 1000, true).unwrap();
+    e.validate(&p, &u, 1000, Method::Rk4).unwrap();
     let mut s = initial(&p, &u);
     s[SPIN] = 150.;
     s[TIRE_UX] = 1e-4;
@@ -42,7 +42,7 @@ fn unloaded_wheel_deflection_decays_and_stiff_rk4_is_rejected_atomically() {
     assert!(err.contains("rk4"), "{err}");
     assert_eq!(s, before);
     let mut reference = s;
-    e.validate(&p, &u, 1, true).unwrap();
+    e.validate(&p, &u, 1, Method::Rk4).unwrap();
     try_step_rk4_with(&p, &u, 0., 1e-6, &mut reference, e).unwrap();
     assert!((0.0..1e-4).contains(&reference[TIRE_UX]));
     try_step_with(&p, &u, 0., 5e-5, &mut s, e).unwrap();
@@ -64,7 +64,7 @@ fn lifted_wheel_brakes_independently_until_the_plate_returns() {
         road_m: Some([0., 0., 0., -0.1]),
         ..Default::default()
     };
-    e.validate(&p, &u, 500, false).unwrap();
+    e.validate(&p, &u, 500, Method::Ros2w).unwrap();
     let mut s = initial(&p, &u);
     let start = s[SPIN + 3];
     for tick in 0..20 {
@@ -114,7 +114,7 @@ fn port_validation_covers_each_corner_and_the_worst_brake() {
                     ..Default::default()
                 };
                 assert!(
-                    e.validate(&p, &u, 500, false)
+                    e.validate(&p, &u, 500, Method::Ros2w)
                         .unwrap_err()
                         .contains(&format!("{name}[{i}]"))
                 );
@@ -127,8 +127,8 @@ fn port_validation_covers_each_corner_and_the_worst_brake() {
             ..Default::default()
         };
         // Legal torque, but too large a spin change over a 1 ms step.
-        e.validate(&p, &u, 500, false).unwrap();
-        assert!(e.validate(&p, &u, 1000, false).is_err());
+        e.validate(&p, &u, 500, Method::Ros2w).unwrap();
+        assert!(e.validate(&p, &u, 1000, Method::Ros2w).is_err());
     }
 }
 
@@ -158,7 +158,7 @@ fn four_corner_commands_override_the_ramp_and_occupy_distinct_channels() {
         commands: Some(c),
         ..Default::default()
     };
-    e.validate(&p, &u, 500, false).unwrap();
+    e.validate(&p, &u, 500, Method::Ros2w).unwrap();
     let o = observe_with(&p, &u, 0., &s, e);
     let channels = o.channels();
     assert_eq!(channels, observe_with(&p, &u, 1., &s, e).channels());
@@ -205,7 +205,7 @@ fn static_balance_and_equal_opposite_actuator_reaction() {
         try_step_with(&p, &u, 0., 0.001, &mut s, e).unwrap();
         assert_eq!(s, [0.; 36]);
         e.actuator_n[0] = 1000.;
-        e.validate(&p, &u, 1, false).unwrap();
+        e.validate(&p, &u, 1, Method::Ros2w).unwrap();
         try_step_with(&p, &u, 0., 1e-6, &mut s, e).unwrap();
         // FL force raises the left side and the nose, pushing the wheel down.
         assert!(s[P] > 0. && s[Q] < 0. && s[VZ] > 0. && s[WHEEL_VZ] < 0.);
@@ -234,14 +234,14 @@ fn profile_uses_wheel_station_and_side_and_excludes_test_plates() {
         profile: Some(&profile),
         ..Default::default()
     };
-    e.validate(&p, &u, 1000, false).unwrap();
+    e.validate(&p, &u, 1000, Method::Ros2w).unwrap();
     let mut s = initial(&p, &u);
     s[X] = 2.;
     let o = observe_with(&p, &u, 0., &s, e);
     assert_eq!(o.road_m, [0.02, 0., 0., 0.]);
     assert!(o.body_ax_mps2 < 0.);
     e.road_m = Some(o.road_m);
-    assert!(e.validate(&p, &u, 1000, false).is_err());
+    assert!(e.validate(&p, &u, 1000, Method::Ros2w).is_err());
     e.profile = None;
     let flat = observe_with(&p, &u, 0., &s, e);
     assert_eq!(o.tire_fz_n, flat.tire_fz_n);
@@ -277,7 +277,7 @@ fn rejected_step_preserves_the_callers_state() {
     s[WHEEL_Z] = 0.16999;
     s[WHEEL_VZ] = 2.;
     let e = Environment::default();
-    e.validate(&p, &u, 500, false).unwrap();
+    e.validate(&p, &u, 500, Method::Ros2w).unwrap();
     e.check_step(&p, &s, 0.0005).unwrap();
     let before = s;
     let err = try_step_with(&p, &u, 0., 0.0005, &mut s, e).unwrap_err();
@@ -298,7 +298,7 @@ fn yaw_rate_alone_can_violate_the_right_wheel_spacing_limit() {
         ..Default::default()
     };
     let mut s = initial(&p, &u);
-    e.validate(&p, &u, 1000, false).unwrap();
+    e.validate(&p, &u, 1000, Method::Ros2w).unwrap();
     e.check_step(&p, &s, 0.001).unwrap();
     s[R] = 0.25;
     assert!(e.check_step(&p, &s, 0.001).unwrap_err().contains("wheel 1"));

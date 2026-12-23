@@ -125,7 +125,7 @@ fn launch(p: &Params, train: &Powertrain) -> [f64; 2] {
             }),
             ..Environment::default()
         };
-        env.validate(p, &input, 1000, false).unwrap();
+        env.validate(p, &input, 1000, Method::Ros2w).unwrap();
         try_step_with(p, &input, f64::from(n) * 1e-3, 1e-3, &mut s, env).unwrap();
         n += 1;
     }
