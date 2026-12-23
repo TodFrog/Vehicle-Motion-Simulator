@@ -256,10 +256,11 @@ impl Lab {
                 json!({"status":"valid","summary":summary}),
             ));
         }
+        let unwritable = |e| Error::new(6, "IO_ERROR", "storage", e).at(runs.display());
+        session::check_runs_folder(runs).map_err(unwritable)?;
         let outcome = experiment::simulate(&session.case, &session.lab, || false)
             .map_err(|e| Error::new(5, "MODEL_RANGE", "simulate", e))?;
-        let dir = session::save_run(runs, &session, &outcome)
-            .map_err(|e| Error::new(6, "IO_ERROR", "storage", e).at(runs.display()))?;
+        let dir = session::save_run(runs, &session, &outcome).map_err(unwritable)?;
         Ok(reply::body(
             "lab",
             json!({"status":"succeeded","run_dir":dir.display().to_string(),

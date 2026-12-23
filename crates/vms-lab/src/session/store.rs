@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use vms_runner::full::{self, models};
-use vms_runner::{APP_VERSION, digest, read_file, write_new};
+use vms_runner::{APP_VERSION, check_new, digest, read_file, write_new};
 
 const SIGNAL_LIMIT: u64 = 100 * 1024 * 1024;
 const FRAME_LIMIT: u64 = 384 * 1024 * 1024;
@@ -160,6 +160,15 @@ fn check_output(session: &Session, outcome: &Outcome) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Checks that `save_run` can store a run here, before a long simulation whose
+/// result would be lost otherwise. Creates `root`, but leaves no run folder.
+pub fn check_runs_folder(root: &Path) -> Result<(), String> {
+    let dir = reserve(root)?;
+    let checked = check_new(&dir.join("session.json")).map_err(err);
+    let _ = fs::remove_dir(dir);
+    checked
 }
 
 /// New directory only. An interrupted write is never a completed experiment.

@@ -136,13 +136,12 @@ fn numerical_failure_is_exit_5_and_blocks_its_request_key() {
 #[test]
 fn full_car_outside_its_range_is_exit_5() {
     let s = Sandbox::new();
-    let controls = json!({"rear_drive_nm":3000,"ramp_s":0.01});
     s.case(
         "spin.json",
         "full/bump.json",
         &[
             ("/vehicle/mu", json!(0.05)),
-            ("/controls", controls.clone()),
+            ("/controls", json!({"rear_drive_nm":3000,"ramp_s":0.01})),
         ],
     );
     let body = s.fail("run spin.json", 5, "MODEL_RANGE");
@@ -153,17 +152,25 @@ fn full_car_outside_its_range_is_exit_5() {
     let sweep = "sweep spin.json --axis /speed_kmh=30 --backend cpu";
     let body = s.fail(sweep, 5, "NUMERICAL_FAILURE");
     assert_eq!(body["status"], "failed");
+    spinning_session(&s);
+    let body = s.fail("lab session.json", 5, "MODEL_RANGE");
+    assert_eq!(body["status"], "failed");
+}
+
+/// Writes session.json: a lab run that leaves the range of its model.
+fn spinning_session(s: &Sandbox) {
     s.case(
         "session.json",
         "lab/follow.json",
         &[
             ("/case/vehicle/mu", json!(0.05)),
-            ("/case/controls", controls),
+            (
+                "/case/controls",
+                json!({"rear_drive_nm":3000,"ramp_s":0.01}),
+            ),
             ("/lab/world/acc", Value::Null),
         ],
     );
-    let body = s.fail("lab session.json", 5, "MODEL_RANGE");
-    assert_eq!(body["status"], "failed");
 }
 
 #[test]
@@ -276,4 +283,16 @@ fn a_failed_sweep_leaves_no_output_file() {
     let sweep = "sweep spin.json --axis /speed_kmh=30 --backend cpu --out grid.json";
     s.fail(sweep, 5, "NUMERICAL_FAILURE");
     assert!(!s.path("grid.json").exists());
+}
+
+#[test]
+fn an_impossible_runs_folder_stops_a_lab_run_before_it_starts() {
+    let s = Sandbox::new();
+    spinning_session(&s);
+    s.write("taken", "");
+    let body = s.fail("lab session.json --runs-dir taken", 6, "IO_ERROR");
+    assert_eq!(body["error"]["path"], "taken");
+    s.fail("lab session.json --runs-dir out", 5, "MODEL_RANGE");
+    let left = fs::read_dir(s.path("out")).map_or(0, |files| files.count());
+    assert_eq!(left, 0, "a failed run left a folder");
 }
