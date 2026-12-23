@@ -1,6 +1,7 @@
-use super::*;
+//! The request of the quarter car and its plan.
 use crate::request::{self, Compute, Model};
-use serde::Deserialize;
+use crate::{Error, INPUT_LIMIT, Import, Result, describe_trace, digest};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use vms_engine::Params;
 use vms_exchange::{MAX_SAMPLES, Trace};
