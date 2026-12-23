@@ -14,6 +14,10 @@ struct Clock {
 }
 
 impl Clock {
+    fn due(ecu: Option<Ecu>, time_us: u64) -> bool {
+        ecu.is_none_or(|e| time_us.is_multiple_of(u64::from(e.period_us)))
+    }
+
     fn update(
         &mut self,
         ecu: Option<Ecu>,
@@ -21,7 +25,7 @@ impl Clock {
         stats: &mut Stats,
         compute: impl FnOnce() -> Result<Commands, String>,
     ) -> Result<bool, String> {
-        let due = ecu.is_none_or(|e| time_us.is_multiple_of(u64::from(e.period_us)));
+        let due = Self::due(ecu, time_us);
         let delay = ecu.map_or(0, |e| u64::from(e.delay_us));
         if due {
             let command = compute()?;
@@ -57,13 +61,23 @@ fn warnings(lab: &Lab, stats: &Stats, limited: bool) -> Vec<String> {
     if stats.applications == 0 {
         out.push("No command arrived before the end of the experiment".into())
     }
-    if lab.world.traffic.len() > MAX_TARGETS_SHOWN {
+    if lab.map.is_some() && lab.target_count() > MAX_TARGETS_SHOWN {
+        out.push(format!("Showing the first {MAX_TARGETS_SHOWN} targets in traffic then obstacle order. All targets are sensed and included in statistics."));
+    } else if lab.world.traffic.len() > MAX_TARGETS_SHOWN {
         out.push(format!("Showing the first {MAX_TARGETS_SHOWN} traffic targets; sensors and statistics cover all targets"));
     }
     if !lab.world.sensors.is_empty() && stats.deliveries == 0 {
         out.push("No sensor reports arrived during the experiment".into());
     }
-    if stats.overlap_ticks > 0 {
+    if stats.first_road_departure_us.is_some() {
+        out.push("The vehicle centre left the selected road width".into());
+    }
+    if stats.route_end_us.is_some() {
+        out.push("Passed the final road cross-section. Steering commands ramp toward zero and longitudinal commands continue.".into());
+    }
+    if stats.first_obstacle_overlap_us.is_some() {
+        out.push("Vehicle and obstacle outlines overlapped. No impact forces are applied.".into());
+    } else if stats.overlap_ticks > 0 {
         out.push("Vehicle outlines overlapped; no collision force is modeled".into());
     }
     if limited {
@@ -87,7 +101,12 @@ pub fn simulate(
     let internal_dt = dt / f64::from(case.substeps());
     let mut state = vehicle::initial(p, u);
     let mut rig = Rig::new(&lab.world, p, case.step_us)?;
-    let external = lab.driver.is_some() || lab.ecu.is_some() || rig.controls_speed();
+    if let Some(map) = &lab.map {
+        rig = rig.with_obstacles(&map.obstacles);
+    }
+    let mut follower = path::Follower::new(lab)?;
+    let external =
+        lab.driver.is_some() || lab.ecu.is_some() || rig.controls_speed() || follower.is_some();
     let mut clock = Clock::default();
     let mut stats = Stats::default();
     let mut solver = Duration::ZERO;
@@ -107,14 +126,42 @@ pub fn simulate(
         // Rig checks the incoming vehicle state before sampling the scene.
         rig.step(time_us, &state).map_err(fail)?;
         env.check_step(p, &state, internal_dt).map_err(fail)?;
+        let due = Clock::due(lab.ecu, time_us);
+        let tracking = follower
+            .as_mut()
+            .map(|path| path.observe(p, &state, time_us, due));
+        if let Some(t) = tracking {
+            if t.past_end {
+                stats.route_end_us.get_or_insert(time_us);
+            } else {
+                stats.max_abs_offset_m =
+                    Some(stats.max_abs_offset_m.unwrap_or(0.).max(t.offset_m.abs()));
+            }
+            if t.outside {
+                stats.first_road_departure_us.get_or_insert(time_us);
+            }
+        }
+        if stats.first_obstacle_overlap_us.is_none()
+            && let Some(index) = rig.frame().targets[lab.world.traffic.len()..]
+                .iter()
+                .position(|t| t.is_some_and(|t| t.overlap))
+        {
+            stats.first_obstacle_overlap_us = Some(time_us);
+            stats.first_obstacle_id = lab
+                .target_name(index + lab.world.traffic.len())
+                .map(str::to_owned);
+        }
         let computed = clock
             .update(lab.ecu, time_us, &mut stats, || {
-                let cmd = if let Some(driver) = &lab.driver {
+                let mut cmd = if let Some(driver) = &lab.driver {
                     driver.commands(case, time_us, &state)
                 } else {
                     let spin = std::array::from_fn(|i| state[idx::SPIN + i]);
                     rig.commands(u.controls.commands_at(time_s, p, spin), &state)
                 };
+                if let Some(t) = tracking {
+                    cmd.steer_rad = [t.steering_rad, t.steering_rad, 0., 0.];
+                }
                 if external {
                     let mut check = env;
                     check.commands = Some(cmd);
@@ -130,13 +177,14 @@ pub fn simulate(
         if !obs.channels().iter().all(|x| x.is_finite()) {
             return Err(fail("nonfinite observation".into()));
         }
-        let frame = stats.record(
+        let mut frame = stats.record(
             rig.frame(),
             frames.last(),
             clock.command,
             computed,
             clock.source_us,
         );
+        frame.tracking = tracking;
         frames.push(frame);
         samples.push(Sample { time_s, state, obs });
         if tick < case.ticks() {
@@ -160,7 +208,18 @@ pub fn simulate(
         solver_s_per_sim_s: solver_s / duration,
         total_s_per_sim_s: elapsed_s / duration,
     };
-    let warnings = warnings(lab, &stats, refinement_limited);
+    let mut warnings = warnings(lab, &stats, refinement_limited);
+    if let Some(path) = follower {
+        if path.envelope_limited {
+            warnings.push("Route steering target limited by angle or speed. No automatic speed reduction for bends.".into());
+        }
+        if path.behind {
+            warnings.push("Route target behind the rear axle. Tracking may fail on tight turns or after departure.".into());
+        }
+        if path.off_end {
+            warnings.push("Crossed the end plane outside the selected road width.".into());
+        }
+    }
     Ok(Outcome {
         input_hash,
         samples,

@@ -47,7 +47,13 @@ pub fn cautions(run: &Run, trace: &ExperimentTrace) -> Vec<String> {
     let (stats, lab) = (&trace.stats, &trace.setup.lab);
     let mut out = Vec::new();
     if stats.overlap_ticks > 0 {
-        out.push("차량이 겹쳤습니다. 충돌 힘이 없어 겹친 뒤의 움직임은 실제와 다릅니다.".into());
+        out.push("차체가 다른 차량 또는 장애물과 겹쳤습니다. 충돌 반력이 없어 이후 움직임은 실제와 다릅니다.".into());
+    }
+    if let Some(time) = stats.first_road_departure_us {
+        out.push(format!(
+            "{:.3}초에 차량 무게중심이 도로 폭을 벗어났습니다.",
+            time as f64 / 1e6
+        ));
     }
     if stats.applications == 0 {
         out.push("시험이 끝날 때까지 도착한 제어 명령이 없습니다.".into());
@@ -64,10 +70,12 @@ pub fn cautions(run: &Run, trace: &ExperimentTrace) -> Vec<String> {
     if run.refinement_limited {
         out.push("계산 간격을 더 나누지 못한 구간이 있습니다. 더 짧은 간격으로 확인하세요.".into());
     }
-    let traffic = lab.world.traffic.len();
-    if traffic > MAX_TARGETS_SHOWN {
+    let traffic = lab.target_count();
+    if traffic > MAX_TARGETS_SHOWN && traffic == lab.world.traffic.len() {
+        out.push(format!("차량 {traffic}대 중 앞의 {MAX_TARGETS_SHOWN}대만 시간별로 기록합니다. 전체 통계에는 모두 들어 있습니다."));
+    } else if traffic > MAX_TARGETS_SHOWN {
         out.push(format!(
-            "차량 {traffic}대 중 앞의 {MAX_TARGETS_SHOWN}대만 시간별로 기록합니다. 전체 통계에는 모두 들어 있습니다."
+            "대상 {traffic}개 중 앞의 {MAX_TARGETS_SHOWN}개만 시간별로 기록합니다. 전체 통계에는 모두 들어 있습니다."
         ));
     }
     out
@@ -107,15 +115,60 @@ impl Now<'_> {
         } else {
             row(ui, "내 차 속도", format!("{:.1} km/h", speed * 3.6), WHITE);
         }
+        if let Some(t) = self.frame.tracking {
+            row(ui, "경로 진행 거리", format!("{:.2} m", t.station_m), WHITE);
+            row(
+                ui,
+                "중심선 편차",
+                if t.past_end {
+                    "경로 종료".into()
+                } else if t.offset_m.abs() < 5e-4 {
+                    "0.000 m".into()
+                } else {
+                    format!(
+                        "{} {:.3} m",
+                        if t.offset_m.is_sign_negative() {
+                            "오른쪽"
+                        } else {
+                            "왼쪽"
+                        },
+                        t.offset_m.abs()
+                    )
+                },
+                if t.outside { BAD } else { WHITE },
+            );
+            if t.past_end {
+                note(ui, "주행 경로 끝을 지났습니다.", BLUE);
+            }
+        }
+        if let Some(time) = self.trace.stats.first_obstacle_overlap_us
+            && let Some(id) = &self.trace.stats.first_obstacle_id
+        {
+            note(
+                ui,
+                &format!("첫 장애물 겹침   {}   {:.3}초", id, time as f64 * 1e-6),
+                BAD,
+            );
+        }
         for text in cautions(self.run, self.trace) {
             note(ui, &text, BAD);
         }
     }
 
     fn target(&self, ui: &mut Ui) -> Option<usize> {
-        let traffic = &self.trace.setup.lab.world.traffic;
-        heading(ui, "주변 차량");
-        if traffic.is_empty() {
+        let lab = &self.trace.setup.lab;
+        let kind = |i| {
+            if i < lab.world.traffic.len() {
+                "차량"
+            } else {
+                "장애물"
+            }
+        };
+        if lab.target_count() == 0 && lab.follow_route.is_some() {
+            return None;
+        }
+        heading(ui, "차량과 장애물");
+        if lab.target_count() == 0 {
             note(ui, "주변 차량이 없어 간격과 접근 속도가 없습니다.", DIM);
             return None;
         }
@@ -124,11 +177,16 @@ impl Now<'_> {
         if recorded > 1 {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.), Sense::hover());
             let w = (r.width() + 4.) / recorded as f32;
-            for (i, vehicle) in traffic.iter().take(recorded).enumerate() {
+            for i in 0..recorded {
                 let a = rect(r.left() + i as f32 * w, r.top(), w - 4., r.height());
                 let on = self.target == Some(i);
                 let response = click(ui, ("vehicle", i), a);
-                let name = format!("{}번 차량 {}", i + 1, vehicle.id);
+                let name = format!(
+                    "{}번 {} {}",
+                    i + 1,
+                    kind(i),
+                    lab.target_name(i).unwrap_or_default()
+                );
                 response.widget_info(|| {
                     WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), on, &name)
                 });
@@ -154,9 +212,13 @@ impl Now<'_> {
             note(ui, "기록된 시간 동안 나타난 차량이 없습니다.", DIM);
             return picked;
         };
-        note(ui, &format!("이름: {}", traffic[i].id), SOFT);
+        note(
+            ui,
+            &format!("{}   {}", kind(i), lab.target_name(i).unwrap_or_default()),
+            SOFT,
+        );
         let Some(t) = &self.frame.targets[i] else {
-            note(ui, "이 시각에는 이 차량이 없습니다.", DIM);
+            note(ui, "이 시각에는 이 대상이 없습니다.", DIM);
             return picked;
         };
         let place = if t.overlap {
@@ -171,7 +233,7 @@ impl Now<'_> {
             "뒤"
         };
         row(ui, "위치", place, if t.overlap { BAD } else { WHITE });
-        row(ui, "실제 범퍼 간격", format!("{:.2} m", t.gap_m), WHITE);
+        row(ui, "실제 간격", format!("{:.2} m", t.gap_m), WHITE);
         row(
             ui,
             "접근 속도",
@@ -225,7 +287,7 @@ impl Now<'_> {
                         DIM,
                     );
                 }
-                None => note(ui, "마지막 결과에 이 차량이 없습니다.", DIM),
+                None => note(ui, "마지막 결과에 이 대상이 없습니다.", DIM),
             }
         }
     }

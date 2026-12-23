@@ -1,0 +1,1543 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VMS full-car-14 1.4.0 CPU case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "model",
+    "vehicle",
+    "speed_kmh",
+    "road",
+    "solver",
+    "compute",
+    "seed"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "full-car-14"
+        },
+        "version": {
+          "const": "1.4.0"
+        }
+      }
+    },
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preset",
+        "design"
+      ],
+      "properties": {
+        "preset": {
+          "enum": [
+            "sedan-demo@1.0.0",
+            "garage@1.0.0"
+          ]
+        },
+        "damper_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0
+        },
+        "a_m": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 5.0
+        },
+        "b_m": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 5.0
+        },
+        "track_m": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 3.0
+        },
+        "cg_height_m": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 2.0
+        },
+        "sprung_mass_kg": {
+          "type": "number",
+          "minimum": 100.0,
+          "maximum": 20000.0
+        },
+        "unsprung_mass_kg": {
+          "type": "number",
+          "minimum": 5.0,
+          "maximum": 1000.0
+        },
+        "roll_inertia_kg_m2": {
+          "type": "number",
+          "minimum": 10.0,
+          "maximum": 100000.0
+        },
+        "pitch_inertia_kg_m2": {
+          "type": "number",
+          "minimum": 10.0,
+          "maximum": 300000.0
+        },
+        "yaw_inertia_kg_m2": {
+          "type": "number",
+          "minimum": 10.0,
+          "maximum": 300000.0
+        },
+        "wheel_spin_inertia_kg_m2": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 100.0
+        },
+        "wheel_radius_m": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1.0
+        },
+        "spring_n_per_m": {
+          "type": "number",
+          "minimum": 1000.0,
+          "maximum": 1000000.0
+        },
+        "tire_n_per_m": {
+          "type": "number",
+          "minimum": 10000.0,
+          "maximum": 5000000.0
+        },
+        "mu": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 2.0
+        },
+        "longitudinal_stiffness_per_load": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 60.0
+        },
+        "front_cornering_stiffness_per_load": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 60.0
+        },
+        "rear_cornering_stiffness_per_load": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 60.0
+        },
+        "slip_speed_mps": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5.0
+        },
+        "tire": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tire"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Per-axle tire parameters in [front, rear] order."
+        },
+        "suspension": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/suspension"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Per-axle suspension parameters in [front, rear] order."
+        },
+        "design": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "suv"
+            },
+            "linkage": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "mac_pherson",
+                  "double_wishbone",
+                  "multi_link",
+                  "torsion_beam",
+                  "leaf_axle"
+                ]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "ride": {
+              "enum": [
+                "soft",
+                "balanced",
+                "firm"
+              ]
+            },
+            "power": {
+              "const": "electric"
+            },
+            "driven": {
+              "const": "rear"
+            },
+            "variant": {
+              "const": "ioniq5-kr-lr-rwd-19-v1"
+            }
+          },
+          "required": [
+            "kind",
+            "linkage",
+            "ride",
+            "power",
+            "driven",
+            "variant"
+          ],
+          "description": "Vehicle reference. Published dimensions and ratings with estimated dynamics. Linkage order is front, rear. Air drag is optional."
+        },
+        "aero": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Longitudinal drag in still air, applied at the sprung mass center of gravity. The body-axis force in N is -0.5 * density_kg_m3 * cd * front_area_m2 * vx * abs(vx), with vx in m/s. All values must be supplied even for zero cd.",
+          "required": [
+            "cd",
+            "front_area_m2",
+            "density_kg_m3"
+          ],
+          "properties": {
+            "cd": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "front_area_m2": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10
+            },
+            "density_kg_m3": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 2
+            }
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "design"
+        ]
+      },
+      "then": {
+        "required": [
+          "preset",
+          "damper_n_s_per_m",
+          "a_m",
+          "b_m",
+          "track_m",
+          "cg_height_m",
+          "sprung_mass_kg",
+          "unsprung_mass_kg",
+          "roll_inertia_kg_m2",
+          "pitch_inertia_kg_m2",
+          "yaw_inertia_kg_m2",
+          "wheel_spin_inertia_kg_m2",
+          "wheel_radius_m",
+          "spring_n_per_m",
+          "tire_n_per_m",
+          "mu",
+          "longitudinal_stiffness_per_load",
+          "front_cornering_stiffness_per_load",
+          "rear_cornering_stiffness_per_load",
+          "slip_speed_mps",
+          "design"
+        ],
+        "properties": {
+          "preset": {
+            "const": "garage@1.0.0"
+          },
+          "tire": {
+            "items": {
+              "required": [
+                "nominal_load_n",
+                "peak_x",
+                "peak_y",
+                "peak_load_x",
+                "peak_load_y",
+                "stiffness_x",
+                "stiffness_y",
+                "stiffness_load_x",
+                "stiffness_load_y",
+                "shape_x",
+                "shape_y",
+                "curvature_x",
+                "curvature_y",
+                "carcass_x_n_per_m",
+                "carcass_y_n_per_m",
+                "damping_x_n_s_per_m",
+                "damping_y_n_s_per_m",
+                "relaxation_speed_y_s_per_m",
+                "relaxation_cap_mps",
+                "rolling_constant",
+                "rolling_linear_s_per_m",
+                "rolling_quartic_s4_per_m4",
+                "low_speed_mps"
+              ]
+            }
+          },
+          "suspension": {
+            "items": {
+              "required": [
+                "spring_n_per_m",
+                "compression_low_n_s_per_m",
+                "compression_high_n_s_per_m",
+                "compression_knee_mps",
+                "rebound_low_n_s_per_m",
+                "rebound_high_n_s_per_m",
+                "rebound_knee_mps",
+                "bump_gap_m",
+                "rebound_gap_m",
+                "bump_stop_n_per_m",
+                "rebound_stop_n_per_m",
+                "stop_blend_m",
+                "stop_damping_s_per_m",
+                "anti_roll_n_per_m"
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "preset": {
+            "const": "sedan-demo@1.0.0"
+          }
+        }
+      }
+    },
+    "speed_kmh": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 250.0
+    },
+    "road": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/raisedCosine"
+        },
+        {
+          "$ref": "#/$defs/syntheticRoad"
+        },
+        {
+          "$ref": "#/$defs/sampledRoad"
+        },
+        {
+          "$ref": "#/$defs/tableRoad"
+        }
+      ]
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "step_us",
+        "duration_us"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "ros2w",
+            "rk4"
+          ]
+        },
+        "step_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "duration_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40000000
+        }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "precision"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "cpu",
+            "auto"
+          ]
+        },
+        "precision": {
+          "enum": [
+            "f64",
+            "auto"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "backend": {
+              "const": "cpu"
+            },
+            "precision": {
+              "const": "f64"
+            }
+          }
+        },
+        {
+          "properties": {
+            "backend": {
+              "const": "auto"
+            },
+            "precision": {
+              "const": "auto"
+            }
+          }
+        }
+      ]
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "controls": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Road-wheel angles are positive left. Torques are per wheel.",
+      "properties": {
+        "front_steer_deg": {
+          "type": "number",
+          "minimum": -45.0,
+          "maximum": 45.0
+        },
+        "rear_steer_deg": {
+          "type": "number",
+          "minimum": -45.0,
+          "maximum": 45.0
+        },
+        "front_drive_nm": {
+          "type": "number",
+          "minimum": -10000.0,
+          "maximum": 10000.0
+        },
+        "rear_drive_nm": {
+          "type": "number",
+          "minimum": -10000.0,
+          "maximum": 10000.0
+        },
+        "brake_nm": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 20000.0
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0
+        },
+        "ramp_s": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000.0
+        },
+        "program": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "steer_wave": {
+              "$ref": "#/$defs/wave"
+            },
+            "drive_wave": {
+              "$ref": "#/$defs/wave"
+            },
+            "brake_wave": {
+              "$ref": "#/$defs/positiveWave"
+            },
+            "rear_brake_ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "pedal": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "grip": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Left and right friction multipliers."
+            },
+            "grip_after": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "start_s": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "rise_s": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 1000
+                },
+                "grip": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 1
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Left and right friction multipliers."
+                }
+              },
+              "required": [
+                "start_s",
+                "rise_s",
+                "grip"
+              ]
+            }
+          },
+          "description": "Each missing wave uses the common ramp. Positive pedal uses the garage powertrain in place of direct drive torque."
+        }
+      }
+    }
+  },
+  "description": "Duration must span 1 to 40000 complete steps. The runner checks coupled vehicle, road and solver limits, including slopes and heights between nodes, final table slope, component lengths, wavelengths and tapers relative to spacing, and total profile size. Max input 8388608 bytes. Runner also checks that taper_s does not exceed half the chirp length and mu times each grip multiplier is at least 0.05.",
+  "$defs": {
+    "tire": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nominal_load_n": {
+          "type": "number",
+          "minimum": 100.0,
+          "maximum": 200000.0,
+          "default": 4000.0
+        },
+        "peak_x": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 3.0,
+          "default": 1.1
+        },
+        "peak_y": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 3.0,
+          "default": 1.05
+        },
+        "peak_load_x": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "default": 0.1
+        },
+        "peak_load_y": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "default": 0.18
+        },
+        "stiffness_x": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 100.0,
+          "default": 22.0
+        },
+        "stiffness_y": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 100.0,
+          "default": 18.0
+        },
+        "stiffness_load_x": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5.0,
+          "default": 0.05
+        },
+        "stiffness_load_y": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5.0,
+          "default": 0.5
+        },
+        "shape_x": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 1.9,
+          "default": 1.6
+        },
+        "shape_y": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 1.9,
+          "default": 1.35
+        },
+        "curvature_x": {
+          "type": "number",
+          "minimum": -20.0,
+          "maximum": 1.0,
+          "default": 0.0
+        },
+        "curvature_y": {
+          "type": "number",
+          "minimum": -20.0,
+          "maximum": 1.0,
+          "default": -0.5
+        },
+        "carcass_x_n_per_m": {
+          "type": "number",
+          "minimum": 10000.0,
+          "maximum": 10000000.0,
+          "default": 300000.0
+        },
+        "carcass_y_n_per_m": {
+          "type": "number",
+          "minimum": 10000.0,
+          "maximum": 10000000.0,
+          "default": 150000.0
+        },
+        "damping_x_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0,
+          "default": 1000.0
+        },
+        "damping_y_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0,
+          "default": 1500.0
+        },
+        "relaxation_speed_y_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.0,
+          "description": "Lateral relaxation length multiplier slope in s/m."
+        },
+        "relaxation_cap_mps": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 100.0,
+          "default": 20.0,
+          "description": "Upper speed for the lateral length multiplier, m/s."
+        },
+        "rolling_constant": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.2,
+          "default": 0.01
+        },
+        "rolling_linear_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.01,
+          "default": 0.0
+        },
+        "rolling_quartic_s4_per_m4": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1e-06,
+          "default": 1e-09
+        },
+        "low_speed_mps": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.5,
+          "default": 0.01
+        }
+      },
+      "description": "Omitted fields inherit the built-in tire defaults."
+    },
+    "suspension": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spring_n_per_m": {
+          "type": "number",
+          "minimum": 1000.0,
+          "maximum": 1000000.0,
+          "default": 30000.0
+        },
+        "compression_low_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0,
+          "default": 2200.0
+        },
+        "compression_high_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0,
+          "default": 900.0
+        },
+        "compression_knee_mps": {
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 5.0,
+          "default": 0.15
+        },
+        "rebound_low_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0,
+          "default": 3600.0
+        },
+        "rebound_high_n_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100000.0,
+          "default": 1800.0
+        },
+        "rebound_knee_mps": {
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 5.0,
+          "default": 0.15
+        },
+        "bump_gap_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.5,
+          "default": 0.07
+        },
+        "rebound_gap_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.5,
+          "default": 0.08
+        },
+        "bump_stop_n_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5000000.0,
+          "default": 200000.0
+        },
+        "rebound_stop_n_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 5000000.0,
+          "default": 200000.0
+        },
+        "stop_blend_m": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.2,
+          "default": 0.02
+        },
+        "stop_damping_s_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 10.0,
+          "default": 0.3
+        },
+        "anti_roll_n_per_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1000000.0,
+          "default": 8000.0
+        }
+      },
+      "description": "Omitted fields inherit the built-in suspension defaults."
+    },
+    "raisedCosine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "track",
+        "front_distance_m",
+        "height_m",
+        "length_m"
+      ],
+      "properties": {
+        "kind": {
+          "const": "raised_cosine"
+        },
+        "track": {
+          "enum": [
+            "both",
+            "left",
+            "right"
+          ]
+        },
+        "front_distance_m": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 10000.0
+        },
+        "height_m": {
+          "type": "number",
+          "minimum": -0.15,
+          "maximum": 0.15
+        },
+        "length_m": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 1000.0
+        }
+      }
+    },
+    "spacing": {
+      "type": "number",
+      "minimum": 0.001,
+      "maximum": 1,
+      "description": "Uniform longitudinal node spacing in metres."
+    },
+    "height": {
+      "type": "number",
+      "minimum": -0.300000001,
+      "maximum": 0.300000001,
+      "description": "Height in metres, including the runner's floating-point tolerance."
+    },
+    "slope": {
+      "type": "number",
+      "minimum": -0.500000001,
+      "maximum": 0.500000001,
+      "description": "Height change per metre of distance, including the runner's floating-point tolerance."
+    },
+    "heightPair": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/height"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Heights in [left, right] order."
+    },
+    "tableNode": {
+      "type": "array",
+      "minItems": 4,
+      "items": false,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/height"
+        },
+        {
+          "$ref": "#/$defs/slope"
+        },
+        {
+          "$ref": "#/$defs/height"
+        },
+        {
+          "$ref": "#/$defs/slope"
+        }
+      ],
+      "description": "[left height, left slope, right height, right slope]."
+    },
+    "sampledRoad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "samples"
+        },
+        "spacing_m": {
+          "$ref": "#/$defs/spacing"
+        },
+        "heights_m": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/heightPair"
+          },
+          "minItems": 2,
+          "maxItems": 65536,
+          "prefixItems": [
+            {
+              "const": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "spacing_m",
+        "heights_m"
+      ]
+    },
+    "tableRoad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "table"
+        },
+        "spacing_m": {
+          "$ref": "#/$defs/spacing"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tableNode"
+          },
+          "minItems": 2,
+          "maxItems": 65536,
+          "prefixItems": [
+            {
+              "const": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ],
+          "description": "The runner requires the two slopes at the last node to equal zero."
+        }
+      },
+      "required": [
+        "kind",
+        "spacing_m",
+        "nodes"
+      ]
+    },
+    "syntheticRoad": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "synthetic"
+        },
+        "spacing_m": {
+          "$ref": "#/$defs/spacing"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/roughness"
+              },
+              {
+                "$ref": "#/$defs/sine"
+              },
+              {
+                "$ref": "#/$defs/chirp"
+              },
+              {
+                "$ref": "#/$defs/smoothStep"
+              },
+              {
+                "$ref": "#/$defs/trapezoid"
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "contains": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "roughness"
+              }
+            }
+          },
+          "minContains": 0,
+          "maxContains": 1
+        }
+      },
+      "required": [
+        "kind",
+        "spacing_m",
+        "components"
+      ]
+    },
+    "roughness": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "roughness"
+        },
+        "start_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "length_m": {
+          "type": "number",
+          "minimum": 0.008,
+          "maximum": 65535
+        },
+        "taper_m": {
+          "type": "number",
+          "minimum": 0.004,
+          "maximum": 32767.5
+        },
+        "psd_m3": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "One-sided displacement power spectral density in cubic metres."
+        },
+        "coherence_cutoff_per_m": {
+          "type": "number",
+          "minimum": 1e-06,
+          "maximum": 1000000,
+          "description": "Spatial frequency in cycles per metre."
+        },
+        "reference_per_m": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 100,
+          "default": 0.1,
+          "description": "Spatial frequency in cycles per metre."
+        },
+        "waviness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 2
+        },
+        "min_per_m": {
+          "type": "number",
+          "minimum": 0.0001,
+          "maximum": 166.66666666666666,
+          "description": "Spatial frequency in cycles per metre.",
+          "default": 0.011
+        },
+        "max_per_m": {
+          "type": "number",
+          "minimum": 0.0001,
+          "maximum": 166.66666666666666,
+          "description": "Spatial frequency in cycles per metre.",
+          "default": 2.83
+        }
+      },
+      "required": [
+        "kind",
+        "start_m",
+        "length_m",
+        "taper_m",
+        "psd_m3",
+        "coherence_cutoff_per_m"
+      ]
+    },
+    "sine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "sine"
+        },
+        "start_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "length_m": {
+          "type": "number",
+          "minimum": 0.008,
+          "maximum": 65535
+        },
+        "taper_m": {
+          "type": "number",
+          "minimum": 0.004,
+          "maximum": 32767.5
+        },
+        "amplitudes_m": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Values in metres in [left, right] order before component summation."
+        },
+        "phases_deg": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Phases in degrees in [left, right] order."
+        },
+        "wavelength_m": {
+          "type": "number",
+          "minimum": 0.006,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "kind",
+        "start_m",
+        "length_m",
+        "taper_m",
+        "amplitudes_m",
+        "phases_deg",
+        "wavelength_m"
+      ]
+    },
+    "chirp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "chirp"
+        },
+        "start_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "length_m": {
+          "type": "number",
+          "minimum": 0.008,
+          "maximum": 65535
+        },
+        "taper_m": {
+          "type": "number",
+          "minimum": 0.004,
+          "maximum": 32767.5
+        },
+        "amplitudes_m": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Values in metres in [left, right] order before component summation."
+        },
+        "phases_deg": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Phases in degrees in [left, right] order."
+        },
+        "start_wavelength_m": {
+          "type": "number",
+          "minimum": 0.006,
+          "maximum": 65535
+        },
+        "end_wavelength_m": {
+          "type": "number",
+          "minimum": 0.006,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "kind",
+        "start_m",
+        "length_m",
+        "taper_m",
+        "amplitudes_m",
+        "phases_deg",
+        "start_wavelength_m",
+        "end_wavelength_m"
+      ]
+    },
+    "smoothStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "smooth_step"
+        },
+        "start_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "length_m": {
+          "type": "number",
+          "minimum": 0.004,
+          "maximum": 65535
+        },
+        "heights_m": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Values in metres in [left, right] order before component summation."
+        }
+      },
+      "required": [
+        "kind",
+        "start_m",
+        "length_m",
+        "heights_m"
+      ]
+    },
+    "trapezoid": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "trapezoid"
+        },
+        "start_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "rise_m": {
+          "type": "number",
+          "minimum": 0.004,
+          "maximum": 65535
+        },
+        "plateau_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "fall_m": {
+          "type": "number",
+          "minimum": 0.004,
+          "maximum": 65535
+        },
+        "heights_m": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Values in metres in [left, right] order before component summation."
+        }
+      },
+      "required": [
+        "kind",
+        "start_m",
+        "rise_m",
+        "plateau_m",
+        "fall_m",
+        "heights_m"
+      ]
+    },
+    "wave": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "const": "ramp"
+            },
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "rise_s": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "shape",
+            "start_s",
+            "rise_s"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "const": "pulse"
+            },
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "rise_s": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000
+            },
+            "hold_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "fall_s": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "shape",
+            "start_s",
+            "rise_s",
+            "hold_s",
+            "fall_s"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "const": "sine"
+            },
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "frequency_hz": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 20
+            },
+            "cycles": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 1000,
+              "multipleOf": 0.5
+            }
+          },
+          "required": [
+            "shape",
+            "start_s",
+            "frequency_hz",
+            "cycles"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "const": "paired_sine"
+            },
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "frequency_hz": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 20
+            },
+            "gap_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "shape",
+            "start_s",
+            "frequency_hz",
+            "gap_s"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "const": "sine_dwell"
+            },
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "frequency_hz": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 20
+            },
+            "dwell_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "shape",
+            "start_s",
+            "frequency_hz",
+            "dwell_s"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "const": "chirp"
+            },
+            "start_s": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "from_hz": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 20
+            },
+            "to_hz": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 20
+            },
+            "length_s": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 1000
+            },
+            "taper_s": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 500
+            }
+          },
+          "required": [
+            "shape",
+            "start_s",
+            "from_hz",
+            "to_hz",
+            "length_s",
+            "taper_s"
+          ]
+        }
+      ]
+    },
+    "positiveWave": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/wave"
+        },
+        {
+          "properties": {
+            "shape": {
+              "enum": [
+                "ramp",
+                "pulse",
+                "sine"
+              ]
+            },
+            "cycles": {
+              "const": 0.5
+            }
+          }
+        }
+      ]
+    }
+  },
+  "if": {
+    "required": [
+      "controls"
+    ],
+    "properties": {
+      "controls": {
+        "required": [
+          "program"
+        ],
+        "properties": {
+          "program": {
+            "required": [
+              "pedal"
+            ],
+            "properties": {
+              "pedal": {
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "vehicle": {
+        "required": [
+          "design"
+        ]
+      },
+      "controls": {
+        "properties": {
+          "front_drive_nm": {
+            "const": 0
+          },
+          "rear_drive_nm": {
+            "const": 0
+          },
+          "program": {
+            "properties": {
+              "drive_wave": {
+                "$ref": "#/$defs/positiveWave"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

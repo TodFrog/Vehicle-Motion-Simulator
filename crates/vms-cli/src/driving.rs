@@ -20,9 +20,9 @@ pub(super) struct Create {
     /// Scenario id from `vms catalog`. It also becomes the case_id.
     #[arg(long)]
     scenario: String,
-    /// Vehicle class. Unset equipment options follow this class.
-    #[arg(long, default_value = "sedan", value_parser = choice(&VehicleKind::ALL, VehicleKind::id))]
-    vehicle: VehicleKind,
+    /// Vehicle class or a reference variant, e.g. ioniq5.
+    #[arg(long, default_value = "sedan", value_parser = ["sedan","suv","hatchback","sport","minivan","pickup","ioniq5"])]
+    vehicle: String,
     #[arg(long, value_parser = choice(&Ride::ALL, Ride::id))]
     ride: Option<Ride>,
     /// torsion_beam and leaf_axle are rear only.
@@ -35,9 +35,9 @@ pub(super) struct Create {
     /// Driven axles.
     #[arg(long, value_parser = choice(&Driven::ALL, Driven::id))]
     drive: Option<Driven>,
-    /// Longitudinal drag in still air. On uses the selected vehicle's synthetic coefficients.
-    #[arg(long, default_value = "off", value_parser = ["off", "on"])]
-    aero: String,
+    /// Longitudinal drag. Defaults on for ioniq5 and off for generic vehicles.
+    #[arg(long, value_parser = ["off", "on"])]
+    aero: Option<String>,
     /// Drag coefficient, 0..2. Requires --aero on.
     #[arg(long)]
     cd: Option<f64>,
@@ -94,7 +94,16 @@ impl Create {
             )
             .at("--scenario")
         })?;
-        let mut design = Design::standard(self.vehicle);
+        let mut design = if self.vehicle == "ioniq5" {
+            Design::ioniq5()
+        } else {
+            Design::standard(
+                VehicleKind::ALL
+                    .into_iter()
+                    .find(|v| v.id() == self.vehicle)
+                    .expect("checked vehicle class"),
+            )
+        };
         design.ride = self.ride.unwrap_or(design.ride);
         design.power = self.power.unwrap_or(design.power);
         design.driven = self.drive.unwrap_or(design.driven);
@@ -103,7 +112,14 @@ impl Create {
             self.rear_suspension.unwrap_or(design.linkage[1]),
         ];
         design.check().map_err(|e| {
-            Error::new(2, "INVALID_INPUT", "validate", e).at("/vehicle/design/linkage/0")
+            let path = if design.variant.is_some() && design.power != Power::Electric {
+                "/vehicle/design/power"
+            } else if design.variant.is_some() && design.driven != Driven::Rear {
+                "/vehicle/design/driven"
+            } else {
+                "/vehicle/design/linkage/0"
+            };
+            Error::new(2, "INVALID_INPUT", "validate", e).at(path)
         })?;
 
         let mut base = full::Case {
@@ -117,8 +133,11 @@ impl Create {
             method: self.method.clone(),
             ..Default::default()
         };
-        if self.aero == "on" {
-            let default = self.vehicle.aero();
+        if self.aero.as_deref() == Some("off") {
+            base.params.aero = None;
+        }
+        if self.aero.as_deref() == Some("on") {
+            let default = design.aero();
             base.params.aero = Some(vms_vehicle::Aero {
                 cd: self.cd.unwrap_or(default.cd),
                 front_area_m2: self.front_area_m2.unwrap_or(default.front_area_m2),
@@ -287,6 +306,8 @@ pub(super) fn catalog() -> Value {
         .collect();
     json!({"schema_version":"1.0","kind":"catalog","catalog":catalog::VERSION,"model":full::DRIVING,
         "data_origin":"synthetic",
+        "references":[{"id":"ioniq5","name":"Hyundai IONIQ 5","variant":"ioniq5-kr-lr-rwd-19-v1","model":full::REFERENCE,
+            "description":"Long Range 2WD, 19-inch wheels, 84 kWh, Korean specifications. Estimated dynamics and an original simplified body.","aero_default":"on"}],
         "aero":{"model":full::AERO,"default":"off","choices":["off","on"],
             "values":"vehicles[].aero","requires":"--aero on",
             "overrides":{"--cd":{"field":"cd","minimum":0.0,"maximum":2.0},

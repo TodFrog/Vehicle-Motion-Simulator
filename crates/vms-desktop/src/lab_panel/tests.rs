@@ -8,7 +8,11 @@ struct Rig {
     world: World,
     detailed: bool,
     width: f32,
+    /// Of the whole window; at least `width`.
+    screen: f32,
     texts: Vec<(String, Rect)>,
+    /// Exact corners of the pictures, below the text margin.
+    corners: Vec<Pos2>,
     actions: Vec<Action>,
     time: f64,
 }
@@ -25,7 +29,9 @@ impl Rig {
             world: World::default(),
             detailed: false,
             width: 211.,
+            screen: 0.,
             texts: Vec::new(),
+            corners: Vec::new(),
             actions: Vec::new(),
             time: 0.,
         };
@@ -35,7 +41,7 @@ impl Rig {
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 0.05;
         let raw = RawInput {
-            screen_rect: Some(rect(0., 0., self.width, 4000.)),
+            screen_rect: Some(rect(0., 0., self.width.max(self.screen), 4000.)),
             time: Some(self.time),
             events,
             ..RawInput::default()
@@ -43,7 +49,8 @@ impl Rig {
         let width = self.width;
         let out = self.ctx.run(raw, |ctx| {
             CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
-                let shown = ui.scope(|ui| {
+                let column = UiBuilder::new().max_rect(rect(0., 0., width, 4000.));
+                let shown = ui.scope_builder(column, |ui| {
                     self.panel
                         .show(ui, &self.case, &mut self.world, self.detailed)
                 });
@@ -53,9 +60,13 @@ impl Rig {
             });
         });
         self.texts.clear();
+        self.corners.clear();
         for clipped in out.shapes {
             if let Shape::Text(t) = clipped.shape {
                 let r = t.visual_bounding_rect();
+                if t.galley.text() == "앞" {
+                    self.corners.push(t.pos - vec2(9., 8.));
+                }
                 self.texts.push((t.galley.text().to_owned(), r));
             }
         }
@@ -83,6 +94,48 @@ impl Rig {
         // Away from every control, and past a double click.
         self.time += 1.;
         self.frame(vec![Event::PointerMoved(pos2(1., 3999.))]);
+    }
+    /// Press, move in two steps and release.
+    fn drag(&mut self, from: Pos2, to: Pos2, modifiers: Modifiers) {
+        let press = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![press(from, true)]);
+        self.frame(vec![Event::PointerMoved(from.lerp(to, 0.5))]);
+        self.frame(vec![Event::PointerMoved(to)]);
+        self.frame(vec![press(to, false)]);
+        self.time += 1.;
+        self.frame(vec![Event::PointerMoved(pos2(1., 3999.))]);
+    }
+    fn press(&mut self, key: Key, modifiers: Modifiers) {
+        self.frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]);
+        self.frame(vec![]);
+    }
+    /// The last one is in the window above the column.
+    fn click_last(&mut self, text: &str) {
+        let found = self.texts.iter().rfind(|(t, _)| t == text);
+        let at = found.unwrap_or_else(|| panic!("no {text:?}")).1.center();
+        self.click_at(at);
+    }
+    fn small(&self) -> diagram::View {
+        let size = (1.18 * self.width).clamp(236., 310.);
+        let canvas = Rect::from_min_size(self.corners[0], vec2(self.width, size));
+        diagram::View::new(canvas, &Outline::of(&self.case.params))
+    }
+    /// The picture in the editor window.
+    fn large(&self) -> diagram::View {
+        let canvas = Rect::from_min_size(self.corners[1], vec2(570., 600.));
+        diagram::View::filled(canvas, &Outline::of(&self.case.params), diagram::LARGE)
     }
     fn click(&mut self, text: &str) {
         self.click_at(self.find(text));
@@ -422,4 +475,174 @@ fn every_known_error_has_advice() {
         let advice = issue(&w.validate(1000).unwrap_err());
         assert!(advice.contains(text), "{advice}");
     }
+}
+
+#[test]
+fn an_added_sensor_is_placed_by_the_user_and_stays_there() {
+    let mut rig = Rig::new();
+    rig.click("+");
+    rig.click("+");
+    rig.click("+");
+    assert_eq!(rig.panel.selected, Some(2));
+    let others = rig.world.sensors[..2].to_vec();
+    let old = rig.world.sensors[2].clone();
+    let view = rig.small();
+    let from = diagram::markers(&view, &rig.world.sensors)[2];
+    let [x, y, _] = old.position_m;
+    let way = view.at(x - 1., y + 0.5) - view.at(x, y);
+    rig.drag(from, from + way, Modifiers::NONE);
+    let new = rig.world.sensors[2].clone();
+    assert!((new.position_m[0] - (x - 1.)).abs() < 0.03, "{new:?}");
+    assert!((new.position_m[1] - (y + 0.5)).abs() < 0.03, "{new:?}");
+    // Nothing but the place, and nobody else.
+    let same = Sensor {
+        position_m: old.position_m,
+        ..new.clone()
+    };
+    assert_eq!(same, old);
+    assert_eq!(rig.world.sensors[..2], others);
+
+    // More sensors, fewer sensors and a deleted neighbour leave it alone.
+    rig.click("+");
+    assert_eq!(rig.world.sensors[2], new);
+    rig.click("-");
+    assert_eq!(rig.world.sensors[2], new);
+    rig.panel.selected = Some(0);
+    rig.frame(vec![]);
+    rig.click("이 센서 삭제");
+    assert_eq!(rig.world.sensors, [others[1].clone(), new.clone()]);
+    // The whole drag is one step back.
+    for _ in 0..4 {
+        rig.click("이전 센서로 되돌리기");
+    }
+    assert_eq!(rig.world.sensors[2], old);
+    rig.valid();
+}
+
+#[test]
+fn the_knob_turns_a_sensor_but_not_the_one_of_the_acc_backwards() {
+    let mut rig = Rig::new();
+    rig.click("+");
+    let view = rig.small();
+    let at = diagram::markers(&view, &rig.world.sensors)[0];
+    let position = rig.world.sensors[0].position_m;
+    let knob = at - vec2(0., 28.);
+    rig.drag(knob, at + vec2(-40., 0.), Modifiers::NONE);
+    assert_eq!(rig.world.sensors[0].yaw_deg, 90.);
+    assert_eq!(rig.world.sensors[0].position_m, position);
+    let knob = at - vec2(28., 0.);
+    rig.drag(knob, at - vec2(0., 40.), Modifiers::NONE);
+    assert_eq!(rig.world.sensors[0].yaw_deg, 0.);
+
+    rig.click("켬");
+    let view = rig.small();
+    let at = diagram::markers(&view, &rig.world.sensors)[0];
+    rig.drag(at - vec2(0., 28.), at + vec2(-40., 0.), Modifiers::NONE);
+    assert_eq!(rig.world.sensors[0].yaw_deg, 45.);
+    rig.valid();
+    // Neither deleted nor made short-sighted.
+    rig.click("이 센서 삭제");
+    assert_eq!(rig.world.sensors.len(), 1);
+    assert!(!rig.texts.iter().any(|(t, _)| t == "초음파"));
+}
+
+#[test]
+fn the_editor_adds_where_the_user_clicks_and_owns_its_keys() {
+    let mut rig = Rig::new();
+    (rig.width, rig.screen) = (254., 1200.);
+    rig.frame(vec![]);
+    assert!(!rig.panel.editor_open());
+    rig.click("크게 보고 배치하기");
+    rig.frame(vec![]);
+    assert!(rig.panel.editor_open());
+    // A usual spot, exactly.
+    rig.click_last("+ 카메라");
+    let spot = Spot::LeftMirror.mount(&rig.case.params, SensorKind::Camera);
+    let [x, y, _] = spot.position_m;
+    rig.click_at(rig.large().at(x, y));
+    assert_eq!(rig.world.sensors.len(), 1);
+    assert_eq!(rig.world.sensors[0].position_m, spot.position_m);
+    assert_eq!(rig.world.sensors[0].yaw_deg, 90.);
+    assert_eq!(rig.panel.selected, Some(0));
+    // A free place on the car. The mode ends after one sensor.
+    rig.click_last("+ 라이다");
+    rig.click_at(rig.large().at(-0.6, 0.));
+    let free = rig.world.sensors[1].clone();
+    assert_eq!(free.kind, SensorKind::Lidar);
+    assert!((free.position_m[0] + 0.6).abs() < 0.03 && free.position_m[1].abs() < 0.03);
+    rig.click_at(rig.large().at(-1.2, 0.));
+    assert_eq!(rig.world.sensors.len(), 2);
+
+    rig.panel.selected = Some(1);
+    rig.press(Key::ArrowUp, Modifiers::NONE);
+    let moved = rig.world.sensors[1].position_m[0] - free.position_m[0];
+    assert!((moved - 0.05).abs() < 1e-9, "{moved}");
+    rig.press(Key::Z, Modifiers::COMMAND);
+    assert_eq!(rig.world.sensors[1], free);
+    rig.panel.selected = Some(0);
+    rig.click_last("반대쪽에 하나 더");
+    assert_eq!(rig.world.sensors[2].position_m[1], -y);
+    rig.press(Key::Delete, Modifiers::NONE);
+    assert_eq!(rig.world.sensors.len(), 2);
+    // Escape first ends the adding, then closes.
+    rig.click_last("+ 레이더");
+    rig.press(Key::Escape, Modifiers::NONE);
+    assert!(rig.panel.editor_open());
+    rig.press(Key::Escape, Modifiers::NONE);
+    assert!(!rig.panel.editor_open());
+    rig.valid();
+}
+
+#[test]
+fn a_reference_layout_is_explained_and_can_be_taken_back() {
+    let mut rig = Rig::new();
+    rig.click("5");
+    rig.click("켬");
+    rig.click("멀리");
+    rig.world.sensors[1].range_m = 55.;
+    rig.frame(vec![]);
+    rig.panel.selected = Some(1);
+    rig.frame(vec![]);
+    rig.click("이 센서 삭제");
+    let old = rig.world.clone();
+    rig.click("아이오닉 5 참고, 주차 (12개)");
+    assert_eq!(rig.world, old, "no forward sensor for the ACC");
+    rig.click("모델 3 현행 참고, 앞 범퍼 추가 (8개)");
+    assert_eq!(rig.world.sensors[7].id, "front-bumper-camera");
+    assert!(rig.sees("선택 사양인 앞 범퍼 카메라 1개") && rig.sees("www.tesla.com"));
+    rig.click("테슬라 모델 3 현행 참고 (7개)");
+    assert_eq!(rig.world.sensors.len(), 7);
+    rig.click("테슬라 모델 3 구형 참고 (8개)");
+    assert_eq!(rig.world.sensors.len(), 8);
+    let acc = rig.world.acc.clone().unwrap();
+    assert_eq!((acc.sensor.as_str(), acc.time_gap_s), ("front-camera", 2.5));
+    for text in [
+        "문서에서 확인: 외부 카메라 8개",
+        "가정: ",
+        "static.nhtsa.gov",
+    ] {
+        assert!(rig.sees(text), "{text}");
+    }
+    rig.valid();
+    for _ in 0..3 {
+        rig.click("이전 센서로 되돌리기");
+    }
+    assert_eq!(rig.world, old);
+    assert!(!rig.sees("문서에서 확인"));
+}
+
+#[test]
+fn more_sensors_never_share_a_place() {
+    let mut rig = Rig::new();
+    rig.click("테슬라 모델 3 구형 참고 (8개)");
+    let old = rig.world.sensors.clone();
+    rig.click("12");
+    assert_eq!(rig.world.sensors.len(), 12);
+    assert_eq!(rig.world.sensors[..8], old);
+    for (i, a) in rig.world.sensors.iter().enumerate() {
+        for b in &rig.world.sensors[..i] {
+            assert!(a.kind != b.kind || a.position_m != b.position_m);
+        }
+    }
+    rig.valid();
 }

@@ -193,7 +193,7 @@ impl Workbench {
             &mut on,
         );
         if on != p.aero.is_some() {
-            p.aero = on.then(|| p.vehicle_kind().aero());
+            p.aero = on.then(|| p.suggested_aero());
         }
         if let Some(a) = p.aero {
             pair(
@@ -227,14 +227,14 @@ impl Workbench {
             );
         }
         let p = &mut self.draft.params;
-        let kind = p.vehicle_kind();
+        let default_aero = p.suggested_aero();
         if let Some(a) = &mut p.aero {
             group(ui, "공기 저항 직접 입력");
             field(ui, "저항 계수 Cd", &mut a.cd, 0.001, "", 3);
             field(ui, "전면 면적", &mut a.front_area_m2, 0.01, "m²", 3);
             field(ui, "공기 밀도", &mut a.density_kg_m3, 0.001, "kg/m³", 3);
             if action(ui, "aero-restore", "차종 기본 공기 저항 적용", true) {
-                *a = kind.aero();
+                *a = default_aero;
             }
             note(
                 ui,

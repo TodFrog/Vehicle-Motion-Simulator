@@ -149,7 +149,7 @@ fn check_output(session: &Session, outcome: &Outcome) -> Result<(), String> {
         if s.time_s != i as f64 * dt
             || f.time_us != i as u64 * u64::from(step)
             || f.sensors.len() != world.sensors.len()
-            || f.targets.len() != world.traffic.len().min(MAX_TARGETS_SHOWN)
+            || f.targets.len() != session.lab.target_count().min(MAX_TARGETS_SHOWN)
             || f.acc.is_some() != world.acc.is_some()
         {
             return Err(format!("unexpected grid or world at tick {i}"));
@@ -233,6 +233,7 @@ pub fn load_run(dir: &Path) -> Result<Session, String> {
 
 /// Checksums and summaries from the same verified snapshot as the input.
 pub struct Replay {
+    expected_input: String,
     manifest: Manifest,
     stats: serde_json::Value,
 }
@@ -242,7 +243,7 @@ impl Replay {
     /// Wall-clock timings naturally differ between executions.
     pub fn verify(self, outcome: &Outcome) -> Result<(), String> {
         let m = self.manifest;
-        if m.input_hash != outcome.input_hash
+        if self.expected_input != outcome.input_hash
             || m.samples != outcome.samples.len()
             || m.samples != outcome.frames.len()
         {
@@ -275,7 +276,7 @@ impl Session {
         if m.schema_version != "1.0"
             || m.kind != "vms-lab-run"
             || m.status != "succeeded"
-            || m.app_version != APP_VERSION
+            || (m.app_version != APP_VERSION && m.app_version != "0.5.0")
             || !m.run_id.starts_with("lab-")
             || dir.file_name().and_then(|s| s.to_str()) != Some(&m.run_id)
         {
@@ -288,9 +289,12 @@ impl Session {
         let session = Session::decode(&bytes)?;
         drop(bytes);
         if m.model != session.case.model()
-            || m.plan_hash != session.case.hash()
+            || (m.app_version == "0.5.0"
+                && (session.lab.map.is_some() || session.case.model() == full::REFERENCE))
+            || m.plan_hash != session.case.hash_for(&m.app_version)
             || m.samples != session.case.ticks() as usize + 1
-            || m.input_hash != Outcome::hash_inputs(&session.case, &session.lab)?
+            || m.input_hash
+                != Outcome::hash_inputs_for(&session.case, &session.lab, &m.app_version)?
         {
             return Err("inconsistent session model, input hash or grid".into());
         }
@@ -319,6 +323,14 @@ impl Session {
             &m.frames_sha256,
             m.samples,
         )?;
-        Ok((session, Replay { manifest: m, stats }))
+        let expected_input = Outcome::hash_inputs(&session.case, &session.lab)?;
+        Ok((
+            session,
+            Replay {
+                expected_input,
+                manifest: m,
+                stats,
+            },
+        ))
     }
 }

@@ -21,6 +21,8 @@ pub const MODEL: &str = "full-car-14@1.0.0";
 pub const EXTENDED: &str = "full-car-14@1.1.0";
 pub const DRIVING: &str = "full-car-14@1.2.0";
 pub const AERO: &str = "full-car-14@1.3.0";
+pub const REFERENCE: &str = "full-car-14@1.4.0";
+pub const REFERENCE_SCHEMA: &str = include_str!("../../../examples/full/reference.schema.json");
 pub const AERO_SCHEMA: &str = include_str!("../../../examples/full/aero.schema.json");
 pub const DRIVING_SCHEMA: &str = include_str!("../../../examples/full/driving.schema.json");
 const GARAGE: &str = "garage@1.0.0";
@@ -170,14 +172,14 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if r.model.id != "full-car-14"
         || !matches!(
             r.model.version.as_str(),
-            "1.0.0" | "1.1.0" | "1.2.0" | "1.3.0"
+            "1.0.0" | "1.1.0" | "1.2.0" | "1.3.0" | "1.4.0"
         )
     {
         return Err(Error::new(
             2,
             "UNSUPPORTED_MODEL",
             "validate",
-            format!("supported: {MODEL}, {EXTENDED}, {DRIVING}, {AERO}"),
+            format!("supported: {MODEL}, {EXTENDED}, {DRIVING}, {AERO}, {REFERENCE}"),
         )
         .at("/model"));
     }
@@ -277,7 +279,9 @@ impl Case {
         self.terrain.as_ref().map(|t| t.table.as_ref())
     }
     pub fn model(&self) -> &'static str {
-        if self.params.aero.is_some() {
+        if self.params.design.is_some_and(|d| d.variant.is_some()) {
+            REFERENCE
+        } else if self.params.aero.is_some() {
             AERO
         } else if self.params.design.is_some() || self.input.controls.program.is_some() {
             DRIVING
@@ -395,7 +399,8 @@ impl Case {
     pub fn hash(&self) -> String {
         self.hash_for(APP_VERSION)
     }
-    fn hash_for(&self, version: &str) -> String {
+    /// Rebuild a receipt with its original application version during verification.
+    pub fn hash_for(&self, version: &str) -> String {
         let mut payload =
             json!({"app_version":version,"model":self.model(),"input":self.to_json()});
         if let Some(t) = &self.terrain {

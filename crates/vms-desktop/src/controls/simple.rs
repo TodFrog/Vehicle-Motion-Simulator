@@ -178,11 +178,9 @@ impl Workbench {
     }
     fn car_card(&mut self, ui: &mut Ui) {
         let params = &self.draft.params;
-        let kind = params.vehicle_kind();
         let r = ui.allocate_space(vec2(ui.available_width(), 94.)).1;
         let response = card_button(ui, "vehicle-card", r, "차량 바꾸기", false);
         let p = ui.painter_at(r);
-        let color = vehicle_art::color(kind);
         let width = (r.width() * 0.56).min(175.);
         if let Some(id) = self
             .setup
@@ -201,11 +199,10 @@ impl Workbench {
                 WHITE,
             );
         } else {
-            vehicle_art::paint(
+            vehicle_art::paint_params(
                 &p,
                 rect(r.left() + 6., r.top() + 6., width - 9., r.height() - 12.),
-                kind,
-                color,
+                params,
                 true,
             );
         }
@@ -250,12 +247,17 @@ impl Workbench {
         );
         icon(&p, pos2(left + 77., r.top() + 70.), 12., MINT, Icon::Arrow);
         if response
-            .on_hover_text("차량 그림을 누르면 6개 차종 중에서 고를 수 있습니다.")
+            .on_hover_text("차량 그림을 누르면 기본 6개 차종과 아이오닉 5 중에서 고를 수 있습니다.")
             .clicked()
         {
             self.studio.panel = Some(Panel::Vehicles);
         }
-        if let Some(name) = self.setup.vehicle_label.as_deref() {
+        if let Some(name) = self.setup.vehicle_label.as_deref().or_else(|| {
+            params
+                .design
+                .and_then(|d| d.variant)
+                .map(|_| "Hyundai IONIQ 5")
+        }) {
             ui.label(RichText::new(name).font(bold(14.)).color(MINT));
         }
     }
@@ -480,6 +482,7 @@ impl Workbench {
         {
             self.studio.panel = Some(Panel::Solver);
         }
+        self.preview_toggle(ui);
         if details(ui, &mut self.studio.detail[0]) {
             self.solver_details(ui);
             if self.draft.profile().is_none() {

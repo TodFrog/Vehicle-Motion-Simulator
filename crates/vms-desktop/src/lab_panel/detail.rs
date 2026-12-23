@@ -197,14 +197,16 @@ fn vehicle(ui: &mut Ui, t: &mut Traffic) {
     }
 }
 
-pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32) {
+/// `used` by the ACC, which needs a forward view.
+pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32, used: bool) {
     note(ui, &format!("이름: {}", s.id), SOFT);
     sub(ui, "위치와 방향");
     let [x, y, z] = &mut s.position_m;
     field(ui, "앞뒤 x", x, -10.0..=10., 0.01, "m", 2);
     field(ui, "좌우 y", y, -3.0..=3., 0.01, "m", 2);
     field(ui, "높이 z", z, 0.0..=5., 0.01, "m", 2);
-    field(ui, "좌우 방향", &mut s.yaw_deg, -180.0..=180., 1., "도", 1);
+    let most = if used { 45. } else { 180. };
+    field(ui, "좌우 방향", &mut s.yaw_deg, -most..=most, 1., "도", 1);
     field(ui, "상하 방향", &mut s.pitch_deg, -90.0..=90., 0.5, "도", 1);
     note(
         ui,
@@ -268,7 +270,7 @@ pub fn acc_sensor(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], step_us: u32) 
         sensors.len(),
         sensors.iter().position(|s| s.id == acc.sensor),
         |i| kind_color(sensors[i].kind),
-        |i| faces_forward(&sensors[i]),
+        |i| layouts::suits_acc(&sensors[i]),
         |i| kind_name(sensors[i].kind).into(),
     ) {
         acc.sensor = sensors[i].id.clone();

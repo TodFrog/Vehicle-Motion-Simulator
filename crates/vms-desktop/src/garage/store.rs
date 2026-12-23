@@ -3,17 +3,22 @@ use super::image;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
+    hash::{DefaultHasher, Hash, Hasher},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use vms_vehicle::{Input, Params};
+use vms_vehicle::{Input, Params, VehicleKind};
 
+/// Vehicles of one kind.
 pub const MOST: usize = 24;
+const MOST_IN_ALL: usize = MOST * VehicleKind::ALL.len();
 pub const NAME_LIMIT: usize = 64;
 pub const NOTE_LIMIT: usize = 500;
 const FORMAT: u32 = 1;
 const FILE_LIMIT: u64 = 2 * 1024 * 1024;
+/// Readers of a full folder. Few enough to leave the processor to a running test.
+const READERS: usize = 4;
 
 /// Where the numbers come from, as stated by the user.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +140,16 @@ impl Vehicle {
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, String> {
+        let (vehicle, photo) = Self::decode_texts(bytes)?;
+        let photo = match photo {
+            Some(text) => Some(from_base64(&text).ok_or("사진 내용이 손상되었습니다.")?),
+            None => None,
+        };
+        Self { photo, ..vehicle }.checked()
+    }
+
+    /// Everything but the photo, which is returned as it is stored. Only its header was checked.
+    fn decode_texts(bytes: &[u8]) -> Result<(Self, Option<String>), String> {
         if bytes.len() as u64 > FILE_LIMIT {
             return Err("차량 파일이 너무 큽니다.".into());
         }
@@ -142,27 +157,57 @@ impl Vehicle {
         if file.format != FORMAT {
             return Err(format!("지원하지 않는 형식 {}입니다.", file.format));
         }
-        let photo = match file.photo_png_base64 {
-            Some(text) => Some(from_base64(&text).ok_or("사진 내용이 손상되었습니다.")?),
-            None => None,
-        };
-        Self {
+        let vehicle = Self {
             name: file.name,
             source: file.source,
             note: file.note,
             params: file.params,
-            photo,
+            photo: None,
         }
-        .checked()
+        .checked()?;
+        let head = |text: &String| {
+            let head = text
+                .get(..image::HEAD.div_ceil(3) * 4)
+                .and_then(from_base64);
+            head.is_some_and(|head| image::may_be_stored(&head))
+        };
+        if !file.photo_png_base64.as_ref().is_none_or(head) {
+            return Err("사진 내용이 손상되었습니다.".into());
+        }
+        Ok((vehicle, file.photo_png_base64))
+    }
+
+    pub fn kind(&self) -> VehicleKind {
+        self.params.vehicle_kind()
     }
 }
 
-/// A vehicle together with the exact file it came from.
+/// Tells two versions of a file apart without keeping the bytes of 144 photos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Mark(usize, u64);
+
+impl Mark {
+    fn of(bytes: &[u8]) -> Self {
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        Self(bytes.len(), hasher.finish())
+    }
+}
+
+/// A vehicle of the list together with the version of its file.
 #[derive(Clone, Debug)]
 pub struct Saved {
     pub id: String,
+    /// Always without its photo. `load` reads that one.
     pub vehicle: Vehicle,
-    bytes: Vec<u8>,
+    pub has_photo: bool,
+    mark: Mark,
+}
+
+impl Saved {
+    pub fn same_version(&self, other: &Self) -> bool {
+        self.id == other.id && self.mark == other.mark
+    }
 }
 
 #[derive(Default)]
@@ -170,6 +215,32 @@ pub struct Listing {
     pub saved: Vec<Saved>,
     /// Files that look like vehicles but cannot be used. They are left as they are.
     pub unreadable: usize,
+}
+
+impl Listing {
+    /// Whether this vehicle has a place and an unused name among its kind. `own` is its present
+    /// file, if it has one.
+    fn admit(&self, vehicle: &Vehicle, own: Option<&str>) -> Result<(), String> {
+        let kind = vehicle.kind();
+        let others = || {
+            let other = |s: &&Saved| Some(s.id.as_str()) != own && s.vehicle.kind() == kind;
+            self.saved.iter().filter(other)
+        };
+        if let Some(s) = others().find(|s| same_name(&s.vehicle.name, &vehicle.name)) {
+            return Err(format!(
+                "{} 보관함에 '{}'(이)라는 차가 이미 있습니다. 다른 이름을 쓰거나 그 차를 수정하세요.",
+                super::kind_name(kind),
+                s.vehicle.name
+            ));
+        }
+        if others().count() >= MOST {
+            return Err(format!(
+                "{} 보관함에는 {MOST}대까지 저장할 수 있습니다. 쓰지 않는 차를 먼저 지워 주세요.",
+                super::kind_name(kind)
+            ));
+        }
+        Ok(())
+    }
 }
 
 fn failed(what: &str, e: &std::io::Error) -> String {
@@ -200,6 +271,21 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
     vms_runner::read_file(path, FILE_LIMIT).map_err(|e| format!("차량 파일을 읽지 못했습니다: {e}"))
 }
 
+fn read_listed(root: &Path, id: &str) -> Option<Saved> {
+    let path = file(root, id);
+    if !is_plain_file(&path) {
+        return None;
+    }
+    let bytes = read(&path).ok()?;
+    let (vehicle, photo) = Vehicle::decode_texts(&bytes).ok()?;
+    Some(Saved {
+        id: id.to_owned(),
+        vehicle,
+        has_photo: photo.is_some(),
+        mark: Mark::of(&bytes),
+    })
+}
+
 /// Reads the folder. A folder that does not exist yet is empty.
 pub fn list(root: &Path) -> Result<Listing, String> {
     let entries = match fs::read_dir(root) {
@@ -214,34 +300,48 @@ pub fn list(root: &Path) -> Result<Listing, String> {
         .collect();
     ids.sort_unstable();
     let mut out = Listing::default();
-    for id in ids {
-        let path = file(root, &id);
-        let loaded = (out.saved.len() < MOST && is_plain_file(&path))
-            .then(|| read(&path).ok())
-            .flatten()
-            .and_then(|bytes| Some((Vehicle::decode(&bytes).ok()?, bytes)))
-            .filter(|(v, _)| {
-                !out.saved
-                    .iter()
-                    .any(|s| same_name(&s.vehicle.name, &v.name))
-            });
-        match loaded {
-            Some((vehicle, bytes)) => out.saved.push(Saved { id, vehicle, bytes }),
-            None => out.unreadable += 1,
+    // Older files come first, so a file that is one too many never displaces a known vehicle.
+    for part in ids.chunks(MOST_IN_ALL) {
+        if out.saved.len() == MOST_IN_ALL {
+            out.unreadable += part.len();
+            continue;
+        }
+        let size = part.len().div_ceil(READERS);
+        let read: Vec<Option<Saved>> = std::thread::scope(|scope| {
+            let readers: Vec<_> = part
+                .chunks(size)
+                .map(|ids| {
+                    let work = move || ids.iter().map(|id| read_listed(root, id));
+                    scope.spawn(move || work().collect::<Vec<_>>())
+                })
+                .collect();
+            readers
+                .into_iter()
+                .zip(part.chunks(size))
+                .flat_map(|(r, ids)| r.join().unwrap_or_else(|_| vec![None; ids.len()]))
+                .collect()
+        });
+        for saved in read {
+            match saved.filter(|s| out.admit(&s.vehicle, None).is_ok()) {
+                Some(saved) => out.saved.push(saved),
+                None => out.unreadable += 1,
+            }
         }
     }
     Ok(out)
 }
 
-fn free_name(listing: &Listing, name: &str, own: Option<&str>) -> Result<(), String> {
-    let taken = |s: &&Saved| Some(s.id.as_str()) != own && same_name(&s.vehicle.name, name);
-    match listing.saved.iter().find(taken) {
-        Some(s) => Err(format!(
-            "'{}'(이)라는 차가 이미 있습니다. 다른 이름을 쓰거나 보관함에서 그 차를 수정하세요.",
-            s.vehicle.name
-        )),
-        None => Ok(()),
-    }
+/// The listed version of a vehicle with its photo. A damaged photo is left out and reported by
+/// `true`, so the other values stay usable.
+pub fn load(root: &Path, saved: &Saved) -> Result<(Vehicle, bool), String> {
+    let (_, bytes) = unchanged(root, saved)?;
+    let (vehicle, text) = Vehicle::decode_texts(&bytes)?;
+    let photo = text
+        .as_deref()
+        .and_then(from_base64)
+        .filter(|photo| image::stored(photo).is_ok());
+    let damaged = text.is_some() && photo.is_none();
+    Ok((Vehicle { photo, ..vehicle }, damaged))
 }
 
 /// Writes a complete file beside the target, so a crash never leaves half a vehicle.
@@ -262,12 +362,7 @@ fn temporary(root: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 pub fn add(root: &Path, vehicle: Vehicle) -> Result<String, String> {
     let vehicle = vehicle.checked()?;
     let listing = list(root)?;
-    if listing.saved.len() + listing.unreadable >= MOST {
-        return Err(format!(
-            "보관함에는 {MOST}대까지 저장할 수 있습니다. 쓰지 않는 차를 먼저 지워 주세요."
-        ));
-    }
-    free_name(&listing, &vehicle.name, None)?;
+    listing.admit(&vehicle, None)?;
     let bytes = vehicle.encode()?;
     fs::create_dir_all(root).map_err(|e| failed("보관함 폴더를 만들지 못했습니다", &e))?;
     let now = SystemTime::now()
@@ -282,23 +377,27 @@ pub fn add(root: &Path, vehicle: Vehicle) -> Result<String, String> {
     Ok(id)
 }
 
-fn unchanged(root: &Path, saved: &Saved) -> Result<PathBuf, String> {
+/// Path and content of the file, but only of the version the user has seen.
+fn unchanged(root: &Path, saved: &Saved) -> Result<(PathBuf, Vec<u8>), String> {
     let path = file(root, &saved.id);
-    if !valid_id(&saved.id) || !is_plain_file(&path) || read(&path)? != saved.bytes {
-        return Err(
-            "보관함을 연 뒤에 이 차량 파일이 바뀌었습니다. 보관함을 다시 열어 확인하세요.".into(),
-        );
-    }
-    Ok(path)
+    let same = |bytes: &Vec<u8>| Mark::of(bytes) == saved.mark;
+    (valid_id(&saved.id) && is_plain_file(&path))
+        .then(|| read(&path))
+        .transpose()?
+        .filter(same)
+        .map(|bytes| (path, bytes))
+        .ok_or_else(|| {
+            "보관함을 연 뒤에 이 차량 파일이 바뀌었습니다. 보관함을 다시 열어 확인하세요.".into()
+        })
 }
 
 /// Replaces one vehicle after the user confirmed it, but only the version the user has seen.
 pub fn replace(root: &Path, saved: &Saved, vehicle: Vehicle) -> Result<(), String> {
     let vehicle = vehicle.checked()?;
-    free_name(&list(root)?, &vehicle.name, Some(&saved.id))?;
+    list(root)?.admit(&vehicle, Some(&saved.id))?;
     let bytes = vehicle.encode()?;
     let temporary = temporary(root, &saved.id, &bytes)?;
-    let done = unchanged(root, saved).and_then(|path| {
+    let done = unchanged(root, saved).and_then(|(path, _)| {
         fs::rename(&temporary, path).map_err(|e| failed("차량을 바꾸지 못했습니다", &e))
     });
     if done.is_err() {
@@ -309,11 +408,22 @@ pub fn replace(root: &Path, saved: &Saved, vehicle: Vehicle) -> Result<(), Strin
 
 /// Deletes one vehicle after the user confirmed it.
 pub fn remove(root: &Path, saved: &Saved) -> Result<(), String> {
-    let path = unchanged(root, saved)?;
+    let (path, _) = unchanged(root, saved)?;
     fs::remove_file(path).map_err(|e| failed("차량을 지우지 못했습니다", &e))
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Value of every digit, 64 for anything else.
+const VALUES: [u8; 256] = {
+    let mut values = [64; 256];
+    let mut k = 0;
+    while k < DIGITS.len() {
+        values[DIGITS[k] as usize] = k as u8;
+        k += 1;
+    }
+    values
+};
 
 fn to_base64(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -346,8 +456,11 @@ fn from_base64(text: &str) -> Option<Vec<u8>> {
     for part in text[..end].chunks(4) {
         let mut word = 0;
         for (i, b) in part.iter().enumerate() {
-            let digit = DIGITS.iter().position(|d| d == b)? as u32;
-            word |= digit << (18 - 6 * i);
+            let value = VALUES[usize::from(*b)];
+            if value > 63 {
+                return None;
+            }
+            word |= u32::from(value) << (18 - 6 * i);
         }
         out.extend(&word.to_be_bytes()[1..part.len()]);
     }
@@ -377,6 +490,26 @@ mod tests {
         }
     }
 
+    fn kinds(name: &str, kind: VehicleKind) -> Vehicle {
+        Vehicle {
+            params: Design::standard(kind).params(),
+            photo: None,
+            ..car(name)
+        }
+    }
+
+    fn count(listing: &Listing, kind: VehicleKind) -> usize {
+        let same = |s: &&Saved| s.vehicle.kind() == kind;
+        listing.saved.iter().filter(same).count()
+    }
+
+    /// The vehicle of the list, completed by its photo.
+    fn full(root: &Path, k: usize) -> Vehicle {
+        let (vehicle, damaged) = load(root, &list(root).unwrap().saved[k]).unwrap();
+        assert!(!damaged);
+        vehicle
+    }
+
     #[test]
     fn a_vehicle_returns_exactly_and_holds_nothing_else() {
         let dir = tempfile::tempdir().unwrap();
@@ -394,8 +527,10 @@ mod tests {
         let first = add(&root, car("  시험 차 1 ")).unwrap();
         add(&root, plain.clone()).unwrap();
         let listing = list(&root).unwrap();
-        assert_eq!(listing.saved[0].vehicle, car("시험 차 1"));
-        assert_eq!(listing.saved[1].vehicle, plain);
+        assert!(listing.saved[0].has_photo && !listing.saved[1].has_photo);
+        assert!(listing.saved[0].vehicle.photo.is_none());
+        assert_eq!(full(&root, 0), car("시험 차 1"));
+        assert_eq!(full(&root, 1), plain);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         let text = fs::read_to_string(file(&root, &first)).unwrap();
         let json: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -450,11 +585,12 @@ mod tests {
         let mut new = car("새 이름");
         new.photo = None;
         replace(root, &seen[0], new.clone()).unwrap();
-        assert_eq!(list(root).unwrap().saved[0].vehicle, new);
+        assert_eq!(full(root, 0), new);
         // Another window changed it since.
         assert!(replace(root, &seen[0], car("늦은 저장")).is_err());
         assert!(remove(root, &seen[0]).is_err());
-        assert_eq!(list(root).unwrap().saved[0].vehicle, new);
+        assert!(load(root, &seen[0]).is_err());
+        assert_eq!(full(root, 0), new);
         remove(root, &seen[1]).unwrap();
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
@@ -480,13 +616,156 @@ mod tests {
         let listing = list(root).unwrap();
         assert_eq!((listing.saved.len(), listing.unreadable), (1, bad.len()));
         assert_eq!(fs::read_to_string(root.join("notes.json")).unwrap(), "{}");
-        for k in 0..MOST - 1 - bad.len() {
+        for k in 1..MOST {
             add(root, car(&format!("차 {k}"))).unwrap();
         }
         assert!(add(root, car("하나 더")).unwrap_err().contains("24대"));
+        // One too many, copied by hand, does not displace a vehicle that was there before.
+        let extra = text.replace("원본", "복사본");
+        fs::write(root.join(format!("car-{}.json", "f".repeat(32))), extra).unwrap();
+        let listing = list(root).unwrap();
+        assert_eq!(
+            (listing.saved.len(), listing.unreadable),
+            (MOST, bad.len() + 1)
+        );
         let mut broken = car("고장");
         broken.params.track_m = f64::NAN;
         assert!(broken.checked().is_err());
+    }
+
+    #[test]
+    fn every_kind_has_its_own_places_and_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for kind in VehicleKind::ALL {
+            for k in 0..MOST {
+                add(root, kinds(&format!("차 {k}"), kind)).unwrap();
+            }
+            assert!(
+                add(root, kinds("하나 더", kind))
+                    .unwrap_err()
+                    .contains("24대")
+            );
+        }
+        let listing = list(root).unwrap();
+        assert_eq!((listing.saved.len(), listing.unreadable), (MOST_IN_ALL, 0));
+        assert!(VehicleKind::ALL.iter().all(|&k| count(&listing, k) == MOST));
+
+        // A changed kind moves the vehicle only to a free place with a free name.
+        let sedan = &listing.saved[0];
+        assert_eq!(sedan.vehicle.kind(), VehicleKind::Sedan);
+        let full = replace(root, sedan, kinds("새 이름", VehicleKind::Suv));
+        assert!(full.unwrap_err().contains("24대"));
+        let at = |k: usize| &listing.saved[k];
+        assert_eq!(at(MOST).vehicle.kind(), VehicleKind::Suv);
+        remove(root, at(MOST)).unwrap();
+        let taken = replace(root, sedan, kinds("차 1", VehicleKind::Suv));
+        assert!(taken.unwrap_err().contains("이미"));
+        replace(root, sedan, kinds("차 0", VehicleKind::Suv)).unwrap();
+        let listing = list(root).unwrap();
+        assert_eq!(count(&listing, VehicleKind::Sedan), MOST - 1);
+        assert_eq!(count(&listing, VehicleKind::Suv), MOST);
+        // A full kind still allows changes in place.
+        let own = listing
+            .saved
+            .iter()
+            .find(|s| s.vehicle.kind() == VehicleKind::Suv);
+        replace(root, own.unwrap(), kinds("바꾼 이름", VehicleKind::Suv)).unwrap();
+    }
+
+    /// Written by version 0.5. Must be read, and written again, byte for byte.
+    #[test]
+    fn a_file_of_the_last_version_is_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let params = serde_json::to_string_pretty(&Params::default()).unwrap();
+        let text = format!(
+            "{{\n  \"format\": 1,\n  \"name\": \"옛 차\",\n  \"source\": \"estimated\",\n  \"note\": \"메모\",\n  \"params\": {}\n}}",
+            params.replace('\n', "\n  ")
+        );
+        let id = format!("car-{:032x}", 7);
+        fs::write(file(root, &id), &text).unwrap();
+        let listing = list(root).unwrap();
+        assert_eq!((listing.saved.len(), listing.unreadable), (1, 0));
+        let old = full(root, 0);
+        assert_eq!(
+            (old.name.as_str(), old.source),
+            ("옛 차", Source::Estimated)
+        );
+        assert_eq!(old.kind(), VehicleKind::Sedan);
+        replace(root, &listing.saved[0], old).unwrap();
+        assert_eq!(fs::read_to_string(file(root, &id)).unwrap(), text);
+    }
+
+    #[test]
+    fn a_photo_damaged_inside_leaves_the_vehicle_usable() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let id = add(root, car("사진 고장")).unwrap();
+        let path = file(root, &id);
+        let text = fs::read_to_string(&path).unwrap();
+        let start = text.find("iVBOR").unwrap() + 400;
+        let broken = format!(
+            "{}{}{}",
+            &text[..start],
+            "A".repeat(80),
+            &text[start + 80..]
+        );
+        fs::write(&path, broken).unwrap();
+        let listing = list(root).unwrap();
+        assert!(listing.saved[0].has_photo);
+        let (vehicle, damaged) = load(root, &listing.saved[0]).unwrap();
+        assert!(damaged && vehicle.photo.is_none());
+        assert_eq!(vehicle.params, car("").params);
+    }
+
+    /// Prints the time to list a full garage whose photos hardly compress.
+    #[test]
+    #[ignore = "measurement"]
+    fn full_garage_cost() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut seed = 1_u32;
+        let noise: Vec<u8> = (0..512 * 256 * 4)
+            .map(|k| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                if k % 4 == 3 {
+                    255
+                } else {
+                    96 + (seed >> 27) as u8
+                }
+            })
+            .collect();
+        let mut photo = Vec::new();
+        let mut encoder = png::Encoder::new(&mut photo, 512, 256);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&noise)
+            .unwrap();
+        let photo = image::import(&photo).unwrap();
+        println!("photo {} KB", photo.len() / 1024);
+        for (i, kind) in VehicleKind::ALL.into_iter().enumerate() {
+            for k in 0..MOST {
+                let vehicle = Vehicle {
+                    photo: Some(photo.clone()),
+                    ..kinds(&format!("차 {k}"), kind)
+                };
+                let id = format!("car-{:032x}", i * MOST + k);
+                fs::write(file(root, &id), vehicle.encode().unwrap()).unwrap();
+            }
+        }
+        for _ in 0..5 {
+            let start = std::time::Instant::now();
+            let listing = list(root).unwrap();
+            let listed = start.elapsed();
+            assert_eq!(listing.saved.len(), MOST_IN_ALL);
+            let start = std::time::Instant::now();
+            let (vehicle, _) = load(root, &listing.saved[9]).unwrap();
+            assert!(image::stored(&vehicle.photo.unwrap()).is_ok());
+            println!("list {listed:?}, one photo {:?}", start.elapsed());
+        }
     }
 
     #[test]

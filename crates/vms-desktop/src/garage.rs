@@ -1,7 +1,8 @@
 //! Private garage: vehicles the user names and keeps on this PC only.
 //!
-//! The application ships no vehicle names or photos. Everything here comes from the user, stays in
-//! one local folder and is sent nowhere.
+//! Saved vehicles come from the user, stay in one local folder and are sent nowhere. The only
+//! built-in entry is a recommended vehicle made of published figures. It has no photo or logo and
+//! takes no place in the garage.
 mod image;
 mod store;
 
@@ -10,6 +11,11 @@ use eframe::egui::*;
 use std::path::{Path, PathBuf};
 use store::{MOST, NAME_LIMIT, NOTE_LIMIT, Saved, Source, Vehicle};
 use vms_vehicle::{Params, VehicleKind};
+
+const RECOMMENDED: &str = "Hyundai IONIQ 5";
+const RECOMMENDED_TRIM: &str = "롱레인지 2WD 19인치, 84 kWh, 후륜, 공차 2,015 kg";
+const RECOMMENDED_BASIS: &str = "공개 제원으로 만든 근사 모델, 보관 대수에 포함되지 않음";
+const CARD_HIGH: f32 = 252.;
 
 fn kind_name(kind: VehicleKind) -> &'static str {
     match kind {
@@ -22,8 +28,11 @@ fn kind_name(kind: VehicleKind) -> &'static str {
     }
 }
 
-/// The generic 3D body drawn for these values.
+/// The 3D body drawn for these values.
 fn body_text(params: &Params) -> String {
+    if params.design.is_some_and(|d| d.variant.is_some()) {
+        return format!("전용 3D 외형: {RECOMMENDED}");
+    }
     let kind = kind_name(params.vehicle_kind());
     if params.design.is_some() {
         format!("기본 3D 차종: {kind}")
@@ -57,18 +66,67 @@ fn upload(ctx: &Context, png: &[u8]) -> Option<TextureHandle> {
     Some(ctx.load_texture("garage photo", picture, TextureOptions::LINEAR))
 }
 
+enum Photo {
+    /// Not read yet, or released.
+    Waiting,
+    Ready(TextureHandle),
+    None,
+    Damaged,
+}
+
 struct Item {
     saved: Saved,
-    texture: Option<TextureHandle>,
+    photo: Photo,
 }
 
 impl Item {
-    fn texture(&mut self, ctx: &Context) -> Option<TextureId> {
-        if self.texture.is_none() {
-            self.texture = upload(ctx, self.saved.vehicle.photo.as_deref()?);
-        }
-        self.texture.as_ref().map(TextureHandle::id)
+    fn new(saved: Saved) -> Self {
+        let photo = if saved.has_photo {
+            Photo::Waiting
+        } else {
+            Photo::None
+        };
+        Self { saved, photo }
     }
+
+    fn kind(&self) -> VehicleKind {
+        self.saved.vehicle.kind()
+    }
+
+    fn texture(&self) -> Option<TextureId> {
+        match &self.photo {
+            Photo::Ready(texture) => Some(texture.id()),
+            _ => None,
+        }
+    }
+
+    /// Reads the photo unless that was done or tried before.
+    fn load(&mut self, ctx: &Context, root: &Path) {
+        if matches!(self.photo, Photo::Waiting) {
+            self.photo = store::load(root, &self.saved)
+                .ok()
+                .and_then(|(v, _)| upload(ctx, &v.photo?))
+                .map_or(Photo::Damaged, Photo::Ready);
+        }
+    }
+
+    /// The vehicle in use, apart from the friction of the test.
+    fn used(&self, label: Option<&str>, current: &Params) -> bool {
+        let v = &self.saved.vehicle;
+        in_use(&v.name, &v.params, label, current)
+    }
+}
+
+fn in_use(name: &str, params: &Params, label: Option<&str>, current: &Params) -> bool {
+    label.is_some_and(|label| store::same_name(label, name))
+        && Params {
+            mu: current.mu,
+            ..*params
+        } == *current
+}
+
+fn count(items: &Option<Vec<Item>>, kind: VehicleKind) -> usize {
+    items.iter().flatten().filter(|i| i.kind() == kind).count()
 }
 
 struct Form {
@@ -90,8 +148,10 @@ enum Act {
     Close,
     Back,
     New,
+    Kind(VehicleKind),
     Edit(usize),
     Use(usize),
+    UseRecommended,
     AskRemove(Option<usize>),
     Remove(usize),
     PickPhoto,
@@ -107,7 +167,10 @@ pub struct Garage {
     unreadable: usize,
     open: bool,
     page: Page,
+    /// Kind whose vehicles are listed.
+    kind: VehicleKind,
     current: Params,
+    recommended: Params,
     label: Option<String>,
     removing: Option<usize>,
     error: Option<String>,
@@ -122,7 +185,9 @@ impl Garage {
             unreadable: 0,
             open: false,
             page: Page::List,
+            kind: VehicleKind::Sedan,
             current: Params::default(),
+            recommended: vms_vehicle::ioniq5(),
             label: None,
             removing: None,
             error: None,
@@ -133,6 +198,7 @@ impl Garage {
     pub fn open(&mut self, p: &Params, label: Option<&str>) {
         self.open = true;
         self.page = Page::List;
+        self.kind = p.vehicle_kind();
         self.current = *p;
         self.label = label.map(str::to_owned);
         self.error = None;
@@ -149,14 +215,12 @@ impl Garage {
         if self.items.is_none() {
             self.reload();
         }
-        self.items
-            .as_mut()?
-            .iter_mut()
-            .find(|i| {
-                let v = &i.saved.vehicle;
-                store::same_name(&v.name, label) && same_body(&v.params, p)
-            })?
-            .texture(ctx)
+        let item = self.items.as_mut()?.iter_mut().find(|i| {
+            let v = &i.saved.vehicle;
+            store::same_name(&v.name, label) && same_body(&v.params, p)
+        })?;
+        item.load(ctx, self.root.as_deref()?);
+        item.texture()
     }
 
     fn reload(&mut self) {
@@ -170,9 +234,13 @@ impl Garage {
             None => store::Listing::default(),
         };
         self.unreadable = listing.unreadable;
-        let items = listing.saved.into_iter().map(|saved| Item {
-            saved,
-            texture: None,
+        // Photos of unchanged files are kept.
+        let mut known = self.items.take().unwrap_or_default();
+        let items = listing.saved.into_iter().map(|saved| {
+            match known.iter().position(|i| i.saved.same_version(&saved)) {
+                Some(k) => known.swap_remove(k),
+                None => Item::new(saved),
+            }
         });
         self.items = Some(items.collect());
     }
@@ -229,14 +297,40 @@ impl Garage {
             Act::Close => self.open = false,
             Act::Back => self.page = Page::List,
             Act::New => self.page = Page::Form(Box::new(self.blank())),
+            Act::Kind(kind) => {
+                self.kind = kind;
+                // Only one kind keeps its photos in graphics memory.
+                for item in self.items.iter_mut().flatten() {
+                    if item.kind() != kind && matches!(item.photo, Photo::Ready(_)) {
+                        item.photo = Photo::Waiting;
+                    }
+                }
+            }
             Act::Edit(k) => {
-                let vehicle = self.item(k)?.saved.vehicle.clone();
+                let saved = &self.item(k)?.saved;
+                let id = Some(saved.id.clone());
+                let (vehicle, damaged) = match store::load(self.root.as_deref()?, saved) {
+                    Ok(read) => read,
+                    Err(e) => {
+                        self.finish(Err(e));
+                        return None;
+                    }
+                };
+                if damaged {
+                    self.error = Some(
+                        "저장된 사진이 손상되어 열 수 없습니다. 이대로 저장하면 그 사진은 파일에서 빠집니다."
+                            .into(),
+                    );
+                }
                 self.page = Page::Form(Box::new(Form {
-                    id: Some(self.item(k)?.saved.id.clone()),
+                    id,
                     texture: vehicle.photo.as_deref().and_then(|p| upload(ctx, p)),
                     vehicle,
                     renew: false,
                 }));
+            }
+            Act::UseRecommended => {
+                return self.choose(self.recommended, RECOMMENDED.to_owned());
             }
             Act::Use(k) => {
                 let v = &self.item(k)?.saved.vehicle;
@@ -356,11 +450,13 @@ impl Garage {
         if form.renew {
             vehicle.params = self.current;
         }
+        let kind = vehicle.kind();
         let old = self.items.iter().flatten().find(|i| i.saved.id == *id)?;
         let result = store::replace(root, &old.saved, vehicle);
         match result {
             Ok(()) => {
                 self.page = Page::List;
+                self.kind = kind;
                 self.finish(Ok(()));
             }
             // The form stays, so nothing typed is lost.
@@ -371,7 +467,7 @@ impl Garage {
 
     fn header(&self, ui: &mut Ui, act: &mut Option<Act>) {
         let title = match &self.page {
-            Page::List => "개인 보관함",
+            Page::List => "내 차량 보관함",
             Page::Form(f) if f.id.is_some() => "저장한 차 수정",
             Page::Form(_) => "현재 차량 저장",
         };
@@ -390,52 +486,165 @@ impl Garage {
         }
     }
 
+    /// Height left for a scrolled part above `below` points of other content.
+    fn room(ui: &Ui, below: f32) -> f32 {
+        let above = ui.cursor().top() - ui.min_rect().top();
+        // Frame margins and a rim around the window.
+        (ui.ctx().screen_rect().height() - 44. - 28. - above - below).max(120.)
+    }
+
+    fn tabs(&self, ui: &mut Ui, act: &mut Option<Act>) {
+        let r = ui.allocate_space(vec2(ui.available_width(), 42.)).1;
+        let n = VehicleKind::ALL.len() as f32;
+        let w = (r.width() - 6. * (n - 1.)) / n;
+        for (i, kind) in VehicleKind::ALL.into_iter().enumerate() {
+            let r = rect(r.left() + i as f32 * (w + 6.), r.top(), w, r.height());
+            let (on, count) = (kind == self.kind, count(&self.items, kind));
+            let response = click(ui, ("garage-kind", kind.id()), r);
+            response.widget_info(|| {
+                let text = format!("{} {count}/{MOST}대", kind_name(kind));
+                WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), on, text)
+            });
+            let lit = on || response.hovered() || response.has_focus();
+            let p = ui.painter();
+            p.rect_filled(r, 5., if on { ACTIVE } else { RAISED });
+            outline(p, r, if lit { MINT } else { BORDER });
+            let (x, middle) = (r.center().x, Align2::CENTER_CENTER);
+            let color = if on { MINT } else { WHITE };
+            label(
+                p,
+                pos2(x, r.top() + 14.),
+                middle,
+                kind_name(kind),
+                bold(13.),
+                color,
+            );
+            let color = if count >= MOST { BAD } else { SOFT };
+            let text = format!("{count}/{MOST}");
+            label(p, pos2(x, r.top() + 30.), middle, text, font(12.), color);
+            if response.clicked() && !on {
+                *act = Some(Act::Kind(kind));
+            }
+        }
+    }
+
+    fn recommendation(&self, ui: &mut Ui, act: &mut Option<Act>) {
+        let r = ui.allocate_space(vec2(ui.available_width(), 74.)).1;
+        let used = in_use(
+            RECOMMENDED,
+            &self.recommended,
+            self.label.as_deref(),
+            &self.current,
+        );
+        ui.painter().rect_filled(r, 6., RAISED);
+        outline(ui.painter(), r, if used { MINT } else { BORDER });
+        let art = rect(r.left() + 7., r.top() + 7., 120., 60.);
+        picture(ui, art, None, &self.recommended);
+        let wide = 116.;
+        let at = rect(r.right() - wide - 12., r.center().y - 16., wide, 32.);
+        let title = if used { "사용 중" } else { "이 차 사용" };
+        if button(ui, "garage-recommended", at, title, !used, !used).clicked() {
+            *act = Some(Act::UseRecommended);
+        }
+        let x = art.right() + 12.;
+        let wide = at.left() - 10. - x;
+        let title = format!("추천 SUV: {RECOMMENDED}");
+        let color = if used { MINT } else { WHITE };
+        short(ui, pos2(x, r.top() + 8.), wide, &title, bold(15.), color);
+        let y = r.top() + 31.;
+        short(ui, pos2(x, y), wide, RECOMMENDED_TRIM, font(12.), SOFT);
+        short(
+            ui,
+            pos2(x, y + 18.),
+            wide,
+            RECOMMENDED_BASIS,
+            font(12.),
+            SOFT,
+        );
+        ui.interact(
+            Rect::from_min_max(r.min, pos2(at.left() - 6., r.bottom())),
+            ui.id().with("garage-recommended-about"),
+            Sense::hover(),
+        )
+        .on_hover_text(format!(
+            "{RECOMMENDED}\n{RECOMMENDED_TRIM}\n{}\n제조사 공식 모델이 아니며, 공개되지 않은 값은 추정했습니다. 그림과 3D는 제원에 맞춘 자체 외형이며 실제 디자인이 아닙니다.",
+            size_text(&self.recommended)
+        ));
+    }
+
     fn list(&mut self, ui: &mut Ui, act: &mut Option<Act>) {
         ui.colored_label(
             SOFT,
-            "이름, 제원과 사진은 이 PC에만 저장되고 어디로도 보내지 않습니다. 차를 바꿔도 노면 마찰은 지금 시험 조건을 유지합니다.",
+            "저장한 차는 이 PC에만 있고 어디로도 보내지 않습니다. 차를 바꿔도 노면 마찰은 지금 시험 조건을 유지합니다.",
         );
-        ui.add_space(4.);
+        self.recommendation(ui, act);
+        self.tabs(ui, act);
         let (saving, current, removing) = (self.root.is_some(), self.current, self.removing);
-        let label_now = self.label.clone();
-        let items = self.items.get_or_insert_default();
-        let count = items.len() + self.unreadable;
-        if items.is_empty() {
-            let r = ui.allocate_space(vec2(ui.available_width(), 150.)).1;
+        let (kind, own) = (self.kind, current.vehicle_kind());
+        let (shown, places) = (count(&self.items, kind), count(&self.items, own));
+        let notes = [self.unreadable > 0, self.error.is_some()];
+        let below = 62. + 26. * notes.iter().filter(|&&note| note).count() as f32;
+        let high = Self::room(ui, below).min(2. * CARD_HIGH + 6.);
+        if shown == 0 {
+            let r = ui.allocate_space(vec2(ui.available_width(), high)).1;
             outline(ui.painter(), r, BORDER);
-            label(
-                ui.painter(),
-                r.center(),
-                Align2::CENTER_CENTER,
-                if saving {
-                    "저장한 차가 없습니다. 아래에서 현재 차량에 이름을 붙여 저장하세요."
-                } else {
-                    "이번 실행에서는 저장할 수 없습니다. 이름만 붙여 쓸 수 있습니다."
-                },
-                font(14.),
-                SOFT,
-            );
+            let text = if saving {
+                format!("{} 보관함이 비어 있습니다.", kind_name(kind))
+            } else {
+                "이번 실행에서는 저장할 수 없습니다.".to_owned()
+            };
+            let hint = if saving && places >= MOST {
+                format!(
+                    "현재 차량이 들어갈 {} 보관함은 가득 찼습니다.",
+                    kind_name(own)
+                )
+            } else if saving {
+                format!("현재 차량은 {} 보관함에 저장됩니다.", kind_name(own))
+            } else {
+                "현재 차량에 이름만 붙여 쓸 수 있습니다.".to_owned()
+            };
+            let (p, c) = (ui.painter(), r.center());
+            let middle = Align2::CENTER_CENTER;
+            label(p, c - vec2(0., 12.), middle, text, bold(15.), WHITE);
+            label(p, c + vec2(0., 12.), middle, hint, font(13.), SOFT);
+        } else {
+            let (root, label_now) = (self.root.as_deref(), self.label.as_deref());
+            let mut cars: Vec<_> = self
+                .items
+                .iter_mut()
+                .flatten()
+                .enumerate()
+                .filter(|(_, item)| item.kind() == kind)
+                .collect();
+            // A new place in the list for every kind, so each starts at its top.
+            ScrollArea::vertical()
+                .id_salt(("garage-list", kind.id()))
+                .auto_shrink([false, false])
+                .max_height(high)
+                .show(ui, |ui| {
+                    let wide = ui.available_width();
+                    let n = ((wide + 12.) / 237.).floor().clamp(1., 3.);
+                    let w = ((wide - 12. * (n - 1.)) / n).floor();
+                    let mut read = false;
+                    for row in cars.chunks_mut(n as usize) {
+                        let r = ui.allocate_space(vec2(wide, CARD_HIGH)).1;
+                        let visible = ui.is_rect_visible(r);
+                        for (i, (k, item)) in row.iter_mut().enumerate() {
+                            // One photo in a frame keeps scrolling smooth.
+                            if visible && matches!(item.photo, Photo::Waiting) {
+                                if let (false, Some(root)) = (read, root) {
+                                    item.load(ui.ctx(), root);
+                                    read = true;
+                                }
+                                ui.ctx().request_repaint();
+                            }
+                            let r = rect(r.left() + i as f32 * (w + 12.), r.top(), w, CARD_HIGH);
+                            let used = item.used(label_now, &current);
+                            card(ui, r, *k, item, used, removing == Some(*k), act);
+                        }
+                    }
+                });
         }
-        let most = (ui.ctx().screen_rect().height() - 290.).max(200.);
-        ScrollArea::vertical().max_height(most).show(ui, |ui| {
-            let w = ((ui.available_width() - 24.) / 3.).floor();
-            for (row, cars) in items.chunks_mut(3).enumerate() {
-                let r = ui.allocate_space(vec2(ui.available_width(), 252.)).1;
-                for (i, item) in cars.iter_mut().enumerate() {
-                    let k = 3 * row + i;
-                    let v = &item.saved.vehicle;
-                    let used = label_now
-                        .as_deref()
-                        .is_some_and(|n| store::same_name(n, &v.name))
-                        && Params {
-                            mu: current.mu,
-                            ..v.params
-                        } == current;
-                    let r = rect(r.left() + i as f32 * (w + 12.), r.top(), w, 252.);
-                    card(ui, r, k, item, used, removing == Some(k), act);
-                }
-            }
-        });
         if self.unreadable > 0 {
             ui.colored_label(
                 BAD,
@@ -445,25 +654,32 @@ impl Garage {
                 ),
             );
         }
-        ui.add_space(6.);
+        ui.add_space(4.);
         let r = ui.allocate_space(vec2(ui.available_width(), 34.)).1;
-        let full = saving && count >= MOST;
         let title = if saving {
-            "현재 차량 저장"
+            format!("현재 차량 저장 ({})", kind_name(own))
         } else {
-            "현재 차량에 이름 붙이기"
+            "현재 차량에 이름 붙이기".to_owned()
         };
-        let add = rect(r.right() - 190., r.top(), 190., 34.);
-        if button(ui, "garage-new", add, title, true, true).clicked() {
+        let add = rect(r.right() - 220., r.top(), 220., 34.);
+        if button(ui, "garage-new", add, &title, true, true).clicked() {
             *act = Some(Act::New);
         }
-        let text = if full {
-            format!("{count}/{MOST}대, 새로 저장하려면 먼저 한 대를 지워 주세요.")
+        let all = self.items.as_ref().map_or(0, Vec::len);
+        let text = if saving && places >= MOST {
+            format!(
+                "{} 보관함이 가득 찼습니다. 한 대를 지워 주세요.",
+                kind_name(own)
+            )
         } else {
-            format!("{count}/{MOST}대")
+            format!(
+                "{} {shown}/{MOST}대, 전체 {all}/{}대",
+                kind_name(kind),
+                MOST * VehicleKind::ALL.len()
+            )
         };
-        let at = r.left_center();
-        label(ui.painter(), at, Align2::LEFT_CENTER, text, font(13.), SOFT);
+        let at = pos2(r.left(), r.center().y - 9.);
+        short(ui, at, add.left() - 10. - r.left(), &text, font(13.), SOFT);
     }
 
     fn form(&mut self, ui: &mut Ui, act: &mut Option<Act>) {
@@ -472,9 +688,20 @@ impl Garage {
             return;
         };
         let editing = form.id.is_some();
+        let stored = form.vehicle.kind();
+        let kind = if form.renew || !editing {
+            self.current.vehicle_kind()
+        } else {
+            stored
+        };
+        let places = count(&self.items, kind);
         ui.add_space(6.);
-        ui.horizontal_top(|ui| {
-            let left = 330.;
+        let high = Self::room(ui, if self.error.is_some() { 82. } else { 56. });
+        let body = ScrollArea::vertical()
+            .auto_shrink([false, true])
+            .max_height(high);
+        body.show(ui, |ui| ui.horizontal_top(|ui| {
+            let left = 330_f32.min(0.42 * ui.available_width());
             ui.vertical(|ui| {
                 ui.set_width(left);
                 let r = ui.allocate_space(vec2(left, 0.5 * left)).1;
@@ -534,8 +761,19 @@ impl Garage {
                 let shown = if form.renew { &self.current } else { &form.vehicle.params };
                 ui.colored_label(WHITE, body_text(shown));
                 ui.colored_label(SOFT, size_text(shown));
+                if saving {
+                    let name = kind_name(kind);
+                    let text = if editing && kind != stored {
+                        format!("저장하면 {name} 보관함({places}/{MOST}대)으로 옮깁니다.")
+                    } else {
+                        format!("보관 위치: {name} {places}/{MOST}대")
+                    };
+                    let own = editing && kind == stored;
+                    let color = if places >= MOST && !own { BAD } else { SOFT };
+                    ui.colored_label(color, text);
+                }
             });
-        });
+        }));
         ui.add_space(8.);
         let r = ui.allocate_space(vec2(ui.available_width(), 34.)).1;
         let mut right = r.right();
@@ -572,7 +810,7 @@ impl Garage {
     }
 }
 
-/// Photo in its 2:1 area, or the generic drawing.
+/// Photo in its 2:1 area, or the drawing of the vehicle.
 fn picture(ui: &Ui, r: Rect, texture: Option<TextureId>, params: &Params) {
     let p = ui.painter_at(r);
     p.rect_filled(r, 5., BG);
@@ -581,10 +819,7 @@ fn picture(ui: &Ui, r: Rect, texture: Option<TextureId>, params: &Params) {
             let all = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
             p.image(id, r, all, Color32::WHITE);
         }
-        None => {
-            let kind = params.vehicle_kind();
-            vehicle_art::paint(&p, r.shrink(8.), kind, vehicle_art::color(kind), true);
-        }
+        None => vehicle_art::paint_params(&p, r.shrink(8.), params, true),
     }
 }
 
@@ -601,12 +836,12 @@ fn card(
     ui: &mut Ui,
     r: Rect,
     k: usize,
-    item: &mut Item,
+    item: &Item,
     used: bool,
     removing: bool,
     act: &mut Option<Act>,
 ) {
-    let texture = item.texture(ui.ctx());
+    let texture = item.texture();
     let v = &item.saved.vehicle;
     ui.painter().rect_filled(r, 6., RAISED);
     outline(ui.painter(), r, if used { MINT } else { BORDER });
@@ -642,7 +877,11 @@ fn card(
     } else {
         &v.note
     };
-    about.on_hover_text(format!("{}\n{note}", v.name));
+    let photo = match item.photo {
+        Photo::Damaged => "\n저장된 사진을 읽을 수 없어 기본 그림을 표시합니다.",
+        _ => "",
+    };
+    about.on_hover_text(format!("{}\n{note}{photo}", v.name));
     let bar = rect(x, inner.bottom() - 28., wide, 28.);
     let part = |from: f32, to: f32| {
         Rect::from_x_y_ranges(
@@ -650,59 +889,31 @@ fn card(
             bar.y_range(),
         )
     };
+    // Reached by the Tab key, a button outside the visible part is scrolled to.
+    let mut press = |id: &str, from: f32, to: f32, title: &str, primary: bool, enabled: bool| {
+        let response = button(ui, (id, k), part(from, to), title, primary, enabled);
+        if response.gained_focus() {
+            response.scroll_to_me(None);
+        }
+        response.clicked()
+    };
     if removing {
-        if button(
-            ui,
-            ("garage-sure", k),
-            part(0., 0.60),
-            "이 차 완전히 삭제",
-            false,
-            true,
-        )
-        .clicked()
-        {
+        if press("garage-sure", 0., 0.60, "이 차 완전히 삭제", false, true) {
             *act = Some(Act::Remove(k));
         }
-        if button(
-            ui,
-            ("garage-keep", k),
-            part(0.63, 1.),
-            "그대로 두기",
-            false,
-            true,
-        )
-        .clicked()
-        {
+        if press("garage-keep", 0.63, 1., "그대로 두기", false, true) {
             *act = Some(Act::AskRemove(None));
         }
         return;
     }
     let title = if used { "사용 중" } else { "이 차 사용" };
-    if button(ui, ("garage-use", k), part(0., 0.44), title, !used, !used).clicked() {
+    if press("garage-use", 0., 0.44, title, !used, !used) {
         *act = Some(Act::Use(k));
     }
-    if button(
-        ui,
-        ("garage-edit", k),
-        part(0.47, 0.72),
-        "수정",
-        false,
-        true,
-    )
-    .clicked()
-    {
+    if press("garage-edit", 0.47, 0.72, "수정", false, true) {
         *act = Some(Act::Edit(k));
     }
-    if button(
-        ui,
-        ("garage-remove", k),
-        part(0.75, 1.),
-        "삭제",
-        false,
-        true,
-    )
-    .clicked()
-    {
+    if press("garage-remove", 0.75, 1., "삭제", false, true) {
         *act = Some(Act::AskRemove(Some(k)));
     }
 }
@@ -815,6 +1026,140 @@ mod tests {
         frame(&mut g, &ctx, vec![]);
         g.perform(&ctx, Act::Remove(0));
         assert!(g.items.as_ref().unwrap().is_empty() && g.error.is_none());
+    }
+
+    fn named(name: &str, kind: VehicleKind, photo: Option<Vec<u8>>) -> Vehicle {
+        Vehicle {
+            name: name.into(),
+            source: Source::Synthetic,
+            note: String::new(),
+            params: params(kind),
+            photo,
+        }
+    }
+
+    #[test]
+    fn the_recommended_vehicle_is_used_without_taking_a_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("garage");
+        let ctx = context();
+        for root in [None, Some(root.clone())] {
+            let mut g = Garage::new(root);
+            let now = Params {
+                mu: 0.4,
+                ..params(VehicleKind::Sedan)
+            };
+            g.open(&now, None);
+            frame(&mut g, &ctx, vec![]);
+            let (p, name) = g.perform(&ctx, Act::UseRecommended).unwrap();
+            assert_eq!(name, "Hyundai IONIQ 5");
+            assert_eq!((p.mu, p.vehicle_kind()), (0.4, VehicleKind::Suv));
+            assert!(p.aero.is_some() && !g.is_open());
+            assert!(in_use(&name, &g.recommended, Some(&name), &p));
+            assert!(g.photo(&ctx, &p, &name).is_none());
+            g.open(&p, Some(&name));
+            assert_eq!(
+                (g.kind, count(&g.items, VehicleKind::Suv)),
+                (VehicleKind::Suv, 0)
+            );
+        }
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn kinds_are_listed_apart_and_a_renewed_vehicle_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context();
+        let png = image::tests::sample(400, 200, png::ColorType::Rgb);
+        let png = image::import(&png).unwrap();
+        for kind in [VehicleKind::Suv, VehicleKind::Pickup] {
+            store::add(dir.path(), named("같은 이름", kind, Some(png.clone()))).unwrap();
+        }
+        let mut g = Garage::new(Some(dir.path().into()));
+        let pickup = params(VehicleKind::Pickup);
+        g.open(&pickup, Some("같은 이름"));
+        assert_eq!(g.kind, VehicleKind::Pickup);
+        // The first frame only finds the size of the window.
+        let draw = |g: &mut Garage| (0..2).for_each(|_| drop(frame(g, &ctx, vec![])));
+        draw(&mut g);
+        // Only the photo in view is read.
+        let ready = |g: &Garage| -> Vec<bool> {
+            let items = g.items.as_ref().unwrap();
+            items.iter().map(|i| i.texture().is_some()).collect()
+        };
+        assert_eq!(ready(&g), [false, true]);
+        g.perform(&ctx, Act::Kind(VehicleKind::Suv));
+        draw(&mut g);
+        assert_eq!(ready(&g), [true, false]);
+        let suv = g.photo(&ctx, &params(VehicleKind::Suv), "같은 이름");
+        assert_ne!(suv, g.photo(&ctx, &pickup, "같은 이름"));
+
+        // The name is taken among pickups, so the move waits for another one.
+        g.perform(&ctx, Act::Edit(0));
+        if let Page::Form(form) = &mut g.page {
+            form.renew = true;
+        }
+        frame(&mut g, &ctx, vec![]);
+        g.perform(&ctx, Act::Save);
+        assert!(g.error.is_some() && matches!(g.page, Page::Form(_)));
+        write(&mut g, "옮긴 차");
+        g.perform(&ctx, Act::Save);
+        assert!(g.error.is_none() && g.kind == VehicleKind::Pickup);
+        assert_eq!(count(&g.items, VehicleKind::Pickup), 2);
+        assert_eq!(count(&g.items, VehicleKind::Suv), 0);
+        frame(&mut g, &ctx, vec![]);
+    }
+
+    #[test]
+    fn a_vehicle_changed_elsewhere_is_not_opened_for_editing() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context();
+        store::add(dir.path(), named("원본", VehicleKind::Suv, None)).unwrap();
+        let mut g = Garage::new(Some(dir.path().into()));
+        g.open(&params(VehicleKind::Suv), None);
+        let seen = store::list(dir.path()).unwrap().saved.remove(0);
+        store::replace(dir.path(), &seen, named("바뀐 차", VehicleKind::Suv, None)).unwrap();
+        g.perform(&ctx, Act::Edit(0));
+        assert!(matches!(g.page, Page::List) && g.error.is_some());
+        // The list shows the new version now, and that one can be changed.
+        assert_eq!(g.item(0).unwrap().saved.vehicle.name, "바뀐 차");
+        g.perform(&ctx, Act::Edit(0));
+        assert!(matches!(g.page, Page::Form(_)));
+    }
+
+    #[test]
+    fn the_window_fits_small_screens() {
+        let dir = tempfile::tempdir().unwrap();
+        for k in 0..MOST {
+            let vehicle = named(&format!("차 {k}"), VehicleKind::Suv, None);
+            store::add(dir.path(), vehicle).unwrap();
+        }
+        std::fs::write(dir.path().join(format!("car-{:032x}.json", 1)), "{").unwrap();
+        for (w, h) in [(700., 512.), (910., 512.), (1060., 680.), (2560., 1440.)] {
+            let ctx = context();
+            let mut g = Garage::new(Some(dir.path().into()));
+            g.open(&params(VehicleKind::Suv), None);
+            for form in [false, true] {
+                if form {
+                    g.perform(&ctx, Act::New);
+                }
+                g.error = Some("시험용 오류".into());
+                let screen = rect(0., 0., w, h);
+                let input = || RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                for _ in 0..3 {
+                    let _ = ctx.run(input(), |ctx| {
+                        g.show(ctx);
+                    });
+                }
+                let area = ctx
+                    .memory(|m| m.area_rect(Id::new("private garage")))
+                    .unwrap();
+                assert!(screen.contains_rect(area), "{w}x{h}, form {form}: {area:?}");
+            }
+        }
     }
 
     #[test]

@@ -2,6 +2,49 @@
 use super::*;
 
 const MARKER: f32 = 6.5;
+/// Share of the height for the car in the narrow column and in the editor.
+pub(super) const SMALL: f32 = 0.43;
+pub(super) const LARGE: f32 = 0.58;
+const GRID_M: f64 = 0.05;
+const GRID_DEG: f64 = 5.;
+
+/// What the user did in the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Act {
+    Select(Option<usize>),
+    /// New position, metres forward and left.
+    Move(usize, [f64; 2]),
+    Turn(usize, f64),
+    /// A place for a new sensor and the nearest usual spot.
+    Add([f64; 2], Spot),
+}
+
+/// A sensor held with the mouse.
+#[derive(Clone, Debug)]
+pub(super) struct Held {
+    id: String,
+    from: [f64; 2],
+    origin: Pos2,
+    turning: bool,
+}
+
+/// Keeps a sensor on the car and, unless `free`, on a grid of 5 cm.
+pub(super) fn settle([x, y]: [f64; 2], car: &Outline, free: bool) -> [f64; 2] {
+    let side = 0.5 * car.width_m + 0.1;
+    let grid = |v: f64| {
+        let v = if free {
+            v
+        } else {
+            (v / GRID_M).round() * GRID_M
+        };
+        // No digits beyond a millimetre in the file.
+        (v * 1000.).round() / 1000.
+    };
+    [
+        grid(x).clamp(car.rear_m, car.front_m),
+        grid(y).clamp(-side, side),
+    ]
+}
 
 pub(super) struct View {
     canvas: Rect,
@@ -14,20 +57,33 @@ pub(super) struct View {
 }
 
 impl View {
+    #[cfg(test)]
     pub(super) fn new(canvas: Rect, car: &Outline) -> Self {
+        Self::filled(canvas, car, SMALL)
+    }
+    /// `share` of the height is taken by the car.
+    pub(super) fn filled(canvas: Rect, car: &Outline, share: f32) -> Self {
         let length = (car.front_m - car.rear_m) as f32;
-        let scale = 0.43 * canvas.height() / length.max(4.);
+        let scale = share * canvas.height() / length.max(4.);
         Self {
             canvas,
             center: canvas.center(),
             middle_m: 0.5 * (car.front_m + car.rear_m),
             scale,
-            reach: 0.56 * (canvas.height() - scale * length),
+            reach: if share > SMALL {
+                0.27 * canvas.height()
+            } else {
+                0.56 * (canvas.height() - scale * length)
+            },
         }
     }
     /// Forward is up and left is left.
-    fn at(&self, x_m: f64, y_m: f64) -> Pos2 {
+    pub(super) fn at(&self, x_m: f64, y_m: f64) -> Pos2 {
         self.center - vec2(y_m as f32, (x_m - self.middle_m) as f32) * self.scale
+    }
+    /// Metres forward and left for a way on the screen.
+    fn metres(&self, way: Vec2) -> [f64; 2] {
+        [-way.y, -way.x].map(|v| f64::from(v / self.scale))
     }
     /// 5 m and 160 m must both be visible, so the length is logarithmic.
     fn length(&self, range_m: f64) -> f32 {
@@ -173,20 +229,41 @@ pub(super) fn markers(v: &View, sensors: &[Sensor]) -> Vec<Pos2> {
     points
 }
 
-/// Returns the new selection after a click.
-pub fn top_view(
+pub(super) struct Picture<'a> {
+    pub size: Vec2,
+    pub share: f32,
+    pub sensors: &'a [Sensor],
+    pub selected: Option<usize>,
+    /// Waiting for a place for a new sensor of this kind.
+    pub adding: Option<SensorKind>,
+    pub acc: Option<&'a str>,
+}
+
+/// The car from above. Sensors are chosen, dragged and turned in it.
+pub(super) fn top_view(
     ui: &mut Ui,
     params: &Params,
-    sensors: &[Sensor],
-    selected: Option<usize>,
-) -> Option<Option<usize>> {
-    let width = ui.available_width();
-    let size = vec2(width, (1.18 * width).clamp(236., 310.));
-    let (r, response) = ui.allocate_exact_size(size, Sense::click());
+    held: &mut Option<Held>,
+    picture: &Picture,
+) -> Option<Act> {
+    let &Picture {
+        size,
+        share,
+        sensors,
+        selected,
+        adding,
+        acc,
+    } = picture;
+    let large = share > SMALL;
+    let (r, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let outline_m = Outline::of(params);
-    let v = View::new(r, &outline_m);
+    let v = View::filled(r, &outline_m, share);
     let p = ui.painter_at(r);
     p.rect_filled(r, 6., BG);
+    // The large car would hide a view from behind the windshield.
+    if large {
+        car(&p, &v, &outline_m, params);
+    }
     for i in sensors
         .iter()
         .enumerate()
@@ -195,16 +272,41 @@ pub fn top_view(
         .chain(selected)
     {
         if let Some(s) = sensors.get(i) {
-            wedge(&p, &v, s, selected == Some(i), selected.is_some());
+            let quiet = selected.is_some() || adding.is_some();
+            wedge(&p, &v, s, selected == Some(i), quiet);
         }
     }
-    car(&p, &v, &outline_m, params);
+    if !large {
+        car(&p, &v, &outline_m, params);
+    }
     let points = markers(&v, sensors);
-    let hovered = response.hover_pos().and_then(|at| {
+    let near = |at: Pos2| {
         (0..points.len())
             .filter(|&i| points[i].distance(at) < 13.)
             .min_by(|&a, &b| points[a].distance(at).total_cmp(&points[b].distance(at)))
-    });
+    };
+    let arm = if large { 48. } else { 28. };
+    let knob = selected
+        .filter(|&i| i < sensors.len() && adding.is_none())
+        .map(|i| (i, points[i] + direction(sensors[i].yaw_deg) * arm));
+    // The knob lies free of its own marker, but may cover another one.
+    let on_knob = |at: Pos2| knob.is_some_and(|(_, k)| k.distance(at) < 9.);
+    let pointer = response.hover_pos();
+    let hovered = pointer
+        .filter(|&at| adding.is_none() && !on_knob(at))
+        .and_then(near);
+
+    if let Some((i, k)) = knob {
+        let hot = pointer.is_some_and(on_knob) || held.as_ref().is_some_and(|h| h.turning);
+        let c = if hot {
+            WHITE
+        } else {
+            kind_color(sensors[i].kind)
+        };
+        p.line_segment([points[i], k], Stroke::new(1.6_f32, c));
+        p.circle_filled(k, 5., BG);
+        p.circle_stroke(k, 5., Stroke::new(2_f32, c));
+    }
     for (i, (s, &at)) in sensors.iter().zip(&points).enumerate() {
         let active = selected == Some(i) || hovered == Some(i);
         p.circle_filled(at, MARKER, kind_color(s.kind));
@@ -215,7 +317,77 @@ pub fn top_view(
             Stroke::new(if active { 2_f32 } else { 1. }, ring),
         );
         label(&p, at, Align2::CENTER_CENTER, i + 1, bold(10.), INK);
+        if large && adding.is_none() && acc == Some(s.id.as_str()) {
+            let below = at + vec2(0., MARKER + 3.);
+            label(&p, below, Align2::CENTER_TOP, "ACC", bold(10.5), MINT);
+        }
     }
+    let mut act = None;
+    if let Some(kind) = adding {
+        let spots = Spot::ALL.map(|spot| {
+            let [x, y, _] = spot.mount(params, kind).position_m;
+            (spot, [x, y], v.at(x, y))
+        });
+        let nearest = pointer.and_then(|at| {
+            spots
+                .iter()
+                .min_by(|a, b| a.2.distance(at).total_cmp(&b.2.distance(at)))
+                .map(|&(spot, place, dot)| (spot, place, dot.distance(at) < 11., at))
+        });
+        for (spot, _, dot) in spots {
+            let hot = nearest.is_some_and(|(near, _, close, _)| close && near == spot);
+            let c = if hot { WHITE } else { kind_color(kind) };
+            p.circle_filled(dot, if hot { 8. } else { 6. }, tint(BG, 220));
+            p.circle_stroke(dot, if hot { 8. } else { 6. }, Stroke::new(1.5_f32, c));
+            for way in [vec2(3., 0.), vec2(0., 3.)] {
+                p.line_segment([dot - way, dot + way], Stroke::new(1.5_f32, c));
+            }
+        }
+        if let Some((spot, place, close, at)) = nearest {
+            let free = v.metres(at - v.center);
+            let free = [free[0] + v.middle_m, free[1]];
+            let settled = settle(free, &outline_m, false);
+            let reachable = (0..2).all(|i| (settled[i] - free[i]).abs() < 0.25);
+            if close || reachable {
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                if response.clicked() {
+                    act = Some(Act::Add(if close { place } else { settled }, spot));
+                }
+            }
+            if close {
+                label(
+                    &p,
+                    pos2(r.center().x, r.bottom() - 9.),
+                    Align2::CENTER_BOTTOM,
+                    spot.name(),
+                    bold(13.),
+                    WHITE,
+                );
+            }
+        }
+    } else {
+        act = grasp(
+            ui,
+            &response,
+            &v,
+            &outline_m,
+            picture,
+            held,
+            |at| match knob.filter(|_| on_knob(at)) {
+                Some((i, _)) => Some((i, true)),
+                None => near(at).map(|i| (i, false)),
+            },
+        );
+        if act.is_none() && response.clicked() && !pointer.is_some_and(on_knob) {
+            act = Some(Act::Select(hovered));
+        }
+        if held.is_some() {
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        } else if hovered.is_some() || pointer.is_some_and(on_knob) {
+            ui.ctx().set_cursor_icon(CursorIcon::Grab);
+        }
+    }
+
     let corner = r.left_top() + vec2(9., 8.);
     label(&p, corner, Align2::LEFT_TOP, "앞", bold(12.), SOFT);
     p.arrow(
@@ -223,33 +395,80 @@ pub fn top_view(
         vec2(0., -12.),
         Stroke::new(1.5_f32, SOFT),
     );
-    outline(&p, r, BORDER);
+    outline(&p, r, if adding.is_some() { MINT } else { BORDER });
     response.widget_info(|| {
         let text = format!("차량 위 센서 배치, 센서 {}개", sensors.len());
         WidgetInfo::labeled(WidgetType::Other, ui.is_enabled(), text)
     });
-    if !sensors.is_empty() {
-        note(
-            ui,
-            "부채꼴은 방향과 가로 시야각입니다. 길이는 멀수록 줄여 그립니다.",
-            DIM,
-        );
-    }
-    let clicked = response.clicked();
-    if let Some(i) = hovered {
+    if let Some(i) = hovered.filter(|_| held.is_none()) {
         let s = &sensors[i];
-        response
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text_at_pointer(format!(
-                "{}번 {}\n방향: {}\n시야각: {:.0}도, 거리: {:.0} m",
-                i + 1,
-                place(s, &outline_m),
-                heading_name(s.yaw_deg),
-                s.horizontal_fov_deg,
-                s.range_m
-            ));
+        response.on_hover_text_at_pointer(format!(
+            "{}번 {}\n방향: {}\n시야각: {:.0}도, 거리: {:.0} m",
+            i + 1,
+            place(s, &outline_m),
+            heading_name(s.yaw_deg),
+            s.horizontal_fov_deg,
+            s.range_m
+        ));
     }
-    clicked.then_some(hovered)
+    act
+}
+
+/// Follows a drag that started on a marker or on the knob for turning.
+fn grasp(
+    ui: &Ui,
+    response: &Response,
+    v: &View,
+    car: &Outline,
+    picture: &Picture,
+    held: &mut Option<Held>,
+    target: impl Fn(Pos2) -> Option<(usize, bool)>,
+) -> Option<Act> {
+    let sensors = picture.sensors;
+    if response.drag_started_by(PointerButton::Primary) {
+        let origin = ui.input(|i| i.pointer.press_origin())?;
+        let (i, turning) = target(origin)?;
+        let [x, y, _] = sensors[i].position_m;
+        *held = Some(Held {
+            id: sensors[i].id.clone(),
+            from: [x, y],
+            origin,
+            turning,
+        });
+        return Some(Act::Select(Some(i)));
+    }
+    let done = response.drag_stopped();
+    if !done && !response.dragged() {
+        return None;
+    }
+    let act = held.as_ref().and_then(|h| {
+        let at = response.interact_pointer_pos()?;
+        let i = sensors.iter().position(|s| s.id == h.id)?;
+        let free = ui.input(|i| i.modifiers.shift);
+        if !h.turning {
+            let [dx, dy] = v.metres(at - h.origin);
+            let to = settle([h.from[0] + dx, h.from[1] + dy], car, free);
+            return Some(Act::Move(i, to));
+        }
+        let [x, y, _] = sensors[i].position_m;
+        let way = at - v.at(x, y);
+        if way.length() < 4. {
+            return None;
+        }
+        let deg = f64::from(-way.x).atan2(f64::from(-way.y)).to_degrees();
+        let grid = if free { 1. } else { GRID_DEG };
+        let deg = (deg / grid).round() * grid;
+        let limit = if picture.acc == Some(h.id.as_str()) {
+            45.
+        } else {
+            180.
+        };
+        Some(Act::Turn(i, deg.clamp(-limit, limit)))
+    });
+    if done {
+        *held = None;
+    }
+    act
 }
 
 /// Card with a small road seen from above, driving to the right.

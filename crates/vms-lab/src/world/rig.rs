@@ -42,7 +42,7 @@ pub struct SensorOutput {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Frame {
     pub time_us: u64,
-    /// In the order of `World::traffic`; `None` while a vehicle is absent.
+    /// In the order of traffic, then static obstacles; `None` while a vehicle is absent.
     pub targets: Vec<Option<TargetState>>,
     /// In the order of `World::sensors`.
     pub sensors: Vec<SensorOutput>,
@@ -73,6 +73,7 @@ pub struct Rig {
     channels: Vec<Channel>,
     target_keys: Vec<u64>,
     solids: Vec<Option<Solid>>,
+    fixed: Vec<(Pose, [f64; 3], Solid)>,
     /// Index of the followed sensor, and the controller.
     acc: Option<(usize, Controller)>,
     /// Reused detection buffers.
@@ -103,6 +104,7 @@ impl Rig {
                 .collect(),
             target_keys: world.traffic.iter().map(|t| name_key(&t.id)).collect(),
             solids: Vec::with_capacity(world.traffic.len()),
+            fixed: Vec::new(),
             acc,
             spare: Vec::new(),
             frame: Frame {
@@ -111,6 +113,24 @@ impl Rig {
             },
             world: world.clone(),
         })
+    }
+
+    /// Obstacles keep stable indices even while a traffic target is absent.
+    pub(crate) fn with_obstacles(mut self, obstacles: &[crate::map::Obstacle]) -> Self {
+        for obstacle in obstacles {
+            let [x_m, y_m] = obstacle.position_m;
+            let pose = Pose {
+                x_m,
+                y_m,
+                yaw_rad: obstacle.yaw_deg.to_radians(),
+                ..Pose::default()
+            };
+            self.target_keys
+                .push(name_key(&format!("map/{}", obstacle.id)));
+            self.fixed
+                .push((pose, obstacle.size_m, Solid::new(obstacle.size_m, &pose)));
+        }
+        self
     }
 
     /// Evaluate one tick with the state at `time_us`. Call it for every tick,
@@ -131,12 +151,19 @@ impl Rig {
         self.frame.targets.clear();
         for vehicle in &self.world.traffic {
             let pose = vehicle.pose(time_s, &self.car);
-            self.solids.push(pose.map(|p| Solid::new(vehicle, &p)));
+            self.solids
+                .push(pose.map(|p| Solid::new(vehicle.size_m, &p)));
             self.frame
                 .targets
                 .push(pose.map(|p| relate(&self.car, state, p, vehicle.size_m)));
         }
 
+        for &(pose, size, solid) in &self.fixed {
+            self.solids.push(Some(solid));
+            self.frame
+                .targets
+                .push(Some(relate(&self.car, state, pose, size)));
+        }
         for (i, sensor) in self.world.sensors.iter().enumerate() {
             let channel = &mut self.channels[i];
             let period = u64::from(sensor.period_us);

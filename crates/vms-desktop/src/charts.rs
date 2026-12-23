@@ -342,6 +342,10 @@ pub fn scrub(ui: &mut Ui, id: &str, r: Rect, t: &mut f64, duration: f64) -> bool
 }
 impl Workbench {
     pub fn transport(&mut self, ui: &mut Ui, r: Rect) {
+        if !self.has_trace() {
+            self.waiting_bar(ui, r);
+            return;
+        }
         let p = ui.painter_at(r);
         let (x, y) = (r.left(), r.center().y);
         let a = |dx: f32| rect(x + dx, y - 15., 29., 30.);
@@ -428,6 +432,10 @@ impl Workbench {
         line(&p, r.left_bottom(), r.right_bottom(), BORDER);
     }
     pub fn analysis(&mut self, ui: &mut Ui, r: Rect) {
+        let has_map = self.setup.lab.map.is_some();
+        if self.tab == Tab::Map && !has_map {
+            self.tab = Tab::Lab;
+        }
         let p = ui.painter_at(r);
         let y = r.top() + 20.;
         let tabs = [
@@ -437,10 +445,14 @@ impl Workbench {
             (Tab::Compare, Icon::Repeat, "비교"),
             (Tab::Log, Icon::Terminal, "로그"),
             (Tab::Lab, Icon::Cpu, "실험"),
+            (Tab::Map, Icon::Road, "지도"),
         ];
         let mut x = r.left() + 13.;
         for (i, (tab, ico, title)) in tabs.into_iter().enumerate() {
-            let w = if r.width() < 618. {
+            if tab == Tab::Map && !has_map {
+                continue;
+            }
+            let w = if r.width() < 637. {
                 if matches!(tab, Tab::Wheels | Tab::Batch) {
                     96.
                 } else {
@@ -481,11 +493,15 @@ impl Workbench {
             }
             x += w;
         }
-        if r.width() > 760. {
+        if r.width() > 760. && r.right() - x > 186. {
             let info = if self.tab == Tab::Batch {
                 "조건별 최대 상하가속도".into()
             } else {
-                format!("{} / {} 단계", self.tick(), self.run.case.ticks())
+                if self.has_trace() {
+                    format!("{} / {} 단계", self.tick(), self.run.case.ticks())
+                } else {
+                    format!("{} 단계 예정", self.draft.ticks())
+                }
             };
             label(
                 &p,
@@ -497,6 +513,7 @@ impl Workbench {
             );
         }
         if self.tab != Tab::Log
+            && (self.has_trace() || self.tab == Tab::Batch)
             && !self.busy()
             && (self.tab != Tab::Batch || self.current_search().is_some())
             && icon_button(
@@ -527,6 +544,13 @@ impl Workbench {
             r.width() - 30.,
             r.height() - 56.,
         );
+        if !self.has_trace()
+            && !matches!(self.tab, Tab::Log | Tab::Batch)
+            && (self.tab != Tab::Map || self.pose_pending)
+        {
+            self.preparation(ui, body);
+            return;
+        }
         match self.tab {
             Tab::Signals => self.graphs(ui, body),
             Tab::Wheels => self.wheels(&p, body),
@@ -543,6 +567,18 @@ impl Workbench {
                     self.playing = false;
                     self.time =
                         (tick as f64 * self.run.case.step_us as f64 * 1e-6).min(self.duration());
+                }
+            }
+            Tab::Map => {
+                let tick = self.tick();
+                let lab = self
+                    .run
+                    .experiment
+                    .as_ref()
+                    .map_or(&self.setup.lab, |e| &e.setup.lab);
+                if let Some(at) = self.replay_map.show(ui, body, &self.run, lab, tick) {
+                    self.playing = false;
+                    self.time = self.run.samples[at].time_s;
                 }
             }
             Tab::Log => {

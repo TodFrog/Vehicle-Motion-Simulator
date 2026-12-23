@@ -1,6 +1,6 @@
 //! Geometry and noise of the object sensors.
 
-use super::{Noise, Sensor, SensorKind, Traffic, traffic::Pose};
+use super::{Noise, Sensor, SensorKind, traffic::Pose};
 use serde::Serialize;
 use std::f64::consts::TAU;
 use vms_vehicle::{Params, State, idx};
@@ -21,7 +21,7 @@ pub struct Measurement {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Detection {
-    /// Index into `World::traffic`. A label for display and evaluation that a
+    /// Index into traffic followed by map obstacles. A label for display and evaluation that a
     /// real sensor would not have.
     pub target: usize,
     /// Visible share of the test points on the faces towards the sensor.
@@ -68,8 +68,7 @@ pub(super) struct Solid {
 }
 
 impl Solid {
-    pub fn new(vehicle: &Traffic, pose: &Pose) -> Self {
-        let [length, width, height] = vehicle.size_m;
+    pub fn new([length, width, height]: [f64; 3], pose: &Pose) -> Self {
         let (sin, cos) = pose.yaw_rad.sin_cos();
         Self {
             centre: [pose.x_m, pose.y_m, pose.z_m + 0.5 * height],

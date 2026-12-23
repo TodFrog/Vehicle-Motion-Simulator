@@ -1,5 +1,5 @@
-//! Beginner choices resolved to ordinary [`Params`]. All numbers are synthetic
-//! representatives of a class, not data of any real vehicle. See `CATALOG.md`.
+//! Beginner choices resolved to ordinary [`Params`]. Generic classes are
+//! synthetic. Reference variants document their sources and assumptions separately.
 //!
 //! [`Design::params`] is deterministic, so a user interface needs to keep only
 //! the choice and the possibly edited parameters. [`rebase`] moves the edits
@@ -306,10 +306,27 @@ impl Driven {
     }
 }
 
+/// Versioned to keep the dimensions and torque curve of saved files unambiguous.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Variant {
+    #[serde(rename = "ioniq5-kr-lr-rwd-19-v1")]
+    Ioniq5,
+}
+
+fn variant<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<Variant>, D::Error> {
+    Variant::deserialize(de).map(Some)
+}
+
 /// The complete beginner choice. Saved beside the parameters it produced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Design {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "variant"
+    )]
+    pub variant: Option<Variant>,
     pub kind: VehicleKind,
     /// Front and rear.
     pub linkage: [Linkage; 2],
@@ -352,6 +369,7 @@ impl Design {
             VehicleKind::Pickup => ([DoubleWishbone, LeafAxle], Power::Diesel, Driven::Rear),
         };
         Self {
+            variant: None,
             kind,
             linkage,
             ride: Ride::Balanced,
@@ -360,8 +378,52 @@ impl Design {
         }
     }
 
+    pub const fn ioniq5() -> Self {
+        Self {
+            variant: Some(Variant::Ioniq5),
+            power: Power::Electric,
+            driven: Driven::Rear,
+            ..Self::standard(VehicleKind::Suv)
+        }
+    }
+
+    pub const fn size(&self) -> Size {
+        match self.variant {
+            None => self.kind.size(),
+            Some(Variant::Ioniq5) => Size {
+                length_m: 4.655,
+                width_m: 1.890,
+                height_m: 1.605,
+                wheelbase_m: 3.0,
+                track_m: (1.638 + 1.647) / 2.,
+                front_overhang_m: 0.865,
+                wheel_radius_m: 0.235 * 0.55 + 19. * 0.0254 / 2.,
+                wheel_width_m: 0.235,
+                ground_clearance_m: 0.16,
+            },
+        }
+    }
+
+    pub const fn aero(&self) -> Aero {
+        match self.variant {
+            None => self.kind.aero(),
+            Some(Variant::Ioniq5) => Aero {
+                cd: 0.288,
+                front_area_m2: 1.890 * 1.605 * 0.84,
+                density_kg_m3: 1.225,
+            },
+        }
+    }
+
     /// Rejects layouts that cannot be built.
     pub fn check(&self) -> Result<(), String> {
+        if self.variant.is_some()
+            && (self.kind != VehicleKind::Suv
+                || self.power != Power::Electric
+                || self.driven != Driven::Rear)
+        {
+            return Err("IONIQ 5 reference needs the electric rear-driven SUV design".into());
+        }
         if self.linkage[0].steerable() {
             Ok(())
         } else {
@@ -376,7 +438,7 @@ impl Design {
     /// tire is always on: the brush tire has no load sensitivity, which would
     /// hide the effect of roll stiffness on balance.
     pub fn params(&self) -> Params {
-        let size = self.kind.size();
+        let size = self.size();
         let class = self.kind.class();
         let [mass_factor, power_shift, cg_shift] = self.power.mass();
         let [driven_kg, driven_shift] = self.driven.mass();
@@ -385,10 +447,17 @@ impl Design {
         // The model has one unsprung mass, so both axles share the mean.
         let unsprung = class.unsprung_kg
             + 0.5 * (self.linkage[0].unsprung_kg() + self.linkage[1].unsprung_kg());
-        let sprung = round(class.curb_kg * mass_factor + driven_kg + PAYLOAD_KG - 4.0 * unsprung);
-        let front = class.front + power_shift + driven_shift;
+        let (sprung, front, height) = match self.variant {
+            None => (
+                round(class.curb_kg * mass_factor + driven_kg + PAYLOAD_KG - 4.0 * unsprung),
+                class.front + power_shift + driven_shift,
+                class.cg_height_m + cg_shift,
+            ),
+            // Published curb mass. CG location and inertia are estimates. Do not
+            // add a second battery allowance or the generic 150 kg payload.
+            Some(Variant::Ioniq5) => (2015.0 - 4.0 * unsprung, 0.49, 0.54),
+        };
         let (length, track, radius) = (size.wheelbase_m, size.track_m, size.wheel_radius_m);
-        let height = class.cg_height_m + cg_shift;
         let share = [front, 1.0 - front];
 
         // Steady roll balance of the model about the ground, tires in series:
@@ -436,6 +505,7 @@ impl Design {
         let a = round(length * (1.0 - front));
         Params {
             design: Some(*self),
+            aero: self.variant.map(|_| self.aero()),
             a_m: a,
             // The sum stays the wheelbase that is drawn.
             b_m: ((length - a) * 1e4).round() / 1e4,
@@ -462,6 +532,19 @@ impl Design {
 
     /// Torque envelope of this choice. It ignores edits of the parameters.
     pub fn powertrain(&self) -> Powertrain {
+        if self.variant == Some(Variant::Ioniq5) {
+            // Manufacturer motor ratings. Reduction, efficiency and the
+            // speed limiter are explicit VMS assumptions, see docs/ioniq5.md.
+            let radius = self.size().wheel_radius_m;
+            return Powertrain {
+                torque_nm: [0., 350.0 * 10.5 * 0.95],
+                power_w: [0., 168000.0 * 0.95],
+                total_power_w: 168000.0 * 0.95,
+                fade_start_rad_s: 48.0 / radius,
+                fade_end_rad_s: 51.0 / radius,
+                front_share: 0.,
+            };
+        }
         let class = self.kind.class();
         // Engine and motor torque, engine and motor power, their total power
         // and the car speeds between which the torque fades.
@@ -484,6 +567,16 @@ impl Design {
 }
 
 impl Params {
+    pub fn vehicle_size(&self) -> Size {
+        self.design
+            .map_or_else(|| self.vehicle_kind().size(), |d| d.size())
+    }
+
+    pub fn suggested_aero(&self) -> Aero {
+        self.design
+            .map_or_else(|| self.vehicle_kind().aero(), |d| d.aero())
+    }
+
     /// Class for drawing; parameters without a design are the original sedan.
     pub fn vehicle_kind(&self) -> VehicleKind {
         self.design.map_or(VehicleKind::Sedan, |d| d.kind)

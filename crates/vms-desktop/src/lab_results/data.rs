@@ -25,6 +25,10 @@ pub struct Events {
     pub min_ttc: Option<usize>,
     pub overlap: Option<usize>,
     pub detection: Option<usize>,
+    pub max_offset: Option<usize>,
+    pub max_steer: Option<usize>,
+    pub departed: Option<usize>,
+    pub end: Option<usize>,
 }
 
 pub struct Line {
@@ -128,6 +132,24 @@ pub fn events(frames: &[Frame], stats: &Stats) -> Events {
     let targets = |f: &'_ Frame| f.targets.iter().flatten().copied().collect::<Vec<_>>();
     let mut e = Events::default();
     for (i, f) in frames.iter().enumerate() {
+        if let Some(route) = f.tracking {
+            if !route.past_end && Some(route.offset_m.abs()) == stats.max_abs_offset_m {
+                e.max_offset.get_or_insert(i);
+            }
+            if Some(f.time_us) == stats.first_road_departure_us {
+                e.departed = Some(i);
+            }
+            if Some(f.time_us) == stats.route_end_us {
+                e.end = Some(i);
+            }
+            if f.applied_from_us.is_some()
+                && e.max_steer.is_none_or(|prev| {
+                    frames[prev].commands.steer_rad[0].abs() < f.commands.steer_rad[0].abs()
+                })
+            {
+                e.max_steer = Some(i);
+            }
+        }
         for t in targets(f) {
             if e.min_gap.is_none() && t.in_path && Some(t.gap_m) == stats.min_gap_m {
                 e.min_gap = Some(i);
@@ -202,7 +224,7 @@ impl Data {
             let state = |k: usize| frames[k].targets[i].as_ref();
             let mut lines = vec![line("실제", MINT, &|k| state(k).map(|t| t.gap_m))];
             // With more vehicles the ACC may follow another one.
-            if acc && lab.world.traffic.len() == 1 {
+            if acc && lab.target_count() == 1 {
                 // Wide and below, because both curves nearly coincide.
                 let mut estimate = line("ACC 추정", BLUE, &|k| frames[k].acc?.gap_m);
                 estimate.width = 4.;
@@ -257,15 +279,47 @@ impl Data {
             );
         }
         let applied = |k: usize| frames[k].applied_from_us.map(|_| &frames[k].commands);
-        lane(
-            "적용된 토크 명령",
-            "N·m",
-            "그 시각에 바퀴로 보낸 명령을 네 바퀴에 대해 더한 값입니다. 첫 명령이 도착하기 전에는 선이 없습니다.",
-            vec![
-                line("구동", MINT, &|k| Some(applied(k)?.drive_nm.iter().sum())),
-                line("제동", BAD, &|k| Some(applied(k)?.brake_nm.iter().sum())),
-            ],
-        );
+        if lab.follow_route.is_some() {
+            lane(
+                "중심선 편차",
+                "m",
+                "차량 무게중심에서 선택한 도로 중심선까지의 거리입니다. 왼쪽은 양수입니다. 도로 끝을 지난 뒤에는 표시하지 않습니다.",
+                vec![line("왼쪽 +", MINT, &|k| {
+                    let t = frames[k].tracking?;
+                    (!t.past_end).then_some(t.offset_m)
+                })],
+            );
+            let mut issued = line("제어 명령", BLUE, &|k| {
+                Some(frames[k].tracking?.steering_rad.to_degrees())
+            });
+            issued.width = 3.5;
+            lane(
+                "앞바퀴 조향각",
+                "°",
+                "경로를 따라가도록 계산한 조향각과 ECU 지연을 거쳐 바퀴에 적용된 각도입니다. 두 선이 겹치면 같은 값입니다.",
+                vec![
+                    issued,
+                    line("적용", MINT, &|k| {
+                        Some(applied(k)?.steer_rad[0].to_degrees())
+                    }),
+                ],
+            );
+        }
+        if lab.follow_route.is_none()
+            || frames
+                .iter()
+                .any(|f| f.commands.drive_nm != [0.; 4] || f.commands.brake_nm != [0.; 4])
+        {
+            lane(
+                "적용된 토크 명령",
+                "N·m",
+                "그 시각에 바퀴로 보낸 명령을 네 바퀴에 대해 더한 값입니다. 첫 명령이 도착하기 전에는 선이 없습니다.",
+                vec![
+                    line("구동", MINT, &|k| Some(applied(k)?.drive_nm.iter().sum())),
+                    line("제동", BAD, &|k| Some(applied(k)?.brake_nm.iter().sum())),
+                ],
+            );
+        }
         let mut overlaps: Vec<(usize, usize)> = Vec::new();
         if let Some(i) = target {
             for (k, f) in frames.iter().enumerate() {

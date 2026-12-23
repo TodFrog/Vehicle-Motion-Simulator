@@ -18,6 +18,11 @@ pub mod wave;
 
 pub use catalog::VehicleKind;
 
+/// Korean Long Range RWD, 19-inch wheels. See docs/ioniq5.md for estimated inputs.
+pub fn ioniq5() -> Params {
+    catalog::Design::ioniq5().params()
+}
+
 pub use check::{check_state, validate, validate_rk4};
 pub use model::{
     MAX_SUBDIVISIONS, StepReport, observe_with, step_counted, step_rk4_with, step_with,

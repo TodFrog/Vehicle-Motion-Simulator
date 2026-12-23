@@ -17,7 +17,9 @@ mod garage;
 mod interaction;
 mod lab_panel;
 mod lab_results;
+mod map_editor;
 mod movie;
+mod preparation;
 mod scene;
 mod studio;
 mod theme;
@@ -53,8 +55,14 @@ struct Args {
     /// Ignore saved settings without deleting them.
     #[arg(long)]
     fresh: bool,
+    /// Opt in to calculating an unsaved preview whenever the inputs change.
+    #[arg(long, conflicts_with = "staged")]
+    preview: bool,
+    /// Capture or open the initial pose without calculating a trace.
+    #[arg(long, conflicts_with_all = ["exercise", "run_id"])]
+    staged: bool,
     /// Open the vehicle or scenario selector, or the detailed settings.
-    #[arg(long, value_parser=["vehicles","scenarios","details","vehicle","controls","solver","tire","world","computer","wheel","garage","aero","sensors"])]
+    #[arg(long, value_parser=["vehicles","scenarios","details","vehicle","controls","solver","tire","world","computer","wheel","garage","aero","sensors","map","map-editor","sensor-editor"])]
     panel: Option<String>,
     #[arg(long, default_value = "runs")]
     runs_dir: PathBuf,
@@ -68,7 +76,7 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 900)]
     height: u32,
-    #[arg(long,default_value="auto",value_parser=["auto","signals","wheels","compare","batch","log","lab"])]
+    #[arg(long,default_value="auto",value_parser=["auto","signals","wheels","compare","batch","log","lab","map"])]
     tab: String,
     /// Camera for 3D replay, or wheel heights for two-track profiles.
     #[arg(long,default_value="auto",value_parser=["auto","orbit","side","top","chase","road"])]
@@ -181,10 +189,21 @@ impl Native {
     }
 }
 impl eframe::App for Native {
-    #[cfg(feature = "frame-timing")]
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if self.options.capture.is_some() {
+            // A scripted capture should not depend on desktop cursor position.
+            // Keep the actual screenshot event and injected timing inputs.
+            raw.events.retain(|event| {
+                !matches!(
+                    event,
+                    egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. }
+                )
+            });
+            raw.events.push(egui::Event::PointerGone);
+        }
+        #[cfg(feature = "frame-timing")]
         if let Some(timing) = &self.timing {
-            timing.input(ctx, raw);
+            timing.input(_ctx, raw);
         }
     }
 
@@ -217,6 +236,17 @@ impl eframe::App for Native {
                 return;
             }
             if !self.workbench.busy() && !self.requested {
+                if self.ready == 0 && self.options.exercise.as_deref() == Some("run") {
+                    // The initial pose has no time range. Apply scripted seek
+                    // and tab choice only after the recorded run has arrived.
+                    if self.options.time.is_finite() {
+                        self.workbench.time =
+                            self.options.time.clamp(0., self.workbench.duration());
+                    }
+                    if self.options.tab == "signals" {
+                        self.workbench.tab = app::Tab::Signals;
+                    }
+                }
                 self.ready += 1;
                 if self.ready >= 5 {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));

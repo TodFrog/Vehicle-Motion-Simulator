@@ -34,7 +34,9 @@ fn serialize_commands<S: Serializer>(c: &Commands, s: S) -> Result<S::Ok, S::Err
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Frame {
     pub time_us: u64,
-    /// First four in World::traffic order. Measurements use original indices.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracking: Option<Tracking>,
+    /// First four in traffic then map obstacle order. Measurements use original indices.
     pub targets: Vec<Option<TargetState>>,
     pub sensors: Vec<SensorFrame>,
     /// Latest controller output, possibly newer than the applied command.
@@ -56,6 +58,16 @@ pub struct Stats {
     pub overlap_ticks: u32,
     pub min_gap_m: Option<f64>,
     pub min_ttc_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_obstacle_overlap_us: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_obstacle_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_abs_offset_m: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_road_departure_us: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route_end_us: Option<u64>,
 }
 
 impl Stats {
@@ -99,6 +111,7 @@ impl Stats {
             .collect();
         Frame {
             time_us: raw.time_us,
+            tracking: None,
             targets: raw.targets[..raw.targets.len().min(MAX_TARGETS_SHOWN)].to_vec(),
             sensors,
             acc: raw.acc,
@@ -132,9 +145,13 @@ pub struct Outcome {
 /// Bind the result to both the ordinary case and the exact lab settings.
 impl Outcome {
     pub(crate) fn hash_inputs(case: &Case, lab: &Lab) -> Result<String, String> {
+        Self::hash_inputs_for(case, lab, vms_runner::APP_VERSION)
+    }
+
+    pub(crate) fn hash_inputs_for(case: &Case, lab: &Lab, version: &str) -> Result<String, String> {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
-        hash.update(case.hash());
+        hash.update(case.hash_for(version));
         serde_json::to_writer(&mut hash, lab).map_err(|e| e.to_string())?;
         Ok(format!("{:x}", hash.finalize()))
     }

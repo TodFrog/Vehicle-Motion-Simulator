@@ -28,13 +28,13 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy)]
-struct Mat {
+pub struct Mat {
     color: [f32; 3],
     rough: f32,
     kind: Kind,
     metal: f32,
 }
-const fn mat(color: [f32; 3], rough: f32, metal: f32, kind: Kind) -> Mat {
+pub const fn mat(color: [f32; 3], rough: f32, metal: f32, kind: Kind) -> Mat {
     Mat {
         color,
         rough,
@@ -61,7 +61,7 @@ impl Car {
     pub fn new(b: &Body, paint: [f32; 3]) -> Self {
         let mut mesh = Mesh::default();
         let rows = stations(b);
-        shell(&mut mesh, b, &rows, paint);
+        shell(&mut mesh, b, &rows, paint, [4, 5]);
         let split = mesh.indices.len() as u32;
         fittings(&mut mesh, b, &rows, paint);
         let end = mesh.indices.len() as u32;
@@ -70,6 +70,82 @@ impl Car {
             shell: 0..split,
             fittings: split..end,
         }
+    }
+}
+
+/// Simpler body with its wheels, for many standing cars. The windows are dark and closed, so it
+/// needs neither a cabin nor a second pass. Wheel vertices are relative to their own hub.
+pub struct Parked {
+    pub mesh: Mesh,
+}
+
+impl Parked {
+    pub fn new(b: &Body) -> Self {
+        let mut m = Mesh::default();
+        let rows = stations(b);
+        // The paint of every car comes with its place.
+        shell(&mut m, b, &rows, [0.5; 3], [1, 2]);
+        arches(
+            &mut m,
+            b,
+            &rows,
+            mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Solid),
+            16,
+        );
+        let painted = mat([0.5; 3], 0.32, 0.84, Kind::Paint);
+        for s in [-1.0f32, 1.0] {
+            let c = (vec3(0.60, 0.93, 0.94) + b.mirror) * vec3(1.0, s, 1.0);
+            m.rounded(vec3(0.075, 0.105, 0.065), 0.05, painted, 5, |p| c + p);
+        }
+        for k in 0..4 {
+            let start = m.vertices.len();
+            simple_wheel(&mut m);
+            for v in m.vertices[start..].as_chunks_mut::<STRIDE>().0 {
+                v[12] = (k + 1) as f32;
+            }
+        }
+        Self { mesh: m }
+    }
+}
+
+/// Wheel with few triangles, its outer face towards +y.
+fn simple_wheel(m: &mut Mesh) {
+    let rubber = mat([0.017, 0.017, 0.018], 0.82, 0.0, Kind::Wheel);
+    let alloy = mat([0.42, 0.43, 0.45], 0.36, 0.85, Kind::Wheel);
+    let gloss = mat([0.035, 0.037, 0.042], 0.28, 0.6, Kind::Wheel);
+    let r = WHEEL_RADIUS;
+    m.revolve(
+        &[
+            vec2(0.236, -0.10),
+            vec2(0.30, -0.1125),
+            vec2(r, -0.085),
+            vec2(r, 0.085),
+            vec2(0.30, 0.1125),
+            vec2(0.236, 0.10),
+        ],
+        28,
+        rubber,
+        true,
+    );
+    m.revolve(
+        &[vec2(0.238, 0.098), vec2(0.215, 0.03), vec2(0.001, 0.025)],
+        28,
+        gloss,
+        true,
+    );
+    for k in 0..5 {
+        let (s, c) = (k as f32 / 5.0 * TAU + 0.31).sin_cos();
+        let (along, across) = (vec3(c, 0.0, s), vec3(-s, 0.0, c));
+        let at = |q: f32, w: f32, y: f32| along * q + across * w + Vec3::Y * y;
+        m.quad(
+            [
+                at(0.0, -0.045, 0.062),
+                at(0.232, -0.028, 0.092),
+                at(0.232, 0.028, 0.092),
+                at(0.0, 0.045, 0.062),
+            ],
+            alloy,
+        );
     }
 }
 
@@ -173,7 +249,7 @@ impl Mesh {
     }
 
     /// Box with rounded edges, passed through `map` so it can be bent or placed.
-    fn rounded(
+    pub fn rounded(
         &mut self,
         half: Vec3,
         radius: f32,
@@ -203,7 +279,7 @@ impl Mesh {
         }
     }
 
-    fn block(&mut self, center: Vec3, half: Vec3, radius: f32, m: Mat) {
+    pub fn block(&mut self, center: Vec3, half: Vec3, radius: f32, m: Mat) {
         self.rounded(half, radius, m, 6, |p| p + center)
     }
 
@@ -218,7 +294,30 @@ impl Mesh {
         });
     }
 
-    fn tube(&mut self, a: Vec3, b: Vec3, ra: f32, rb: f32, m: Mat) {
+    /// Revolves (radius, z) segments about the z axis.
+    pub fn revolve_up(&mut self, profile: &[Vec2], segments: usize, m: Mat) {
+        self.grid(profile.len(), segments, true, false, m, |r, c| {
+            let (s, k) = (c as f32 / segments as f32 * TAU).sin_cos();
+            (
+                vec3(profile[r].x * k, profile[r].x * s, profile[r].y),
+                [0.0; 2],
+            )
+        });
+    }
+
+    pub fn quad(&mut self, p: [Vec3; 4], m: Mat) {
+        self.grid(2, 2, false, false, m, |r, c| (p[[c, 3 - c][r]], [0.0; 2]));
+    }
+
+    pub fn ball(&mut self, center: Vec3, half: Vec3, m: Mat) {
+        self.grid(11, 16, true, true, m, |r, q| {
+            let (t, p) = (r as f32 / 10.0 * PI, q as f32 / 16.0 * TAU);
+            let d = vec3(t.sin() * p.cos(), t.sin() * p.sin(), t.cos());
+            (center + d * half, [0.0; 2])
+        });
+    }
+
+    pub fn tube(&mut self, a: Vec3, b: Vec3, ra: f32, rb: f32, m: Mat) {
         let axis = (b - a).normalize();
         let u = axis.any_orthonormal_vector();
         let v = axis.cross(u);
@@ -386,8 +485,14 @@ fn body_point(rows: &[(f32, [Vec3; RIBS])], u: f32, v: f32) -> (Vec3, f32) {
     (p, x)
 }
 
-fn shell(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
-    let (du, dv) = (4, 5);
+/// `fine` is the number of steps between control points along and around the body.
+fn shell(
+    m: &mut Mesh,
+    b: &Body,
+    rows: &[(f32, [Vec3; RIBS])],
+    paint: [f32; 3],
+    [du, dv]: [usize; 2],
+) {
     let period = 2 * (RIBS - 1);
     let paint = mat(paint, 0.32, 0.84, Kind::Body);
     let start = m.vertices.len();
@@ -426,7 +531,8 @@ fn shell(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) 
     }
 }
 
-fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
+/// Lips and liners of the wheel openings.
+fn arches(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], lip: Mat, steps: usize) {
     // Nearest body-side width at a side-view position, used to seat the arch lips.
     let side: Vec<Vec3> = (0..rows.len() * 4 - 3)
         .flat_map(|u| (6..50).map(move |v| (u, v)))
@@ -444,16 +550,12 @@ fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3
         }
         if total > 1e-4 { sum / total } else { 0.86 }
     };
-    let trim = mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Solid);
     let liner = mat([0.008, 0.008, 0.009], 0.95, 0.0, Kind::Cabin);
-    let painted = mat(paint, 0.32, 0.84, Kind::Paint);
-    // Vehicles with cladding get dark arch lips.
-    let lip = if b.look[11][2] > 0.0 { trim } else { painted };
     for axle in b.axle {
-        let edge: Vec<(f32, f32, f32)> = (0..=48)
+        let edge: Vec<(f32, f32, f32)> = (0..=steps)
             .map(|k| {
                 let r = b.arch + 0.001;
-                let a = mix(-0.28, PI + 0.28, k as f32 / 48.0);
+                let a = mix(-0.28, PI + 0.28, k as f32 / steps as f32);
                 let (x, z) = (axle + r * a.cos(), b.wheel_radius + r * a.sin());
                 (x, z, width(x, z))
             })
@@ -484,6 +586,19 @@ fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3
             });
         }
     }
+}
+
+fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
+    let trim = mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Solid);
+    let painted = mat(paint, 0.32, 0.84, Kind::Paint);
+    // Vehicles with cladding get dark arch lips.
+    arches(
+        m,
+        b,
+        rows,
+        if b.look[11][2] > 0.0 { trim } else { painted },
+        48,
+    );
     let glass = mat([0.02, 0.025, 0.03], 0.05, 0.0, Kind::Solid);
     for s in [-1.0f32, 1.0] {
         let at = |x: f32, y: f32, z: f32| (vec3(x, y, z) + b.mirror) * vec3(1.0, s, 1.0);
@@ -1071,8 +1186,8 @@ mod tests {
     #[test]
     fn geometry_is_finite_and_indexed() {
         check(&Library::new().mesh);
-        for kind in VehicleKind::ALL {
-            let b = Body::of(kind);
+        check(&Parked::new(Body::of(VehicleKind::Sedan)).mesh);
+        for (kind, b) in Body::all() {
             let car = Car::new(b, [0.4; 3]);
             check(&car.mesh);
             for v in car.mesh.vertices.as_chunks::<STRIDE>().0 {
@@ -1094,8 +1209,7 @@ mod tests {
 
     #[test]
     fn shoulders_stay_below_the_roof_and_bonnet_edges() {
-        for kind in VehicleKind::ALL {
-            let b = Body::of(kind);
+        for (kind, b) in Body::all() {
             // The nose curls under on purpose; everywhere else an overlap would fold the skin.
             for k in 0..=400 {
                 let x = mix(b.ends[0], 1.5, k as f32 / 400.0);
@@ -1107,8 +1221,7 @@ mod tests {
 
     #[test]
     fn body_covers_the_tyres() {
-        for kind in VehicleKind::ALL {
-            let b = Body::of(kind);
+        for (kind, b) in Body::all() {
             let rows = stations(b);
             let widest = |x: f32| {
                 (0..rows.len() * 4 - 3)
@@ -1118,7 +1231,7 @@ mod tests {
                     .map(|p| p.y)
                     .fold(0.0, f32::max)
             };
-            let tyre = 0.5 * b.track + 0.1125 * Body::tyre(kind);
+            let tyre = 0.5 * b.track + 0.1125 * Body::tyre(b.listed.wheel_width_m);
             for axle in b.axle {
                 assert!(widest(axle) > tyre, "{kind:?}: {} {tyre}", widest(axle));
             }

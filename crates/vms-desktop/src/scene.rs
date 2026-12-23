@@ -2,11 +2,13 @@
 //! The scene is rendered offscreen with its own depth buffer and shown as an egui image.
 mod body;
 mod gpu;
+mod map;
 mod mesh;
 mod other;
 mod pose;
 mod road;
 mod surface;
+mod things;
 
 use body::Body;
 use eframe::{egui, egui_wgpu::RenderState};
@@ -67,7 +69,7 @@ struct Framing {
 
 impl Framing {
     fn new(params: &Params) -> Self {
-        let b = Body::of(params.vehicle_kind());
+        let b = Body::for_params(params);
         let (front, rear) = (params.a_m as f32, -params.b_m as f32);
         let (nose, tail) = (b.fit(b.nose, front, rear), b.fit(b.tail, front, rear));
         Self {
@@ -163,7 +165,13 @@ pub struct Scene {
     pub precipitation: bool,
     actors: Vec<Actor>,
     sensor: Option<Sensor>,
+    /// Shown map, kept to notice changes.
+    map: Option<vms_lab::map::Map>,
 }
+
+/// Longest distance of the camera from the vehicle, m. A map needs a wider look around.
+const FARTHEST: f32 = 60.0;
+const FARTHEST_ON_MAP: f32 = 240.0;
 
 impl Scene {
     /// Without a wgpu render state the scene only fills its rectangle with a flat colour.
@@ -190,6 +198,31 @@ impl Scene {
             precipitation: true,
             actors: Vec::new(),
             sensor: None,
+            map: None,
+        }
+    }
+
+    /// Roads and fixed obstacles around the vehicle, in the coordinates of the simulation, or none.
+    /// Call it once after `prepare` and after an edit. An unchanged map costs only a comparison, and
+    /// a map that is not valid is not drawn.
+    pub fn set_map(&mut self, map: Option<&vms_lab::map::Map>) {
+        let map = map.filter(|m| m.validate().is_ok());
+        if self.map.as_ref() == map {
+            return;
+        }
+        self.map = map.cloned();
+        self.camera.distance = self.camera.distance.min(self.farthest());
+        if let Some(gpu) = &mut self.gpu {
+            upload(&mut gpu.renderer, &gpu.state.device, map);
+            gpu.drawn = None;
+        }
+    }
+
+    fn farthest(&self) -> f32 {
+        if self.map.is_some() {
+            FARTHEST_ON_MAP
+        } else {
+            FARTHEST
         }
     }
 
@@ -256,19 +289,23 @@ impl Scene {
         let room = if table.is_some() { 1.0 } else { 7.0 };
         self.open = steered || low.min(-high) < -room;
         self.road = table.and_then(|table| {
-            let width = p.vehicle_kind().size().wheel_width_m;
+            let width = p.vehicle_size().wheel_width_m;
             road::Road::new(p, table, samples, width, self.open)
         });
         self.divide = surface::Divide::new(case, samples);
         self.schematic_grip = self.divide.as_ref().is_some_and(|d| !d.exact);
-        let trail = surface::Trail::new(p, samples, p.vehicle_kind().size().wheel_width_m);
+        let trail = surface::Trail::new(p, samples, p.vehicle_size().wheel_width_m);
         if let Some(gpu) = &mut self.gpu {
             gpu.renderer.set_road(&gpu.state.device, self.road.as_ref());
             gpu.renderer.set_trail(&gpu.state.device, &trail);
             gpu.drawn = None;
         }
         self.trail = Some(trail);
-        self.band = strip(p, &u.road, &samples[0].state, steered);
+        let Some(first) = samples.first() else {
+            self.band = (-2.2, 2.2);
+            return;
+        };
+        self.band = strip(p, &u.road, &first.state, steered);
         if self.open && u.road.track == Track::Both {
             // The model's bump has no lateral end, so the drawn one spans the whole path.
             let margin = 4.0 + 0.05 * (high - low);
@@ -415,7 +452,8 @@ impl Scene {
     fn pose(&self, case: &Case, sample: &Sample) -> Pose {
         let road = self.road.as_ref();
         Pose {
-            open: self.open,
+            // The scenery beside the straight road would stand on the roads of a map.
+            open: self.open || self.map.is_some(),
             highest: road.map_or(0.0, |r| r.highest),
             area: road.map_or([0.0; 4], |r| r.area),
             blend: road.map_or(0.0, |r| r.blend),
@@ -425,6 +463,7 @@ impl Scene {
 
     fn moment(&self, case: &Case, sample: &Sample, v: &Pose, aspect: f32) -> Drawn {
         let mut frame = pose::frame(v, &self.camera, aspect);
+        frame.road.w = f32::from(u8::from(self.map.is_some()));
         let covers = surface::covers(case, sample.time_s);
         // The sky follows the road only when both sides agree; split friction is a test track.
         let [wet, snow, _] = std::array::from_fn(|k| covers[0][k].min(covers[1][k]));
@@ -503,10 +542,11 @@ impl Scene {
         }
         if response.hovered() {
             let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+            let most = self.farthest();
             if scroll != 0.0 {
-                self.camera.zoom(scroll);
+                self.camera.zoom(scroll, most);
             } else if pinch != 1.0 {
-                self.camera.zoom(pinch.ln() / 0.0016);
+                self.camera.zoom(pinch.ln() / 0.0016, most);
             }
         }
         clicked
@@ -521,6 +561,16 @@ fn paint(kind: VehicleKind) -> [f32; 3] {
 /// Paint of the other vehicles, unlike any simulated one.
 const OTHER_PAINT: [f32; 3] = [0.62, 0.36, 0.015];
 
+/// Prepares a valid map for drawing, or removes the last one.
+fn upload(renderer: &mut gpu::Renderer, device: &wgpu::Device, map: Option<&vms_lab::map::Map>) {
+    let layout = map.map(map::Layout::new);
+    let place = layout.as_ref().zip(map);
+    renderer.set_map(
+        device,
+        place.map(|(layout, map)| (layout, &map.obstacles[..])),
+    );
+}
+
 fn draw(
     renderer: &mut gpu::Renderer,
     device: &wgpu::Device,
@@ -529,8 +579,8 @@ fn draw(
     now: &Drawn,
     road: Option<&road::Road>,
 ) {
-    let kind = case.params.vehicle_kind();
-    renderer.set_vehicle(device, kind, paint(kind));
+    let color = paint(case.params.vehicle_kind());
+    renderer.set_vehicle(device, Body::for_params(&case.params), color);
     let kinds: Vec<_> = now.actors.iter().map(|a| a.0).collect();
     renderer.set_others(device, &kinds, OTHER_PAINT);
     let moving = gpu::Moving {
@@ -574,11 +624,10 @@ fn strip(params: &Params, road: &Road, state: &State, steered: bool) -> (f32, f3
 fn vehicle(case: &Case, sample: &Sample, band: (f32, f32)) -> Pose {
     let (params, road, state) = (&case.params, &case.input.road, &sample.state);
     let four = |start: usize| std::array::from_fn(|k| state[start + k] as f32);
-    let kind = params.vehicle_kind();
     let (right, left) = band;
     Pose {
-        body: Body::of(kind),
-        tyre: Body::tyre(kind),
+        body: Body::for_params(params),
+        tyre: Body::tyre(params.vehicle_size().wheel_width_m),
         open: false,
         highest: 0.0,
         area: [0.0; 4],
@@ -650,6 +699,7 @@ mod tests {
         let (device, queue) = gpu;
         renderer.set_road(device, scene.road.as_ref());
         renderer.set_trail(device, scene.trail.as_ref().unwrap());
+        upload(renderer, device, scene.map.as_ref());
         renderer.resize(device, [w, h]);
         let v = scene.pose(case, sample);
         let now = scene.moment(case, sample, &v, w as f32 / h as f32);
@@ -1171,6 +1221,46 @@ mod tests {
         assert!((scene.camera.distance - start.distance).abs() < 1e-4);
     }
 
+    /// The body of the reference vehicle as drawn, without its mirrors.
+    #[test]
+    fn the_reference_vehicle_has_its_listed_size() {
+        let params = vms_vehicle::ioniq5();
+        let size = params.vehicle_size();
+        let b = Body::for_params(&params);
+        assert!(!std::ptr::eq(b, Body::of(params.vehicle_kind())));
+        let car = mesh::Car::new(b, [0.4; 3]);
+        let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for &k in &car.mesh.indices[car.shell.start as usize..car.shell.end as usize] {
+            let v = &car.mesh.vertices[k as usize * mesh::STRIDE..];
+            let p = vec3(
+                b.fit(v[0], params.a_m as f32, -params.b_m as f32),
+                v[1],
+                v[2],
+            );
+            (low, high) = (low.min(p), high.max(p));
+        }
+        for (drawn, listed) in [
+            (high.x - low.x, size.length_m),
+            (high.y - low.y, size.width_m),
+            (high.z, size.height_m),
+            (b.axle[0] - b.axle[1], size.wheelbase_m),
+            (b.track, size.track_m),
+            (b.wheel_radius, size.wheel_radius_m),
+        ] {
+            eprintln!("{drawn:.4} m drawn, {listed:.4} m listed");
+            assert!(
+                (drawn / listed as f32 - 1.0).abs() < 0.01,
+                "{drawn} {listed}"
+            );
+        }
+        // Another vehicle returns to the shared body of its kind.
+        let plain = Design::standard(params.vehicle_kind()).params();
+        assert!(std::ptr::eq(
+            Body::for_params(&plain),
+            Body::of(plain.vehicle_kind())
+        ));
+    }
+
     /// Case with a road table made of the given components.
     fn uneven(components: &str, controls: &str) -> Case {
         let text = include_str!("../../../examples/full/contact.json");
@@ -1181,6 +1271,263 @@ mod tests {
     }
     const HOLE: &str = r#"[{"kind":"trapezoid","start_m":2,"rise_m":0.65,"plateau_m":1.2,"fall_m":0.65,"heights_m":[-0.12,-0.12]}]"#;
     const LEFT_UP: &str = r#"[{"kind":"trapezoid","start_m":2,"rise_m":0.65,"plateau_m":0.6,"fall_m":0.65,"heights_m":[0.085,-0.035]}]"#;
+
+    /// Town with a junction, a bend, a one-way street and every kind of obstacle.
+    fn town() -> vms_lab::map::Map {
+        use vms_lab::map::{Obstacle, ObstacleKind};
+        let bend: Vec<_> = (0..=20)
+            .map(|k| f64::from(k) * std::f64::consts::FRAC_PI_2 / 20.0)
+            .map(|a| [90.0 + 30.0 * a.sin(), 30.0 - 30.0 * a.cos()])
+            .chain([[120.0, 120.0]])
+            .collect();
+        let main: Vec<_> = [[-60.0, 0.0]].into_iter().chain(bend).collect();
+        let mut town = map::tests::map(vec![
+            map::tests::road("main", &main, 4, false),
+            map::tests::road("cross", &[[35.0, -90.0], [35.0, 90.0]], 2, false),
+            map::tests::road(
+                "one",
+                &[[-20.0, 0.0], [-20.0, 60.0], [120.0, 70.0]],
+                1,
+                true,
+            ),
+            map::tests::road("two", &[[35.0, -45.0], [140.0, -80.0]], 3, true),
+        ]);
+        town.obstacles = [
+            (ObstacleKind::Box, [16.0, 6.0], 20.0),
+            (ObstacleKind::Cone, [12.0, -3.4], 0.0),
+            (ObstacleKind::Barrier, [22.0, -7.8], 0.0),
+            (ObstacleKind::Car, [24.0, 1.9], 180.0),
+            (ObstacleKind::Car, [33.0, 18.0], -90.0),
+            (ObstacleKind::Pedestrian, [27.0, -5.0], 90.0),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(k, (kind, at, yaw))| {
+            let mut o = Obstacle::new(format!("o{k}"), kind, at);
+            o.yaw_deg = yaw;
+            o
+        })
+        .collect();
+        town.validate().unwrap();
+        town
+    }
+
+    /// Before a run there is one state at time zero, or none at all.
+    #[test]
+    fn a_single_state_is_enough_to_prepare() {
+        let mut split = scenario("split-brake", VehicleKind::Sedan);
+        split.input.road.track = Track::Left;
+        let mut steered = Case::default();
+        steered.input.controls.front_steer_deg = 3.0;
+        steered.input.road.track = Track::Right;
+        for case in [Case::default(), split, steered, uneven(LEFT_UP, "{}")] {
+            for count in [1, 0] {
+                let (mut scene, samples) = ready(&case);
+                scene.prepare(&case, &samples[..count]);
+                scene.set_map(Some(&town()));
+                let v = scene.pose(&case, &samples[0]);
+                let now = scene.moment(&case, &samples[0], &v, 1.6);
+                assert!(now.frame.view_proj.is_finite());
+                assert!(scene.band.0 < scene.band.1);
+            }
+        }
+    }
+
+    #[test]
+    fn a_map_opens_the_ground_and_a_broken_one_is_not_shown() {
+        let case = Case::default();
+        let (mut scene, samples) = ready(&case);
+        let open = |scene: &Scene| scene.pose(&case, &samples[0]).open;
+        assert!(!open(&scene));
+        scene.set_map(Some(&town()));
+        assert!(open(&scene) && scene.map.is_some());
+        scene.camera.zoom(-1e5, scene.farthest());
+        assert_eq!(scene.camera.distance, FARTHEST_ON_MAP);
+        let mut broken = town();
+        broken.obstacles[0].position_m[0] = f64::NAN;
+        scene.set_map(Some(&broken));
+        assert!(!open(&scene) && scene.map.is_none());
+        assert_eq!(scene.camera.distance, FARTHEST);
+    }
+
+    #[test]
+    fn pictures_show_the_roads_and_obstacles_of_a_map() {
+        let Some(gpu) = device() else {
+            eprintln!("no graphics adapter: skipped");
+            return;
+        };
+        let size = [400, 400];
+        let mut renderer = gpu::Renderer::new(&gpu.0);
+        let case = Case::default();
+        let (mut scene, samples) = ready(&case);
+        let before = picture(&gpu, &mut renderer, &scene, &case, &samples[0], size);
+        // Straight down on the junction, 100 m wide
+        scene.set_view(View::Top);
+        scene.camera.target = vec3(35.0, 0.0, 0.0);
+        scene.camera.distance = 50.0 / (0.5 * scene.camera.fov).tan();
+        let mut shoot =
+            |scene: &Scene| picture(&gpu, &mut renderer, scene, &case, &samples[0], size);
+        let mut town = town();
+        let obstacles = std::mem::take(&mut town.obstacles);
+        scene.set_map(Some(&town));
+        let roads = shoot(&scene);
+        assert!(roads == shoot(&scene), "not repeatable");
+        // Colour around a place in the world, from a square of 0.75 m
+        let at = |p: &[u8], x: f32, y: f32| {
+            let (c, r) = ((x - 35.0) / 100.0 + 0.5, 0.5 - y / 100.0);
+            mean(p, size, [c - 0.004, c + 0.004], [r - 0.004, r + 0.004])
+        };
+        let green = |c: [f32; 3]| c[1] > c[0] + 8.0 && c[1] > c[2] + 20.0;
+        let grey = |c: [f32; 3]| (c[1] - c[0]).abs() < 8.0 && (c[1] - c[2]).abs() < 12.0;
+        for (x, y) in [
+            (20.0, 2.0),
+            (20.0, -5.0),
+            (35.0, 0.0),
+            (33.0, 30.0),
+            (37.0, -30.0),
+            (60.0, 1.7),
+        ] {
+            assert!(
+                grey(at(&roads, x, y)),
+                "road {x} {y} {:?}",
+                at(&roads, x, y)
+            );
+        }
+        for (x, y) in [(20.0, 12.0), (50.0, 20.0), (20.0, -20.0), (45.0, 40.0)] {
+            assert!(
+                green(at(&roads, x, y)),
+                "grass {x} {y} {:?}",
+                at(&roads, x, y)
+            );
+        }
+        // Yellow between the directions, but not inside the junction
+        let yellow = |c: [f32; 3]| c[0] > c[2] + 25.0;
+        assert!(yellow(at(&roads, 60.0, 0.0)), "{:?}", at(&roads, 60.0, 0.0));
+        assert!(!yellow(at(&roads, 35.0, 0.0)));
+
+        town.obstacles = obstacles;
+        scene.set_map(Some(&town));
+        let full = shoot(&scene);
+        let apart = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>();
+        for o in &town.obstacles {
+            let [x, y] = o.position_m.map(|v| v as f32);
+            let change = apart(at(&full, x, y), at(&roads, x, y));
+            assert!(change > 12.0, "{:?} {change}", o.kind);
+        }
+        // The map leaves nothing behind.
+        scene.set_map(None);
+        scene.set_view(View::Orbit);
+        assert!(shoot(&scene) == before);
+    }
+
+    /// Pictures of a map and the reference vehicle: set VMS_SCENE_OUT to an existing folder.
+    #[test]
+    #[ignore = "writes pictures"]
+    fn save_map() {
+        let out = std::path::PathBuf::from(std::env::var_os("VMS_SCENE_OUT").unwrap());
+        let gpu = device().unwrap();
+        let mut renderer = gpu::Renderer::new(&gpu.0);
+        let size = [1280, 720];
+        let reference = Case {
+            params: vms_vehicle::ioniq5(),
+            ..Case::default()
+        };
+        let mut shoot = |name: &str, scene: &Scene, case: &Case, sample: &Sample| {
+            let pixels = picture(&gpu, &mut renderer, scene, case, sample, size);
+            save(&out.join(format!("{name}.png")), size, &pixels);
+        };
+        for (look, mu) in [("dry", 0.95), ("wet", 0.6), ("snow", 0.3), ("ice", 0.15)] {
+            let case = with_mu(reference.clone(), mu);
+            let (mut scene, samples) = ready(&case);
+            scene.set_map(Some(&town()));
+            scene.set_view(View::Chase);
+            shoot(&format!("map-{look}-chase"), &scene, &case, &samples[0]);
+            scene.camera.distance = 45.0;
+            scene.camera.elevation = 0.55;
+            scene.camera.target.x = 25.0;
+            shoot(&format!("map-{look}-high"), &scene, &case, &samples[0]);
+        }
+        let (mut scene, samples) = ready(&reference);
+        for (tag, azimuth, elevation, distance) in [
+            ("front", 0.55, 0.12, 7.4),
+            ("side", -std::f32::consts::FRAC_PI_2, 0.04, 11.0),
+            ("rear", 2.5, 0.16, 7.4),
+            ("nose", 0.0, 0.08, 8.0),
+            ("tail", std::f32::consts::PI, 0.08, 8.0),
+            ("above", 0.6, 0.7, 9.0),
+        ] {
+            scene.set_view(View::Orbit);
+            scene.camera.azimuth = azimuth;
+            scene.camera.elevation = elevation;
+            scene.camera.distance = distance;
+            shoot(&format!("cuv-{tag}"), &scene, &reference, &samples[0]);
+        }
+        scene.set_map(Some(&town()));
+        scene.set_view(View::Top);
+        scene.camera.distance = 200.0;
+        scene.camera.target = vec3(35.0, 0.0, 0.0);
+        shoot("map-top", &scene, &reference, &samples[0]);
+        for (k, o) in town().obstacles.iter().enumerate() {
+            scene.set_view(View::Orbit);
+            let [x, y] = o.position_m.map(|v| v as f32);
+            scene.camera.target = vec3(x, y, 0.45 * o.size_m[2] as f32);
+            scene.camera.elevation = 0.25;
+            scene.camera.distance = 5.0 + 1.2 * o.size_m[0] as f32;
+            shoot(&format!("thing-{k}"), &scene, &reference, &samples[0]);
+        }
+    }
+
+    /// The largest map the format allows, compared with no map at all.
+    #[test]
+    #[ignore = "measures the graphics card"]
+    fn time_maps() {
+        let (device, queue) = device().unwrap();
+        let mut renderer = gpu::Renderer::new(&device);
+        renderer.resize(&device, [1500, 900]);
+        let case = Case::default();
+        let (mut scene, samples) = ready(&case);
+        renderer.set_trail(&device, scene.trail.as_ref().unwrap());
+        for (name, map) in [
+            ("none", None),
+            ("town", Some(town())),
+            ("largest", Some(map::tests::largest())),
+        ] {
+            let start = std::time::Instant::now();
+            scene.set_map(map.as_ref());
+            let copied = start.elapsed();
+            upload(&mut renderer, &device, scene.map.as_ref());
+            let built = start.elapsed() - copied;
+            let start = std::time::Instant::now();
+            scene.set_map(map.as_ref());
+            let same = start.elapsed();
+            for (view, distance) in [(View::Chase, 7.6), (View::Top, 200.0)] {
+                scene.set_view(view);
+                scene.camera.distance = distance;
+                let mut times: Vec<[f64; 2]> = (0..140)
+                    .map(|_| {
+                        let start = std::time::Instant::now();
+                        let ms = |s: std::time::Instant| s.elapsed().as_secs_f64() * 1e3;
+                        let v = scene.pose(&case, &samples[0]);
+                        let now = scene.moment(&case, &samples[0], &v, 1500.0 / 900.0);
+                        draw(&mut renderer, &device, &queue, &case, &now, None);
+                        let cpu = ms(start);
+                        let _ = device.poll(wgpu::Maintain::Wait);
+                        [cpu, ms(start)]
+                    })
+                    .skip(40)
+                    .collect();
+                let mut middle = |k: usize| {
+                    times.sort_by(|a, b| a[k].total_cmp(&b[k]));
+                    times[times.len() / 2][k]
+                };
+                eprintln!(
+                    "{name} {view:?}: processor {:.2} ms, picture {:.2} ms; validated {copied:?}, built {built:?}, unchanged {same:?}",
+                    middle(0),
+                    middle(1)
+                );
+            }
+        }
+    }
 
     fn ready(case: &Case) -> (Scene, Vec<Sample>) {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());

@@ -153,6 +153,7 @@ pub struct Job {
     pub pressure: Arc<AtomicBool>,
     pub progress: Arc<Mutex<Progress>>,
     pub batch: bool,
+    pub preview: bool,
 }
 
 impl Job {
@@ -187,6 +188,7 @@ impl Job {
             pressure: pressure.clone(),
             progress: progress.clone(),
             batch,
+            preview: matches!(job, Request::Preview),
         };
         let root = root.to_owned();
         let ctx = ctx.clone();
@@ -332,7 +334,7 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
             let doc: Header = serde_json::from_slice(&bytes).ok()?;
             if !matches!(
                 doc.model.as_str(),
-                full::MODEL | full::EXTENDED | full::DRIVING | full::AERO
+                full::MODEL | full::EXTENDED | full::DRIVING | full::AERO | full::REFERENCE
             ) || doc.status != "succeeded"
                 || doc.run_id != id
             {

@@ -1,0 +1,172 @@
+use vms_lab::map::*;
+
+fn origin() -> Origin {
+    Origin {
+        lat_deg: 0.,
+        lon_deg: 0.,
+        heading_deg: 90.,
+    }
+}
+fn near(a: f64, b: f64) {
+    assert!((a - b).abs() < 1e-7, "{a} != {b}");
+}
+
+#[test]
+fn zero_is_a_real_coordinate_and_positive_y_is_left() {
+    let o = origin();
+    assert_eq!(o.to_local([0., 0.]).unwrap(), [0., 0.]);
+    let [x, y] = o.to_local([0., 0.001]).unwrap();
+    near(x, 111.3194907876);
+    near(y, 0.);
+    let [x, y] = o.to_local([0.001, 0.]).unwrap();
+    near(x, 0.);
+    near(y, 110.574275816);
+    assert!(o.to_local([0., 180.]).is_err());
+    assert!(o.to_local([0., 1.]).is_err());
+    assert!(o.to_geo([0., f64::NAN]).is_err());
+}
+
+#[test]
+fn ellipsoid_roundtrip_crosses_antimeridian() {
+    for (lat_deg, lon_deg) in [(37.5, 127.), (0., 179.99), (-70., -179.99), (89.99, 90.)] {
+        for heading_deg in [0., 90., -120.] {
+            let o = Origin {
+                lat_deg,
+                lon_deg,
+                heading_deg,
+            };
+            let [x, y] = o.to_local(o.to_geo([15_000., -19_000.]).unwrap()).unwrap();
+            near(x, 15_000.);
+            near(y, -19_000.);
+        }
+    }
+}
+
+const XML: &str = r#"<?xml version="1.0"?>
+<osm version="0.6">
+  <way id="44"><nd ref="1"/><nd ref="2"/><tag k="highway" v="footway"/></way>
+  <way id="45"><nd ref="1"/><nd ref="4"/><nd ref="2"/><tag k="highway" v="residential"/></way>
+  <way id="46"><nd ref="1"/><nd ref="1"/><tag k="highway" v="residential"/></way>
+  <way id="47"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/>
+    <tag k="name" v="길 &amp; 도로"/><tag k="oneway" v="-1"/>
+    <tag k="width" v="7.5 m"/><tag k="lanes" v="2"/>
+  </way>
+  <node id="1" lat="0" lon="0.001"/>
+  <node id="2" lat="0" lon="0"/>
+</osm>"#;
+
+#[test]
+fn xml_preserves_tags_reverses_and_counts_missing_ways() {
+    let map = import_osm(XML.as_bytes(), None).unwrap();
+    assert_eq!(map.origin, Some(origin()));
+    assert_eq!(map.roads.len(), 1);
+    let r = &map.roads[0];
+    assert_eq!(r.id, "osm-47");
+    assert_eq!(r.name, "길 & 도로");
+    assert_eq!(r.width_m, 7.5);
+    assert_eq!(r.lanes, 2);
+    assert!(r.one_way);
+    assert_eq!(r.centerline[0], [0., 0.]);
+    near(r.centerline[1][0], 111.3194907876);
+    let m = map.osm.as_ref().unwrap();
+    assert_eq!(
+        (
+            m.ways_seen,
+            m.skipped_non_road,
+            m.skipped_incomplete,
+            m.skipped_degenerate,
+            m.inferred_width,
+            m.inferred_lanes
+        ),
+        (4, 1, 1, 1, 0, 0)
+    );
+    assert_eq!(m.attribution, OSM_ATTRIBUTION);
+    let restored: Map = serde_json::from_slice(&serde_json::to_vec(&map).unwrap()).unwrap();
+    assert_eq!(map, restored);
+    restored.validate().unwrap();
+}
+
+#[test]
+fn overpass_geom_and_references_match_and_null_is_no_shortcut() {
+    let json=br#"{"elements":[
+      {"type":"way","id":3,"geometry":[{"lat":0,"lon":0},null,{"lat":0,"lon":0.001}],"tags":{"highway":"residential"}},
+      {"type":"way","id":4,"geometry":[{"lat":0,"lon":0},{"lat":0,"lon":0.001}],"tags":{"highway":"residential"}},
+      {"type":"way","id":5,"nodes":[1,2],"tags":{"highway":"residential"}},
+      {"type":"node","id":1,"lat":0,"lon":0},{"type":"node","id":2,"lat":0,"lon":0.001} 
+    ]}"#;
+    let map = import_osm(
+        json,
+        Some(Origin {
+            heading_deg: 0.,
+            ..origin()
+        }),
+    )
+    .unwrap();
+    assert_eq!(map.roads.len(), 2);
+    assert_eq!(map.roads[0].centerline, map.roads[1].centerline);
+    near(map.roads[0].centerline[1][1], -111.3194907876);
+    let m = map.osm.unwrap();
+    assert_eq!(
+        (m.skipped_incomplete, m.inferred_lanes, m.inferred_width),
+        (1, 2, 2)
+    );
+}
+
+#[test]
+fn alignment_moves_everything_and_failed_change_is_atomic() {
+    let mut map = import_osm(XML.as_bytes(), None).unwrap();
+    map.obstacles
+        .push(Obstacle::new("o".into(), ObstacleKind::Box, [25., 1.]));
+    let p = origin().to_geo([25., 1.]).unwrap();
+    map.align_road(0, 1, true).unwrap();
+    let new = map.origin.unwrap();
+    near(new.heading_deg, -90.);
+    near(map.roads[0].centerline[1][0], 0.);
+    near(map.obstacles[0].yaw_deg.abs(), 180.);
+    near(map.obstacles[0].position_m[1], -1.);
+    near(new.to_geo(map.obstacles[0].position_m).unwrap()[1], p[1]);
+    let saved = map.clone();
+    assert!(
+        map.reanchor(Origin {
+            lat_deg: 45.,
+            ..origin()
+        })
+        .is_err()
+    );
+    assert_eq!(map, saved);
+    map.reanchor(origin()).unwrap();
+    near(map.obstacles[0].position_m[0], 25.);
+    near(map.obstacles[0].yaw_deg, 0.);
+}
+
+#[test]
+fn manual_sample_and_strict_validation() {
+    let mut m = Map::sample();
+    m.validate().unwrap();
+    m.align_road(1, 0, false).unwrap();
+    assert_eq!(m.origin, None);
+    near(m.obstacles[0].yaw_deg, -90.);
+    m.reanchor(origin()).unwrap();
+    assert_eq!(m.origin, Some(origin()));
+    m.obstacles[0].size_m[0] = f64::INFINITY;
+    assert!(m.validate().is_err());
+    let mut m = Map::sample();
+    m.roads[0].id = m.obstacles[0].id.clone();
+    assert!(m.validate().is_err());
+    assert!(serde_json::from_str::<Map>(r#"{"roads":[],"obstacles":[],"unknown":0}"#).is_err());
+}
+
+#[test]
+fn malformed_or_partial_exports_fail() {
+    for s in [
+        XML.replace("</osm>", ""),
+        XML.replace("</osm>", "<remark>timeout</remark></osm>"),
+        XML.replace("<osm version", "<!DOCTYPE osm><osm version"),
+        XML.replace("lat=\"0\"", "lat=\"NaN\""),
+        XML.replace("id=\"2\"", "id=\"1\""),
+        XML.replace("ref=\"2\"", "ref=\"200\""),
+        r#"{"remark":"timeout","elements":[]}"#.into(),
+    ] {
+        assert!(import_osm(s.as_bytes(), None).is_err(), "{s}");
+    }
+}

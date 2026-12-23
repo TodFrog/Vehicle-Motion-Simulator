@@ -256,7 +256,8 @@ pub fn load_trace_with_warning(root: &Path, id: &str) -> Result<(Case, Vec<Sampl
         .map_err(Error::integrity)?;
     let previous = (version == "0.2.0" && case.model() == MODEL)
         || (version == "0.3.0" && matches!(case.model(), MODEL | EXTENDED))
-        || (version == "0.4.0" && matches!(case.model(), MODEL | EXTENDED | DRIVING));
+        || (version == "0.4.0" && matches!(case.model(), MODEL | EXTENDED | DRIVING))
+        || (version == "0.5.0" && matches!(case.model(), MODEL | EXTENDED | DRIVING | AERO));
     if !(previous || version == APP_VERSION)
         || plan["model"] != case.model()
         || plan["plan_hash"] != case.hash_for(&version)

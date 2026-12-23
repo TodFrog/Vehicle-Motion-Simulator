@@ -58,8 +58,8 @@ impl Camera {
         self.azimuth = (self.azimuth - dx * 0.0065).rem_euclid(2.0 * PI);
         self.elevation = (self.elevation + dy * 0.0055).clamp(0.015, FRAC_PI_2);
     }
-    pub fn zoom(&mut self, scroll: f32) {
-        self.distance = (self.distance * (-scroll * 0.0016).exp()).clamp(2.8, 60.0);
+    pub fn zoom(&mut self, scroll: f32, most: f32) {
+        self.distance = (self.distance * (-scroll * 0.0016).exp()).clamp(2.8, most);
     }
     /// Moves the look-at point so the ground follows the pointer.
     pub fn pan(&mut self, dx: f32, dy: f32, height: f32) {

@@ -8,6 +8,49 @@ use vms_vehicle::ports::Commands;
 use vms_vehicle::powertrain::{Powertrain, WHEEL_TORQUE_MAX_NM};
 use vms_vehicle::*;
 
+#[test]
+fn reference_suv_uses_curb_mass_without_generic_payload_or_extra_ev_mass() {
+    let p = ioniq5();
+    let d = p.design.unwrap();
+    assert_eq!(d.kind, VehicleKind::Suv);
+    assert_eq!(d.power, Power::Electric);
+    assert_eq!(d.driven, Driven::Rear);
+    assert!(d.check().is_ok());
+    close(
+        "curb mass",
+        p.sprung_mass_kg + 4. * p.unsprung_mass_kg,
+        2015.,
+        1e-9,
+    );
+    close("wheelbase", p.a_m + p.b_m, 3., 1e-10);
+    close("track", p.track_m, 1.6425, 1e-10);
+    close("nominal radius", p.wheel_radius_m, 0.37055, 1e-10);
+    assert_eq!(p.vehicle_size(), d.size());
+    assert_eq!(p.aero, Some(d.aero()));
+    let drive = d.powertrain();
+    let tq = drive.wheel_torque_nm(1., [0.; 4]);
+    assert_eq!(&tq[0..2], &[0.; 2]);
+    close("rear shaft torque", tq[2] + tq[3], 350. * 10.5 * 0.95, 1e-8);
+    let tq = drive.wheel_torque_nm(1., [70.; 4]);
+    close("power", 70. * (tq[2] + tq[3]), 168000. * 0.95, 1e-8);
+    for bad in [
+        Design {
+            driven: Driven::Front,
+            ..d
+        },
+        Design {
+            kind: VehicleKind::Pickup,
+            ..d
+        },
+        Design {
+            power: Power::Diesel,
+            ..d
+        },
+    ] {
+        assert!(bad.check().is_err());
+    }
+}
+
 fn designs() -> Vec<Design> {
     let mut all = Vec::new();
     for kind in VehicleKind::ALL {
@@ -17,6 +60,7 @@ fn designs() -> Vec<Design> {
                     for power in Power::ALL {
                         for driven in Driven::ALL {
                             all.push(Design {
+                                variant: None,
                                 kind,
                                 linkage: [front, rear],
                                 ride,

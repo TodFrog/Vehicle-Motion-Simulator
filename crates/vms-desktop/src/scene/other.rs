@@ -64,20 +64,20 @@ fn bounds(kind: VehicleKind) -> Bounds {
 const STRETCH: [f32; 2] = [0.7, 1.8];
 
 /// Body and wheels of one vehicle.
-struct Fit {
+pub struct Fit {
     /// Front and rear axle in the body's frame, after the wheelbase was changed.
-    axle: [f32; 2],
+    pub axle: [f32; 2],
     /// Middle of the body along x in the same frame.
-    middle: f32,
+    pub middle: f32,
     /// Scale along, across and up.
-    scale: [f32; 3],
-    radius: f32,
+    pub scale: [f32; 3],
+    pub radius: f32,
 }
 
 impl Fit {
     /// Height sets the scale and the wheelbase takes up the length, so the nose, the tail and the
     /// wheel openings keep their proportions for all but extreme sizes.
-    fn new(kind: VehicleKind, [length, width, height]: [f32; 3]) -> Self {
+    pub fn new(kind: VehicleKind, [length, width, height]: [f32; 3]) -> Self {
         let (body, b) = (Body::of(kind), bounds(kind));
         let [front, rear] = body.axle;
         let up = height / b.top;
@@ -113,7 +113,11 @@ pub fn frame(actor: &Actor, frame: &Frame) -> Frame {
     let turned = (x * cos + y * sin) / f64::from(fit.radius);
     let turned = turned.rem_euclid(f64::from(TAU)) as f32;
     let round = fit.radius / WHEEL_RADIUS;
-    let size = Mat4::from_scale(vec3(round, Body::tyre(actor.kind) * sy, round));
+    let size = Mat4::from_scale(vec3(
+        round,
+        Body::tyre(actor.kind.size().wheel_width_m) * sy,
+        round,
+    ));
     for k in 0..4 {
         let left = k % 2 == 0;
         let side = if left { 0.5 } else { -0.5 } * body.track * sy;

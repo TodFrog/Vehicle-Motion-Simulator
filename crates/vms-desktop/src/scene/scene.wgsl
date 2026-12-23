@@ -14,7 +14,7 @@ struct Globals {
     model: array<mat4x4<f32>, 14>,
     style: array<vec4<f32>, 12>,  // S_* below, from body.rs
     area: vec4<f32>,    // uneven road: first x, last x, right edge, left edge
-    road: vec4<f32>,    // half width between its sides (0 without one), skirt, lip
+    road: vec4<f32>,    // half width between its sides (0 without one), skirt, lip, 1 with a road map
     weather: vec4<f32>, // overcast, rain, snowfall, time
     cover: array<vec4<f32>, 2>,   // left, right: weights of water, snow and ice
     divide: vec4<f32>,  // first x, step, 0 none / 1 line below / 2 beside the car
@@ -25,11 +25,14 @@ struct Globals {
     other: array<vec4<f32>, 4>,   // other vehicles: x, y, cos yaw, sin yaw
     extent: array<vec4<f32>, 4>,  // half length, half width, height, ground height; 0 when unused
     sensor: vec4<f32>,  // origin, range (0 without one)
-    sweep: vec4<f32>,   // yaw, half angle, height of the drawn area; 1 for another, scaled vehicle
+    sweep: vec4<f32>,   // yaw, half angle, height of the drawn area; 1 for another, scaled vehicle, 2 for standing ones
 }
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(1) @binding(0) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
+/// Roads of the map as seen by the camera: asphalt, white and yellow paint, and all of them with
+/// the gravel beside them.
+@group(1) @binding(2) var layer: texture_2d<f32>;
 
 const K_SOLID = 0u; const K_BODY = 1u; const K_GROUND = 2u; const K_LEAF = 3u; const K_BUMP = 4u;
 const K_BUILDING = 5u; const K_CABIN = 6u; const K_WHEEL = 7u; const K_PAINT = 8u; const K_ROAD = 9u; const K_TRACK = 10u;
@@ -41,7 +44,7 @@ const S_PILLAR = 3;  // centre pillar x, slope, rear pillar x, slope
 const S_DOOR = 4;    // front, middle and rear shut lines, lower edge height
 const S_LAMP = 5;    // height, half height, inner edge, bonnet end
 const S_TAIL = 6;    // height, half height, 1 when upright, tailgate seam height
-const S_GRILLE = 7;  // height, half height, half width, 1 with corner ducts
+const S_GRILLE = 7;  // height, half height, half width, 1 with corner ducts, -1 for lamps without cells
 const S_BED = 8;     // cargo bed start, end, half width, cab gap
 const S_HANDLE = 9;  // front x, rear x, height, rear pillar half width
 const S_ENDS = 10;   // nose, tail, dark roof start, end
@@ -165,6 +168,63 @@ fn place(v: VertexIn) -> Varying {
 }
 @vertex fn vs_shadow_far(v: VertexIn) -> Varying {
     var o = place(v);
+    o.clip = g.light[1] * vec4(o.world, 1.0);
+    return o;
+}
+/// Standing car of a map. The body is fitted to its wheelbase and box like in other.rs, and every
+/// wheel is drawn about its own hub.
+struct Standing {
+    @location(0) pos: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) color: vec4<f32>,
+    @location(3) data: vec4<f32>,
+    @location(4) at: vec4<f32>,     // x, y, cos yaw, sin yaw
+    @location(5) scale: vec4<f32>,  // along, across, up, middle of the body
+    @location(6) wheels: vec4<f32>, // front axle, rear axle, scale, tyre scale
+    @location(7) paint: vec4<f32>,  // colour, half track
+}
+fn stand(v: Standing) -> Varying {
+    var p = v.pos;
+    var n = v.normal;
+    let kind = u32(v.data.x + 0.5);
+    if kind == K_WHEEL {
+        let k = u32(v.data.z + 0.5) - 1u;
+        let side = select(-1.0, 1.0, k % 2u == 0u);
+        let size = vec3(v.wheels.z, v.wheels.w, v.wheels.z);
+        let hub = v.scale.x * (select(v.wheels.y, v.wheels.x, k < 2u) - v.scale.w);
+        n = normalize(n / size) * vec3(1.0, side, 1.0);
+        p = vec3(hub, side * v.paint.w, g.style[S_AXLE].z * v.wheels.z) + p * size * vec3(1.0, side, 1.0);
+    } else {
+        let axle = g.style[S_AXLE].xy;
+        if p.x > axle.x { p.x += v.wheels.x - axle.x; }
+        else if p.x < axle.y { p.x += v.wheels.y - axle.y; }
+        else { p.x = mix(v.wheels.y, v.wheels.x, (p.x - axle.y) / (axle.x - axle.y)); }
+        p.x -= v.scale.w;
+        p *= v.scale.xyz;
+        n = normalize(n / v.scale.xyz);
+    }
+    let c = v.at.z;
+    let s = v.at.w;
+    var o: Varying;
+    o.world = vec3(v.at.xy + vec2(p.x * c - p.y * s, p.x * s + p.y * c), p.z);
+    o.normal = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
+    o.color = select(v.color, vec4(v.paint.rgb, v.color.a), kind == K_BODY || kind == K_PAINT);
+    o.data = v.data;
+    o.local = v.pos;
+    return o;
+}
+@vertex fn vs_standing(v: Standing) -> Varying {
+    var o = stand(v);
+    o.clip = g.view_proj * vec4(o.world, 1.0);
+    return o;
+}
+@vertex fn vs_standing_near(v: Standing) -> Varying {
+    var o = stand(v);
+    o.clip = g.light[0] * vec4(o.world, 1.0);
+    return o;
+}
+@vertex fn vs_standing_far(v: Standing) -> Varying {
+    var o = stand(v);
     o.clip = g.light[1] * vec4(o.world, 1.0);
     return o;
 }
@@ -326,7 +386,8 @@ fn finish(c: vec3<f32>) -> vec3<f32> {
 }
 
 fn haze(c: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
-    let d = distance(p, g.eye.xyz);
+    // Haze lies along the ground, so a map stays clear from high above.
+    let d = length((p - g.eye.xyz) * vec3(1.0, 1.0, select(1.0, 0.15, g.road.w > 0.5)));
     let far = mix(420.0, 190.0, max(g.weather.y, g.weather.z));
     return mix(c, mix(vec3(0.55, 0.66, 0.75), vec3(0.64, 0.68, 0.72), g.weather.x), (1.0 - exp(-max(d - 15.0, 0.0) / far)) * 0.75);
 }
@@ -473,7 +534,7 @@ fn shell(i: Varying, px: f32, gx: f32, gv: f32) -> Shell {
         s.metal *= 1.0 - lamp;
         s.rough = mix(s.rough, 0.08, lamp);
         s.coat = mix(s.coat, 1.0, lamp);
-        s.glow = mix(s.glow, vec3(0.0), lamp) + vec3(2.3, 2.5, 2.8) * strip + vec3(0.42, 0.47, 0.54) * lens * lamp;
+        s.glow = mix(s.glow, vec3(0.0), lamp) + vec3(2.3, 2.5, 2.8) * strip + vec3(0.42, 0.47, 0.54) * lens * lamp * f32(g.style[S_GRILLE].w > -0.5);
     }
     if tail {
         let along = y + max(0.0, p.x - ends.y - 0.22) * 0.8;
@@ -506,6 +567,12 @@ fn stripe(x: f32, center: f32, half: f32, px: f32) -> f32 {
 fn repeated(x: f32, period: f32, half: f32, px: f32) -> f32 {
     let d = abs(fract(x / period + 0.5) - 0.5) * period;
     return mix(clamp((half - d) / px + 0.5, 0.0, 1.0), 2.0 * half / period, clamp(px / period * 1.5 - 0.3, 0.0, 1.0)) * min(1.0, 2.0 * half / px);
+}
+
+fn turf(q: vec2<f32>, blur: f32) -> vec3<f32> {
+    let blades = noise(q * vec2(28.0, 34.0)) * (1.0 - smoothstep(0.01, 0.08, blur)) + 0.5 * smoothstep(0.01, 0.08, blur);
+    let patch_tone = fbm(q * 0.22 + 9.0);
+    return mix(vec3(0.080, 0.125, 0.040), vec3(0.150, 0.175, 0.068), patch_tone) * (0.72 + 0.56 * blades);
 }
 
 fn road(q: vec2<f32>, wx: vec2<f32>) -> Surface {
@@ -543,11 +610,7 @@ fn road(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     // Verge
     let edge = 11.3 + 0.10 * (fbm(vec2(q.x * 1.7, 4.0)) - 0.5);
     let off = clamp((abs(q.y) - edge) / max(py, 0.02) + 0.5, 0.0, 1.0);
-    let blades = noise(q * vec2(28.0, 34.0)) * (1.0 - smoothstep(0.01, 0.08, blur)) + 0.5 * smoothstep(0.01, 0.08, blur);
-    let patch_tone = fbm(q * 0.22 + 9.0);
-    var grass = mix(vec3(0.080, 0.125, 0.040), vec3(0.150, 0.175, 0.068), patch_tone);
-    grass *= 0.72 + 0.56 * blades;
-    grass = mix(vec3(0.19, 0.165, 0.12), grass, smoothstep(0.0, 0.7, abs(q.y) - edge));
+    let grass = mix(vec3(0.19, 0.165, 0.12), turf(q, blur), smoothstep(0.0, 0.7, abs(q.y) - edge));
     s.color = mix(s.color, grass, off);
     s.rough = mix(s.rough, 1.0, off);
     return s;
@@ -715,7 +778,9 @@ fn covered(base: Surface, q: vec2<f32>, wx: vec2<f32>, c: vec3<f32>, press: f32)
         // Earlier traffic wore two shallow lines into the lane of the straight road.
         let old = exp(-pow((abs(q.y) - 0.8) / 0.20, 2.0)) * (1.0 - g.bump.w) * (0.45 + 0.55 * noise(vec2(q.x * 0.5, q.y * 5.0)));
         // Thin enough on the road that lane lines and distances stay readable.
-        let deep = c.y * clamp(mix(0.98, 0.86 - 0.24 * smoothstep(0.50, 0.70, drift), paved) - 0.20 * old, 0.0, 1.0);
+        // On a map the road is the only thing to follow, so traffic has worn it even thinner there.
+        let thin = mix(0.86 - 0.24 * smoothstep(0.50, 0.70, drift), 0.52 - 0.22 * smoothstep(0.45, 0.70, drift), g.road.w);
+        let deep = c.y * clamp(mix(0.98, thin, paved) - 0.20 * old, 0.0, 1.0);
         let grain = (noise(q * 90.0) - 0.5) * fine;
         var snow = vec3(0.77, 0.82, 0.89) * mix(0.80, 1.0, g.weather.x) * (0.90 + 0.16 * drift + 0.10 * grain) * (1.0 - 0.14 * old);
         snow = mix(snow, vec3(0.40, 0.445, 0.51), press);
@@ -766,7 +831,34 @@ fn mirrored(c: vec3<f32>, s: Surface, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>) 
     return mix(c, c * (1.0 - f) * 0.62 + g.paint.rgb * 0.22 * f, hit * mix(1.0, 0.45, s.rough));
 }
 
+/// Roads of the map on grass. The passes below have already sorted out which road is on top.
+fn terrain(q: vec2<f32>, wx: vec2<f32>) -> Surface {
+    let blur = max(max(wx.x, wx.y), 1e-4);
+    let c = g.view_proj * vec4(q, 0.0, 1.0);
+    let size = vec2<f32>(textureDimensions(layer));
+    let at = (c.xy / max(c.w, 1e-3) * vec2(0.5, -0.5) + 0.5) * size;
+    let m = textureLoad(layer, vec2<i32>(clamp(at, vec2(0.0), size - 1.0)), 0);
+    let grain = noise(q * 62.0) * 0.6 + noise(q * 170.0) * 0.4;
+    let stones = noise(q * 74.0 + 31.0);
+    var tone = 0.078 + 0.036 * (fbm(q * 0.11 + 3.0) - 0.5) + 0.020 * (fbm(q * vec2(0.5, 0.7)) - 0.5);
+    tone += (grain - 0.5) * 0.070 * (1.0 - smoothstep(0.004, 0.030, blur));
+    tone += smoothstep(0.80, 0.95, stones) * 0.085 * (1.0 - smoothstep(0.003, 0.018, blur));
+    tone += (noise(q * 18.0) - 0.5) * 0.018 * (1.0 - smoothstep(0.02, 0.09, blur));
+    let asphalt = vec3(tone) * vec3(1.01, 1.0, 0.985);
+    let gravel = vec3(0.205, 0.185, 0.150) * (0.80 + 0.40 * mix(grain, 0.5, smoothstep(0.01, 0.05, blur)));
+    let worn = mix(0.72, 0.94, smoothstep(0.20, 0.52, fbm(q * vec2(7.0, 9.0)) + 0.18));
+    let bright = 0.9 + 0.2 * (grain - 0.5);
+    let white = mix(asphalt, vec3(0.66, 0.67, 0.67) * bright, worn);
+    let yellow = mix(asphalt, vec3(0.70, 0.42, 0.035) * bright, worn);
+    let rest = max(m.a - m.r - m.g - m.b, 0.0);
+    var s = Surface(vec3(0.0), 1.0, 0.0, 0.0, 1.0, vec3(0.0));
+    s.color = turf(q, blur) * (1.0 - m.a) + gravel * rest + asphalt * m.r + white * m.g + yellow * m.b;
+    s.rough = (1.0 - m.a) + 0.95 * rest + 0.86 * m.r + 0.62 * (m.g + m.b);
+    return s;
+}
+
 fn plain(q: vec2<f32>, wx: vec2<f32>) -> Surface {
+    if g.road.w > 0.5 { return terrain(q, wx); }
     if g.bump.w > 0.5 { return pad(q, wx); }
     return road(q, wx);
 }
@@ -845,7 +937,15 @@ struct Output { @location(0) color: vec4<f32> }
 
     switch kind {
         case K_BODY: {
-            let body = shell(i, px, gx, gv);
+            var body = shell(i, px, gx, gv);
+            if g.sweep.w > 1.5 {
+                // Standing cars have no cabin, so their windows are dark and closed.
+                body.surface.color = mix(body.surface.color, vec3(0.012, 0.015, 0.018), body.glass);
+                body.surface.metal *= 1.0 - body.glass;
+                body.surface.rough = mix(body.surface.rough, 0.06, body.glass);
+                body.surface.coat = mix(body.surface.coat, 1.0, body.glass);
+                body.glass = 0.0;
+            }
             alpha = min(1.0 - body.glass, cover(opening(i.local), px));
             if alpha < 0.02 { discard; }
             if front { s = body.surface; }
@@ -940,6 +1040,122 @@ struct SkyVarying { @builtin(position) clip: vec4<f32>, @location(0) ndc: vec2<f
 @fragment fn fs_sky(i: SkyVarying) -> Output {
     let d = normalize(g.forward.xyz + g.right.xyz * i.ndc.x + g.up.xyz * i.ndc.y);
     return Output(vec4(finish(sky(d)), 1.0));
+}
+
+// ---------------------------------------------------------------- roads of a map
+//
+// Drawn flat into `layer` before the scene, one kind of area after the other for all roads, so
+// crossing and touching roads join up and nothing depends on their order.
+
+struct Lane {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) at: vec2<f32>,  // along the piece and to its left
+    @location(1) @interpolate(flat) form: vec4<f32>,
+    @location(2) @interpolate(flat) cut: vec4<f32>,
+    @location(3) @interpolate(flat) half: f32,
+}
+
+/// Corner of the rectangle around a piece, without its parts far from the camera.
+fn lane(index: u32, line: vec4<f32>, low: f32, high: f32, side: f32) -> Lane {
+    var corner = array<vec2<f32>, 6>(vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
+    let c = corner[index % 6u];
+    let u = normalize(line.zw - line.xy);
+    let near = dot(g.eye.xy - line.xy, u);
+    let along = clamp(select(low, high, c.x > 0.5), near - 1200.0, near + 1200.0);
+    var o: Lane;
+    o.at = vec2(along, c.y * side);
+    o.clip = g.view_proj * vec4(line.xy + u * along + vec2(-u.y, u.x) * o.at.y, 0.0, 1.0);
+    return o;
+}
+
+@vertex fn vs_lane(@builtin(vertex_index) index: u32, @location(0) line: vec4<f32>, @location(1) form: vec4<f32>) -> Lane {
+    let room = form.x + 0.6;
+    let long = distance(line.xy, line.zw);
+    var o = lane(index, line, -room, long + room, room);
+    o.form = vec4(long, form.yz, 0.0);
+    o.half = form.x;
+    return o;
+}
+
+/// Part of a pixel covered by the piece, wider by `grow` on every side.
+fn paved(i: Lane, grow: f32) -> f32 {
+    let w = max(fwidth(i.at), vec2(1e-5));
+    let beyond = max(-i.at.x, i.at.x - i.form.x);
+    let square = select(i.form.z, i.form.y, i.at.x < 0.5 * i.form.x) > 0.5;
+    let half = i.half + grow;
+    var d: f32;
+    var px: f32;
+    if square || beyond <= 0.0 {
+        let side = abs(i.at.y) - half;
+        d = side;
+        px = w.y;
+        // A free end is cut straight.
+        if square && beyond - grow > side { d = beyond - grow; px = w.x; }
+    } else {
+        let r = max(length(vec2(beyond, i.at.y)), 1e-4);
+        d = r - half;
+        px = (w.x * beyond + w.y * abs(i.at.y)) / r;
+    }
+    return clamp(0.5 - d / px, 0.0, 1.0) * min(1.0, 2.0 * half / w.y);
+}
+@fragment fn fs_shoulder(i: Lane) -> @location(0) vec4<f32> { return vec4(0.0, 0.0, 0.0, 1.0) * paved(i, 0.35); }
+@fragment fn fs_edge(i: Lane) -> @location(0) vec4<f32> { return vec4(0.0, 1.0, 0.0, 1.0) * paved(i, 0.0); }
+@fragment fn fs_paved(i: Lane) -> @location(0) vec4<f32> { return vec4(1.0, 0.0, 0.0, 1.0) * paved(i, -min(0.12, 0.2 * i.half)); }
+
+@vertex fn vs_mark(
+    @builtin(vertex_index) index: u32,
+    @location(0) line: vec4<f32>, @location(1) cut: vec4<f32>, @location(2) form: vec4<f32>, @location(3) wide: vec4<f32>,
+) -> Lane {
+    let half = wide.x;
+    var o = lane(index, line, cut.x - abs(cut.z) * half, cut.y + abs(cut.w) * half, half);
+    o.form = form;
+    o.cut = cut;
+    o.half = half;
+    return o;
+}
+
+/// Lane lines and arrows for right-hand traffic. Forward lanes are on the right.
+@fragment fn fs_mark(i: Lane) -> @location(0) vec4<f32> {
+    let w = max(fwidth(i.at), vec2(1e-5));
+    let t = i.at.y;
+    // Pieces of one road meet on the bisector of their bend.
+    if i.at.x < i.cut.x + i.cut.z * t || i.at.x > i.cut.y - i.cut.w * t { discard; }
+    let one_way = i.form.w < 0.0;
+    let count = abs(i.form.w);
+    let forward = select(ceil(count * 0.5), count, one_way);
+    let wide = 2.0 * i.half / count;
+    let s = i.form.x + i.at.x;
+    let from_right = (t + i.half) / wide;
+    let k = round(from_right);
+    var white = 0.0;
+    var yellow = 0.0;
+    if k > 0.5 && k < count - 0.5 {
+        let d = (from_right - k) * wide;
+        if k == forward {
+            if count > 3.5 { yellow = max(stripe(d, 0.13, 0.055, w.y), stripe(d, -0.13, 0.055, w.y)); }
+            else { yellow = stripe(d, 0.0, 0.07, w.y); }
+        } else {
+            // Only whole dashes, 3 m of every 8 m
+            let dash = (floor(s / 8.0) + 0.5) * 8.0;
+            if dash - 1.5 > i.form.y && dash + 1.5 < i.form.z {
+                white = stripe(d, 0.0, 0.065, w.y) * repeated(s - 4.0, 8.0, 1.5, w.x);
+            }
+        }
+    }
+    // One arrow in the middle of a short stretch, otherwise one every 48 m
+    let clear = i.form.z - i.form.y;
+    let middle = select((floor(s / 48.0) + 0.5) * 48.0, 0.5 * (i.form.y + i.form.z), clear < 60.0);
+    if middle - i.form.y > 4.0 && i.form.z - middle > 4.0 {
+        let j = clamp(floor(from_right), 0.0, count - 1.0);
+        let size = min(1.0, wide / 3.0);
+        let x = (from_right - j - 0.5) * wide / size;
+        let y = (s - middle) * select(-1.0, 1.0, j < forward) / size;
+        let p = w / size;
+        let shaft = clamp((0.08 - abs(x)) / p.y + 0.5, 0.0, 1.0) * min(1.0, 0.16 / p.y) * clamp((min(y + 2.2, 0.75 - y)) / p.x + 0.5, 0.0, 1.0);
+        let head = clamp((0.46 * (2.2 - y) / 1.5 - abs(x)) / (p.y + 0.31 * p.x) + 0.5, 0.0, 1.0) * clamp((y - 0.7) / p.x + 0.5, 0.0, 1.0);
+        white = max(white, max(shaft, head) * (1.0 - smoothstep(0.5, 1.6, max(p.x * 0.4, p.y))));
+    }
+    return vec4(0.0, white * (1.0 - yellow), yellow, white + yellow - white * yellow);
 }
 
 // ---------------------------------------------------------------- wheel tracks

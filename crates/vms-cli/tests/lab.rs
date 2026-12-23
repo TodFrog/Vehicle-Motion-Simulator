@@ -82,6 +82,50 @@ impl Sandbox {
 }
 
 #[test]
+fn map_layout_and_route_are_replayable_without_the_external_map() {
+    let s = Sandbox::new();
+    s.ok(&["map", "sample", "--out", "road.json"]);
+    for (layout, count) in [
+        ("tesla-model-3-current", 7),
+        ("tesla-model-3-current-bumper", 8),
+        ("hyundai-ioniq-5-drive", 6),
+    ] {
+        let value = s.ok(&[
+            "lab-init",
+            "case.json",
+            "--map",
+            "road.json",
+            "--route",
+            "main",
+            "--layout",
+            layout,
+        ]);
+        assert_eq!(
+            value["lab"]["world"]["sensors"].as_array().unwrap().len(),
+            count
+        );
+        assert_eq!(value["lab"]["follow_route"]["road_id"], "main");
+    }
+    s.ok(&[
+        "lab-init",
+        "case.json",
+        "--map",
+        "road.json",
+        "--route",
+        "main",
+        "--layout",
+        "hyundai-ioniq-5-drive",
+        "--out",
+        "mapped.json",
+    ]);
+    fs::remove_file(s.path().join("road.json")).unwrap();
+    let run = s.ok(&["lab", "mapped.json", "--runs-dir", "out"]);
+    assert_eq!(run["status"], "succeeded");
+    let dir = run["run_dir"].as_str().unwrap();
+    assert_eq!(s.ok(&["lab", dir, "--check"])["status"], "intact");
+}
+
+#[test]
 fn scenes_keep_the_case_and_advise_on_duration() {
     let s = Sandbox::new();
     let case = s.json("case.json");

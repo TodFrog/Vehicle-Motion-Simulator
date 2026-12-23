@@ -129,7 +129,7 @@ pub struct Outline {
 
 impl Outline {
     pub fn of(params: &Params) -> Self {
-        let size = params.vehicle_kind().size();
+        let size = params.vehicle_size();
         let rear_overhang = size.length_m - size.wheelbase_m - size.front_overhang_m;
         Self {
             front_m: params.a_m + size.front_overhang_m,

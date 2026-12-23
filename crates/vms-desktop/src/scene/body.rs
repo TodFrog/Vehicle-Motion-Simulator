@@ -1,8 +1,11 @@
-//! Reference shapes of the six vehicle kinds. These are original generic designs, not
-//! measurements of any production vehicle, and they do not feed the vehicle model.
+//! Drawn shapes of the six vehicle kinds and of the reference electric CUV. These are original
+//! designs, not scans or tracings of any production vehicle, and they do not feed the vehicle model.
 //! The mesh and the shader read the same record, so windows, lamps and wheel openings stay aligned.
 use glam::{Vec3, vec3};
-use vms_vehicle::VehicleKind;
+use vms_vehicle::{
+    Params, VehicleKind,
+    catalog::{Design, Size, Variant},
+};
 
 type Keys = &'static [(f32, f32)];
 
@@ -46,6 +49,9 @@ pub struct Body {
     pub shelf: bool,
     /// Same order as `S_*` in `scene.wgsl`.
     pub look: [[f32; 4]; LOOK],
+    /// Dimensions the shape was drawn for.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub listed: Size,
 }
 
 impl Body {
@@ -59,6 +65,18 @@ impl Body {
             VehicleKind::Pickup => &PICKUP,
         }
     }
+    /// Body of the simulated vehicle.
+    pub fn for_params(params: &Params) -> &'static Self {
+        match params.design.and_then(|d| d.variant) {
+            Some(Variant::Ioniq5) => &REFERENCE,
+            None => Self::of(params.vehicle_kind()),
+        }
+    }
+    #[cfg(test)]
+    pub fn all() -> impl Iterator<Item = (&'static str, &'static Self)> {
+        let kinds = VehicleKind::ALL.map(|k| (k.id(), Self::of(k)));
+        kinds.into_iter().chain([("reference", &REFERENCE)])
+    }
     fn peak(keys: Keys) -> f32 {
         keys.iter().map(|k| k.1).fold(0.0, f32::max)
     }
@@ -69,9 +87,9 @@ impl Body {
     pub fn height(&self) -> f32 {
         0.5 + (Self::peak(self.top) - 0.5) * self.squash
     }
-    /// Tyre width relative to the wheel mesh at this radius.
-    pub fn tyre(kind: VehicleKind) -> f32 {
-        kind.size().wheel_width_m as f32 / 0.225
+    /// Tyre width relative to the wheel mesh.
+    pub fn tyre(width_m: f64) -> f32 {
+        width_m as f32 / 0.225
     }
     pub fn half_width(&self) -> f32 {
         Self::peak(self.width)
@@ -213,6 +231,7 @@ static SEDAN: Body = Body {
         [2.08, -2.64, -2.02, 1.03],
         [0.95, 0.245, 0.0, 0.685],
     ],
+    listed: VehicleKind::Sedan.size(),
 };
 
 static SUV: Body = Body {
@@ -324,6 +343,123 @@ static SUV: Body = Body {
         [2.12, -2.52, 0.14, 0.98],
         [1.04, 0.395, 0.042, 0.72],
     ],
+    listed: VehicleKind::Suv.size(),
+};
+
+/// Drawn for the reference electric CUV. Only its outer dimensions, wheelbase, track and wheels
+/// follow the published figures; the shape is an original angular design without any marks, lamp
+/// patterns or creases of the production car.
+static REFERENCE: Body = Body {
+    axle: [1.2, -1.8],
+    wheel_radius: 0.37055,
+    arch: 0.432,
+    track: 1.6425,
+    tail: -2.59,
+    nose: 2.065,
+    ends: [-2.44, 1.90],
+    round: [5.0, 4.6],
+    middle: [0.72, 0.62],
+    squash: 1.0,
+    cuts: &[-2.38, -2.30, -2.22, -2.14],
+    top: &[
+        (-2.59, 1.035),
+        (-2.46, 1.090),
+        (-2.28, 1.255),
+        (-2.05, 1.430),
+        (-1.86, 1.515),
+        (-1.4, 1.575),
+        (-0.7, 1.603),
+        (-0.1, 1.597),
+        (0.28, 1.530),
+        (0.70, 1.300),
+        (1.08, 1.085),
+        (1.24, 1.045),
+        (1.5, 1.015),
+        (1.88, 0.955),
+        (2.065, 0.900),
+    ],
+    crown: &[
+        (-2.59, 0.02),
+        (-2.0, 0.035),
+        (0.0, 0.035),
+        (1.08, 0.022),
+        (2.065, 0.022),
+    ],
+    belt: &[
+        (-2.59, 0.965),
+        (-2.3, 1.015),
+        (-1.8, 1.010),
+        (-0.5, 0.970),
+        (0.5, 0.950),
+        (1.2, 0.940),
+        (1.7, 0.905),
+        (2.065, 0.835),
+    ],
+    width: &[
+        (-2.59, 0.890),
+        (-2.3, 0.930),
+        (-1.8, 0.955),
+        (-1.1, 0.935),
+        (-0.2, 0.930),
+        (0.5, 0.934),
+        (1.2, 0.955),
+        (1.7, 0.935),
+        (2.065, 0.890),
+    ],
+    inset: &[
+        (-2.59, 0.11),
+        (-1.2, 0.115),
+        (0.4, 0.105),
+        (1.1, 0.12),
+        (2.065, 0.12),
+    ],
+    roof: &[
+        (-2.59, 0.70),
+        (-2.0, 0.640),
+        (-1.0, 0.650),
+        (0.2, 0.660),
+        (1.08, 0.740),
+        (1.4, 0.720),
+        (2.065, 0.700),
+    ],
+    sill: &[
+        (-2.59, 0.36),
+        (-2.25, 0.27),
+        (-1.8, 0.21),
+        (1.2, 0.20),
+        (1.8, 0.21),
+        (2.065, 0.25),
+    ],
+    waist: &[(-1.5, 0.0), (-1.0, 0.050), (0.5, 0.050), (0.9, 0.0)],
+    shift: &[
+        (-2.59, 0.14),
+        (-2.0, 0.07),
+        (-1.0, 0.02),
+        (0.2, -0.07),
+        (1.08, -0.17),
+        (1.4, -0.10),
+        (1.7, -0.10),
+        (2.065, -0.15),
+    ],
+    mirror: vec3(0.05, 0.010, 0.085),
+    cabin: vec3(0.02, 0.0, 0.135),
+    rows: &[-1.05],
+    shelf: false,
+    look: [
+        [1.2, -1.8, 0.37055, 0.432],
+        [0.95, 0.35, -1.96, 0.75],
+        [0.24, 1.075, -2.44, -1.97],
+        [-0.30, 0.08, -1.37, 0.12],
+        [0.72, -0.30, -1.36, 0.30],
+        [0.775, 0.024, 0.40, 1.95],
+        [0.900, 0.026, 0.0, 0.60],
+        [0.375, 0.070, 0.56, -1.0],
+        [OFF, -OFF, 0.0, OFF],
+        [-0.14, -1.20, 0.800, 0.036],
+        [2.065, -2.59, 0.20, 1.045],
+        [1.00, 0.315, 0.034, 0.70],
+    ],
+    listed: Design::ioniq5().size(),
 };
 
 static HATCHBACK: Body = Body {
@@ -435,6 +571,7 @@ static HATCHBACK: Body = Body {
         [2.00, -2.12, 0.17, 1.01],
         [0.93, 0.255, 0.0, 0.65],
     ],
+    listed: VehicleKind::Hatchback.size(),
 };
 
 static SPORT: Body = Body {
@@ -550,6 +687,7 @@ static SPORT: Body = Body {
         [2.12, -2.34, -1.98, 0.88],
         [0.84, 0.225, 0.0, 0.63],
     ],
+    listed: VehicleKind::Sport.size(),
 };
 
 static MINIVAN: Body = Body {
@@ -661,6 +799,7 @@ static MINIVAN: Body = Body {
         [2.14, -2.96, 0.20, 1.21],
         [1.02, 0.265, 0.0, 0.76],
     ],
+    listed: VehicleKind::Minivan.size(),
 };
 
 static PICKUP: Body = Body {
@@ -772,4 +911,5 @@ static PICKUP: Body = Body {
         [2.15, -3.44, 0.16, 0.97],
         [1.15, 0.47, 0.030, 0.80],
     ],
+    listed: VehicleKind::Pickup.size(),
 };

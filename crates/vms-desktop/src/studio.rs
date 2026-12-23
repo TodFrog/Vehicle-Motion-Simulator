@@ -54,14 +54,16 @@ pub fn vehicle_edits(design: Design, current: &Params) -> Vec<&'static str> {
     let mut base = design.params();
     base.mu = current.mu;
     if current.aero.is_some() {
-        base.aero = Some(design.kind.aero());
+        base.aero = Some(design.aero());
     }
     catalog::edited_fields(&base, current)
 }
 pub fn startup(args: &Args) -> runner::Result<(Case, usize)> {
     let mut c = base();
     let invalid = |msg| runner::Error::new(2, "INVALID_INPUT", "selection", msg);
-    if let Some(id) = &args.vehicle {
+    if args.vehicle.as_deref() == Some("ioniq5") {
+        c.params = vms_vehicle::ioniq5();
+    } else if let Some(id) = &args.vehicle {
         let kind = VehicleKind::ALL
             .into_iter()
             .find(|kind| kind.id() == id)
@@ -109,6 +111,8 @@ struct Preferences {
     keep_edits: Option<bool>,
     #[serde(default)]
     equipment: crate::cockpit::Saved,
+    #[serde(default)]
+    auto_preview: bool,
 }
 
 #[derive(Default)]
@@ -126,6 +130,7 @@ pub struct Studio {
     pub search_preset: Option<usize>,
     pub last_custom: Option<usize>,
     pub profile_plot: bool,
+    pub auto_preview: bool,
     edits: BTreeMap<String, Edits>,
     path: Option<PathBuf>,
 }
@@ -155,7 +160,7 @@ impl Studio {
             std::env::var_os("LOCALAPPDATA").map(|root| {
                 PathBuf::from(root)
                     .join("VehicleMotionSim")
-                    .join("workbench-v2.json")
+                    .join("workbench-v3.json")
             })
         } else {
             None
@@ -237,7 +242,11 @@ impl Studio {
         // Migrate a valid 0.4 workspace without overwriting the old file.
         let source = if path.exists() {
             path.clone()
-        } else if path.ends_with("workbench-v2.json") {
+        } else if path.ends_with("workbench-v3.json")
+            && path.with_file_name("workbench-v2.json").exists()
+        {
+            path.with_file_name("workbench-v2.json")
+        } else if path.ends_with("workbench-v2.json") || path.ends_with("workbench-v3.json") {
             path.with_file_name("workbench-v1.json")
         } else {
             return None;
@@ -268,6 +277,7 @@ impl Studio {
             let (_, c) = self.resolve(i, &c).ok()?;
             c.validate().ok()?;
             self.preferences = p.equipment;
+            self.auto_preview = p.auto_preview;
             self.detail = p.detail;
             self.channels = p.channels;
             self.keep_edits = p.keep_edits.unwrap_or(true);
@@ -302,6 +312,7 @@ impl Studio {
             channels: self.channels,
             keep_edits: Some(self.keep_edits),
             equipment: self.preferences.clone(),
+            auto_preview: self.auto_preview,
         };
         let bytes = serde_json::to_vec(&data)?;
         // Do not let nonfinite input in a different, unfinished test poison the next launch.
@@ -376,8 +387,9 @@ impl Workbench {
                 } else {
                     0.85
                 };
+                self.detach_trace();
                 if self.draft.validate().is_ok() {
-                    self.start(ctx, Request::Preview);
+                    self.stage_or_preview(ctx);
                 } else {
                     self.note("설정은 유지했습니다. 입력 확인에서 조건을 조정하세요.");
                 }
@@ -414,9 +426,12 @@ impl Workbench {
         }
     }
 
-    pub fn choose_design(&mut self, next: Design, keep_edits: bool) {
+    pub fn choose_design(&mut self, mut next: Design, keep_edits: bool) {
         if self.busy() {
             return;
+        }
+        if next.variant.is_some() && next.check().is_err() {
+            next.variant = None;
         }
         if let Err(e) = next.check() {
             self.fail(e);
@@ -424,22 +439,22 @@ impl Workbench {
         }
         let mut target = next.params();
         let current = &self.draft.params;
-        if current.aero.is_some() {
-            target.aero = Some(next.kind.aero());
-        }
+        target.aero = current.aero.map(|_| next.aero());
         let mut params = if let Some(old) = current.design
             && keep_edits
         {
             let mut source = old.params();
-            if current.aero.is_some() {
-                source.aero = Some(old.kind.aero());
-            }
+            source.aero = current.aero.map(|_| old.aero());
             catalog::rebase(&source, current, &target)
         } else {
             target
         };
         params.mu = current.mu;
-        if current.design.is_none_or(|d| d.kind != next.kind) || !keep_edits {
+        if current
+            .design
+            .is_none_or(|d| d.kind != next.kind || d.variant != next.variant)
+            || (!keep_edits && next.variant.is_none())
+        {
             self.clear_vehicle_name();
         }
         self.draft.params = params;
@@ -526,9 +541,10 @@ mod tests {
     #[test]
     fn save_twice_reload_and_revisit_edited_tests() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings").join("workbench-v2.json");
+        let path = dir.path().join("settings").join("workbench-v3.json");
         let mut studio = Studio {
             detail: [true, false, false, true],
+            auto_preview: true,
             channels: [Some(Signal::RollRate), None],
             keep_edits: false,
             ..Studio::default()
@@ -564,6 +580,7 @@ mod tests {
         assert_eq!(config, stored);
         assert_eq!(again.detail, studio.detail);
         assert_eq!(again.channels, studio.channels);
+        assert!(again.auto_preview);
         assert_eq!(again.keep_edits, studio.keep_edits);
         assert_eq!(loaded, turn);
         assert_eq!(again.resolve(0, &loaded).unwrap().1, bump);
@@ -581,7 +598,7 @@ mod tests {
     #[test]
     fn damaged_or_unknown_preferences_are_kept_and_saving_recovers() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workbench-v2.json");
+        let path = dir.path().join("workbench-v3.json");
         for (index, bytes) in [b"{bad".as_slice(), br#"{"format":2}"#]
             .into_iter()
             .enumerate()

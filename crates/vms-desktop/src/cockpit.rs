@@ -93,7 +93,11 @@ pub fn garage_path(args: &Args) -> Option<PathBuf> {
 }
 
 fn lab_issue(raw: &str) -> &'static str {
-    if raw.starts_with("ecu/") {
+    if raw.starts_with("follow_route and") {
+        "운전 기록과 도로 따라가기 중 한 가지 조향만 사용하세요."
+    } else if raw.starts_with("follow_route") || raw.starts_with("map/") {
+        "지도와 장애물에서 도로, 출발점과 진행 방향을 확인하세요."
+    } else if raw.starts_with("ecu/") {
         "차량 컴퓨터에서 주기와 지연을 계산 간격의 배수로 맞추세요. 마감 시간은 주기 이하여야 합니다."
     } else if raw.starts_with("driver and") {
         "ACC와 운전 기록 중 하나만 켜세요. 두 입력 모두 가속과 제동을 제어합니다."
@@ -147,6 +151,7 @@ impl Workbench {
     pub fn suspend_lab(&mut self) {
         if !self.busy() && self.setup.active() && self.rig.suspended.is_none() {
             self.rig.suspended = Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
+            self.map_editor.reset();
             self.lab_changed();
             self.note("배치용으로 주행 환경, 차량 컴퓨터와 운전 기록을 잠시 껐습니다.");
         }
@@ -157,6 +162,7 @@ impl Workbench {
             && let Some(lab) = self.rig.suspended.take()
         {
             Arc::make_mut(&mut self.setup).lab = lab;
+            self.map_editor.reset();
             self.lab_changed();
             self.note("기존 단일 시험 설정을 복원했습니다.");
         }
@@ -175,26 +181,30 @@ impl Workbench {
         }
     }
     pub fn garage_window(&mut self, ctx: &Context) {
-        if let Some((mut params, name)) = self.garage.show(ctx) {
-            if self.busy() {
-                self.fail("계산이 끝나면 보관함에서 다시 선택해 주세요.");
-                return;
-            }
-            params.mu = self.draft.params.mu;
-            let mut next = self.draft.clone();
-            next.params = params;
-            if let Err(e) = next.validate() {
-                self.fail(format!("{}\n{}", studio::issue(&next, &e), e));
-                return;
-            }
-            if let Err(e) = self.setup.lab.validate(&next) {
-                self.fail(format!("{}\n{}", lab_issue(&e), e));
-                return;
-            }
-            self.draft = next;
-            Arc::make_mut(&mut self.setup).vehicle_label = Some(name);
-            self.rebuild();
-            self.lab_changed();
+        if let Some((params, name)) = self.garage.show(ctx) {
+            self.use_vehicle(params, name);
         }
+    }
+    pub(crate) fn use_vehicle(&mut self, mut params: vms_vehicle::Params, name: String) {
+        if self.busy() {
+            self.fail("계산이 끝나면 보관함에서 다시 선택해 주세요.");
+            return;
+        }
+        params.mu = self.draft.params.mu;
+        let mut next = self.draft.clone();
+        next.params = params;
+        if let Err(e) = next.validate() {
+            self.fail(format!("{}\n{}", studio::issue(&next, &e), e));
+            return;
+        }
+        if let Err(e) = self.setup.lab.validate(&next) {
+            self.fail(format!("{}\n{}", lab_issue(&e), e));
+            return;
+        }
+        self.studio.panel = None;
+        self.draft = next;
+        Arc::make_mut(&mut self.setup).vehicle_label = Some(name);
+        self.rebuild();
+        self.lab_changed();
     }
 }

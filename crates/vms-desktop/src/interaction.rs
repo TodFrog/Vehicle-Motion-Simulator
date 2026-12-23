@@ -18,8 +18,11 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
+        Self::open(&["VMS-Desktop", "--preview"])
+    }
+    fn open(argv: &[&str]) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let mut args = Args::parse_from(["VMS-Desktop"]);
+        let mut args = Args::parse_from(argv);
         args.runs_dir = dir.path().join("runs");
         let ctx = Context::default();
         theme::install(&ctx);
@@ -74,6 +77,162 @@ impl Harness {
         assert!(self.work.error.is_none(), "{:?}", self.work.error);
         self.frame(vec![]);
     }
+}
+
+#[test]
+fn default_setup_waits_for_f5_and_never_persists_the_display_buffer() {
+    let mut t = Harness::open(&["VMS-Desktop", "--fresh"]);
+    assert!(!t.work.studio.auto_preview && !t.work.calculated());
+    assert_eq!(t.work.tick(), 0);
+    t.key(Key::Space);
+    assert!(!t.work.playing);
+    t.click(100., 200.);
+    t.finish();
+    assert_eq!(t.work.draft.input.road.track, Track::Left);
+    assert!(!t.work.has_trace());
+    t.work.draft.input.speed_kmh = 32.;
+    t.work.edited();
+    std::thread::sleep(Duration::from_millis(225));
+    t.frame(vec![]);
+    assert!(!t.work.busy());
+    assert_eq!(t.work.run.samples.len(), 1);
+    assert!(!t.work.root.exists());
+    t.key(Key::F5);
+    t.finish();
+    assert!(t.work.calculated() && !t.work.from_history);
+    let first = t.work.run.run_id.clone().unwrap();
+    let original = t.work.run.samples[600].state;
+    t.work.run.samples[600].state[0] = 1234.;
+    t.key(Key::F5);
+    t.finish();
+    assert_ne!(t.work.run.run_id.as_ref().unwrap(), &first);
+    assert_eq!(t.work.run.samples[600].state, original);
+    t.work.start(&t.ctx, Request::Load(first));
+    t.finish();
+    assert!(t.work.from_history);
+    assert_eq!(t.work.run.samples[600].state, original);
+}
+
+#[test]
+fn an_optional_auto_preview_is_not_the_solver_input() {
+    let mut t = Harness::new();
+    assert!(t.work.calculated() && t.work.run.run_id.is_none());
+    t.work.run.samples[100].state[0] = 999.;
+    t.key(Key::F5);
+    t.finish();
+    assert!(t.work.run.samples[100].state[0] < 10.);
+    assert!(t.work.run.run_id.is_some());
+}
+
+#[test]
+fn garage_is_a_global_action_and_editors_block_simulation_shortcuts() {
+    let mut t = Harness::open(&["VMS-Desktop", "--fresh"]);
+    assert_eq!(t.work.section, Section::Experiment);
+    t.click(451., 29.);
+    assert!(t.work.garage.is_open());
+    for (name, section) in [
+        ("map-editor", Section::Map),
+        ("sensor-editor", Section::World),
+    ] {
+        let mut t = Harness::open(&["VMS-Desktop", "--fresh", "--panel", name]);
+        assert_eq!(t.work.section, section);
+        assert!(
+            t.work.map_editor.editor_open() || t.work.rig.panel.editor_open(),
+            "{name}"
+        );
+        t.key(Key::F5);
+        assert!(!t.work.busy() && !t.work.has_trace());
+        t.work.section = Section::Vehicle;
+        t.frame(vec![]);
+        assert!(!t.work.map_editor.editor_open() && !t.work.rig.panel.editor_open());
+    }
+}
+
+#[test]
+fn edits_retire_replay_even_if_the_new_map_is_invalid() {
+    let mut t = Harness::open(&["VMS-Desktop", "--fresh"]);
+    t.key(Key::F5);
+    t.finish();
+    let id = t.work.run.run_id.clone().unwrap();
+    t.work.start(&t.ctx, Request::Load(id.clone()));
+    t.finish();
+    assert!(t.work.from_history);
+    let lab = &mut std::sync::Arc::make_mut(&mut t.work.setup).lab;
+    lab.map = Some(vms_lab::map::Map::sample());
+    lab.world.sensors = vms_lab::layouts::Layout::HyundaiIoniq5Drive.sensors(&t.work.draft.params);
+    lab.world.sensors[0].range_m = -1.;
+    t.work.lab_changed();
+    t.key(Key::Space);
+    assert!(!t.work.from_history && !t.work.has_trace() && !t.work.playing);
+    assert!(t.work.pose_pending && t.work.rig.problem.is_some());
+    assert!(t.work.run.experiment.is_none() && t.work.run.run_id.is_none());
+    assert!(t.work.root.join(&id).is_dir());
+    std::sync::Arc::make_mut(&mut t.work.setup)
+        .lab
+        .world
+        .sensors[0]
+        .range_m = 100.;
+    t.work.lab_changed();
+    t.key(Key::F5);
+    t.finish();
+    assert!(t.work.run.experiment.is_some());
+    assert!(t.work.calculated());
+    assert_ne!(t.work.run.run_id.as_ref(), Some(&id));
+}
+
+#[test]
+fn keyboard_or_toolbar_submit_the_number_being_edited() {
+    for use_key in [true, false] {
+        let mut t = Harness::open(&["VMS-Desktop", "--fresh"]);
+        t.click(1399., 360.);
+        t.frame(vec![Event::Text("43.5".into())]);
+        if use_key {
+            t.key(Key::F5);
+        } else {
+            t.click(1415., 28.);
+        }
+        t.finish();
+        assert_eq!(t.work.run.case.input.speed_kmh, 43.5, "key={use_key}");
+        assert!(t.work.run.run_id.is_some());
+    }
+}
+
+#[test]
+fn preview_already_in_flight_yields_to_explicit_run() {
+    let mut t = Harness::new();
+    t.work.start(&t.ctx, Request::Preview);
+    assert!(t.work.busy());
+    t.work.request_run(&t.ctx, Section::Experiment);
+    t.finish();
+    assert!(t.work.calculated() && t.work.run.run_id.is_some());
+    assert_eq!(t.work.history.len(), 1);
+}
+
+#[test]
+fn reference_car_keeps_road_and_simulation_conditions() {
+    let mut t = Harness::open(&["VMS-Desktop", "--fresh"]);
+    t.work.draft.params.mu = 0.6;
+    t.work.draft.input.speed_kmh = 41.;
+    t.work.draft.step_us = 500;
+    t.work
+        .use_vehicle(vms_vehicle::ioniq5(), "Hyundai IONIQ 5".into());
+    assert_eq!(t.work.draft.params.mu, 0.6);
+    assert_eq!(t.work.draft.step_us, 500);
+    assert_eq!(t.work.draft.input.speed_kmh, 41.);
+    t.key(Key::F5);
+    t.finish();
+    let id = t.work.run.run_id.clone().unwrap();
+    t.work.start(&t.ctx, Request::Load(id));
+    t.finish();
+    assert_eq!(
+        t.work.setup.vehicle_label.as_deref(),
+        Some("Hyundai IONIQ 5")
+    );
+    assert_eq!(
+        t.work.draft.params.design,
+        Some(vms_vehicle::catalog::Design::ioniq5())
+    );
+    assert_eq!(t.work.draft.params.mu, 0.6);
 }
 
 #[test]
@@ -246,6 +405,9 @@ fn profile_files_and_history_keep_the_requested_vehicle() {
             Workbench::new(&eframe::CreationContext::_new_kittest(t.ctx.clone()), &args).unwrap();
         t.frame(vec![]);
         assert_eq!(t.work.draft.model(), full::EXTENDED);
+        assert!(!t.work.has_trace());
+        t.key(Key::F5);
+        t.finish();
         assert!(t.work.run.samples.iter().any(|s| s.obs.road_m != [0.; 4]));
     }
     let case = t.work.draft.clone();
@@ -508,7 +670,8 @@ fn explicit_files_do_not_inherit_ui_edits_or_change_persistent_settings() {
     let original = full::Case::default();
     let file = t._dir.path().join("fresh.json");
     work::save_case(&original, &file).unwrap();
-    let args = Args::parse_from(["VMS-Desktop", "--case", file.to_str().unwrap()]);
+    let mut args = Args::parse_from(["VMS-Desktop", "--case", file.to_str().unwrap()]);
+    args.runs_dir = t.work.root.clone();
     t.work = Workbench::new(&eframe::CreationContext::_new_kittest(t.ctx.clone()), &args).unwrap();
     for section in [
         Section::Experiment,
@@ -547,10 +710,15 @@ fn movies_and_lab_screens_keep_the_same_trace() {
     let mut t = Harness::new();
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lab/follow.json");
-    let args = Args::parse_from(["VMS-Desktop", "--case", path.to_str().unwrap()]);
+    let mut args = Args::parse_from(["VMS-Desktop", "--case", path.to_str().unwrap()]);
+    args.runs_dir = t.work.root.clone();
     t.work = Workbench::new(&eframe::CreationContext::_new_kittest(t.ctx.clone()), &args).unwrap();
     assert!(t.work.setup.active());
     assert_eq!(t.work.tab, Tab::Lab);
+    assert!(!t.work.has_trace());
+    t.key(Key::F5);
+    t.finish();
+    assert!(t.work.run.experiment.is_some());
     let before = t.work.setup.clone();
     let samples = t.work.run.samples.as_ptr();
     for section in [Section::World, Section::Computer, Section::Wheel] {

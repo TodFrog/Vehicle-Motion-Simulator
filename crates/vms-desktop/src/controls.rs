@@ -144,21 +144,33 @@ impl Workbench {
             pos2(io_x + 119., r.bottom() - 14.),
             BORDER,
         );
-        let model_x = io_x + 138.;
-        label(
+        let model_x = io_x + 134.;
+        let garage = rect(model_x, mid - 17., 121., 34.);
+        if button(
+            ui,
+            "global-garage",
+            garage,
+            "    내 차량 보관함",
+            false,
+            !self.busy(),
+        )
+        .on_hover_text("차종별로 24대까지 저장하고 불러옵니다.  Ctrl+G")
+        .clicked()
+        {
+            self.open_garage();
+        }
+        icon(
             &p,
-            pos2(model_x, mid),
-            Align2::LEFT_CENTER,
-            "차량 실험실",
-            bold(14.),
-            WHITE,
+            garage.left_center() + vec2(16., 0.),
+            16.,
+            MINT,
+            Icon::Car,
         );
-        icon(&p, pos2(model_x + 114., mid), 13., DIM, Icon::Arrow);
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
         let blocked = (is_batch && (self.draft.method != "ros2w" || self.setup.active()))
             || self.studio.named_error.is_some();
-        let label_run = if self.busy() {
+        let label_run = if !self.can_request_run() {
             "계산 중"
         } else if is_batch {
             "배치 실행"
@@ -166,25 +178,27 @@ impl Workbench {
             "시험 실행"
         };
         let run_box = rect(last - 131., mid - 18., 131., 36.);
-        let clr = if self.busy() || blocked { DIM } else { INK };
+        let clr = if !self.can_request_run() || blocked {
+            DIM
+        } else {
+            INK
+        };
         if button(
             ui,
             "execute",
             run_box,
             &format!("     {label_run}"),
             true,
-            !self.busy() && !blocked,
+            self.can_request_run() && !blocked,
         )
+        .on_hover_text(if is_batch {
+            "여러 조건을 계산하고 비교합니다.  F5"
+        } else {
+            "현재 조건으로 처음부터 새로 계산하고 결과를 기록합니다.  F5"
+        })
         .clicked()
         {
-            self.start(
-                &ctx,
-                if is_batch {
-                    Request::Sweep(self.config.clone())
-                } else {
-                    Request::Persist
-                },
-            );
+            self.request_run(&ctx, self.section);
         }
         icon(
             &p,
@@ -236,6 +250,7 @@ impl Workbench {
             pos2(model_x + 131., mid),
             Align2::LEFT_CENTER,
             self.active_scenario()
+                .or_else(|| vms_runner::full::scenarios::find(&self.draft.case_id))
                 .map_or(self.draft.case_id.as_str(), |t| t.title),
             bold(14.),
             SOFT,
@@ -307,6 +322,7 @@ impl Workbench {
             (Section::Controls, Icon::Chart, "조향과 가감속"),
             (Section::Batch, Icon::Grid, "여러 조건 비교"),
             (Section::World, Icon::Road, "주행 환경과 센서"),
+            (Section::Map, Icon::Road, "지도와 장애물"),
             (Section::Computer, Icon::Cpu, "차량 컴퓨터"),
             (Section::Wheel, Icon::Sliders, "핸들과 페달"),
         ]
@@ -332,7 +348,10 @@ impl Workbench {
                 self.section = page;
                 if page == Section::Batch {
                     self.tab = Tab::Batch;
-                } else if matches!(page, Section::World | Section::Computer | Section::Wheel) {
+                } else if matches!(
+                    page,
+                    Section::World | Section::Map | Section::Computer | Section::Wheel
+                ) {
                     self.tab = Tab::Lab;
                 } else if self.tab == Tab::Batch {
                     self.tab = Tab::Signals;
@@ -340,7 +359,22 @@ impl Workbench {
             }
             y += row_h;
         }
-        let res_h = if r.height() < 690. { 92. } else { 122. };
+        // Always leave the last settings row clickable at 1060 x 680.
+        let available = r.bottom() - y - 21.;
+        // Leave space for at least one saved run before the resource summary.
+        let available = available
+            - if self.history.is_empty() {
+                0.
+            } else {
+                60. + row_h
+            };
+        let res_h = if available >= 122. {
+            122.
+        } else if available >= 92. {
+            92.
+        } else {
+            0.
+        };
         let res = rect(13., r.bottom() - res_h - 14., w - 26., res_h);
         y += 12.;
         let region = rect(0., y, w, res.top() - y - 8.);
@@ -369,8 +403,8 @@ impl Workbench {
                     DIM,
                 );
             }
-            if region.height() > 64. && !self.history.is_empty() {
-                let content = rect(10., y + 40., w - 20., region.height() - 40.);
+            if region.height() >= 60. && !self.history.is_empty() {
+                let content = rect(10., y + 35., w - 20., region.height() - 35.);
                 let mut child = ui.new_child(UiBuilder::new().id_salt("recent").max_rect(content));
                 child.set_clip_rect(content);
                 let current = self.run.run_id.as_deref();
@@ -384,7 +418,12 @@ impl Workbench {
                                 vec2(ui.available_width(), row_h - 4.),
                                 Sense::hover(),
                             );
-                            let short = case
+                            let (prefix, id_text) = case
+                                .strip_prefix("실험 ")
+                                .map_or(("", case.as_str()), |id| ("실험 ", id));
+                            let title = vms_runner::full::scenarios::find(id_text)
+                                .map_or(id_text, |s| s.title);
+                            let short = format!("{prefix}{title}")
                                 .chars()
                                 .take(if w < 207. { 12 } else { 17 })
                                 .collect::<String>();
@@ -412,6 +451,9 @@ impl Workbench {
                     self.start(&ctx, Request::Load(id));
                 }
             }
+        }
+        if res_h == 0. {
+            return;
         }
         p.rect_filled(res, 6., BG);
         outline(&p, res, BORDER);
@@ -478,6 +520,7 @@ impl Workbench {
             Section::Controls => "조향과 가감속",
             Section::Batch => "여러 조건 비교",
             Section::World => "주행 환경",
+            Section::Map => "지도와 장애물",
             Section::Computer => "차량 컴퓨터",
             Section::Wheel => "핸들과 페달",
         };
@@ -492,31 +535,46 @@ impl Workbench {
             WHITE,
         );
         let enabled = !self.busy();
-        let advanced = match self.section as usize {
-            index @ 0..=3 => &mut self.studio.detail[index],
-            index => &mut self.rig.details[index - 4],
-        };
-        if button(
-            ui,
-            "detail-top",
-            rect(r.right() - 129., pos.y + 10., 80., 29.),
-            if *advanced {
-                "간편 설정"
-            } else {
-                "세부 설정"
-            },
-            false,
-            enabled,
-        )
-        .clicked()
-        {
-            *advanced = !*advanced;
-            ui.ctx().data_mut(|d| {
-                d.insert_temp(
-                    Id::new("focus-details"),
-                    *advanced && (self.section as usize) < 4,
-                )
-            });
+        if self.section == Section::Map {
+            if button(
+                ui,
+                "large-map",
+                rect(r.right() - 129., pos.y + 10., 80., 29.),
+                "지도 편집",
+                false,
+                enabled,
+            )
+            .clicked()
+            {
+                self.map_editor.open_editor();
+            }
+        } else {
+            let advanced = match self.section as usize {
+                index @ 0..=3 => &mut self.studio.detail[index],
+                index => &mut self.rig.details[index - 4],
+            };
+            if button(
+                ui,
+                "detail-top",
+                rect(r.right() - 129., pos.y + 10., 80., 29.),
+                if *advanced {
+                    "간편 설정"
+                } else {
+                    "세부 설정"
+                },
+                false,
+                enabled,
+            )
+            .clicked()
+            {
+                *advanced = !*advanced;
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(
+                        Id::new("focus-details"),
+                        *advanced && (self.section as usize) < 4,
+                    )
+                });
+            }
         }
         if icon_button(
             ui,
@@ -596,6 +654,7 @@ impl Workbench {
                 Section::Controls => self.commands(ui),
                 Section::Batch => submit = self.search(ui),
                 Section::World => self.environment_controls(ui),
+                Section::Map => self.map_controls(ui),
                 Section::Computer => self.computer_controls(ui),
                 Section::Wheel => self.wheel_controls(ui),
             });

@@ -174,6 +174,7 @@ fn acc_uses_delivered_measurements_while_ecu_holds_prior_commands() {
             ..Ecu::default()
         }),
         driver: None,
+        ..Default::default()
     };
     let out = simulate(&c, &lab, || false).unwrap();
     assert_eq!(out.stats.deliveries, 2);

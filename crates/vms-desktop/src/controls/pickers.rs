@@ -59,10 +59,14 @@ impl Workbench {
         let edited = old
             .map(|d| studio::vehicle_edits(d, &self.draft.params).len())
             .unwrap_or(0);
-        message(
-            ui,
-            "그림을 누르면 외형과 제원이 함께 바뀝니다. 모두 특정 제조사와 무관한 합성 차량입니다.",
-        );
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("기본 6종은 합성 차량입니다.     공개 제원 차량").color(SOFT));
+            if ui.selectable_label(old.is_some_and(|d|d.variant.is_some()),RichText::new("SUV   Hyundai IONIQ 5   →").color(MINT).strong())
+                .on_hover_text("롱레인지 2WD 19인치 근사 모델로 차량 제원을 교체합니다. 노면 마찰은 유지합니다.")
+                .clicked() {
+                self.use_vehicle(vms_vehicle::ioniq5(),"Hyundai IONIQ 5".into());
+            }
+        });
         ui.add_space(5.);
         let w = (ui.available_width() - 24.) / 3.;
         let h = ((ui.ctx().screen_rect().height() - 253.) / 2.).clamp(154., 200.);
@@ -71,7 +75,7 @@ impl Workbench {
             let r = ui.allocate_space(vec2(ui.available_width(), h)).1;
             for (i, &kind) in row.iter().enumerate() {
                 let design = Design::standard(kind);
-                let chosen = old.is_some_and(|d| d.kind == kind);
+                let chosen = old.is_some_and(|d| d.kind == kind && d.variant.is_none());
                 let params = design.params();
                 let card = rect(r.left() + i as f32 * (w + 12.), r.top(), w, h);
                 let hit = card_button(ui, ("kind", kind.id()), card, body_name(kind), chosen);
@@ -170,7 +174,11 @@ impl Workbench {
             if let Some(prev) = old
                 && self.studio.keep_edits
             {
-                let base = Design::standard(prev.kind);
+                let base = if prev.variant.is_some() {
+                    Design::ioniq5()
+                } else {
+                    Design::standard(prev.kind)
+                };
                 if prev.ride != base.ride {
                     next.ride = prev.ride;
                 }

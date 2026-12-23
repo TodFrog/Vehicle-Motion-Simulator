@@ -18,6 +18,18 @@ pub(super) struct LabInit {
     /// Number of suggested sensors, 0 to 12. Defaults to 1 with traffic or --acc, otherwise 0.
     #[arg(long)]
     sensors: Option<usize>,
+    /// Named sensor placement, e.g. hyundai-ioniq-5-drive. See vms sensors list.
+    #[arg(long, conflicts_with = "sensors")]
+    layout: Option<String>,
+    /// A local map JSON previously made by vms map. Embedded in the resulting session.
+    #[arg(long)]
+    map: Option<PathBuf>,
+    /// Align with this road ID and steer towards its centreline. Retains throttle and brakes.
+    #[arg(long, requires = "map", conflicts_with = "driver")]
+    route: Option<String>,
+    /// Start at the last point of a two-way road and follow it backwards.
+    #[arg(long, requires = "route")]
+    reverse: bool,
     /// Add the sample cruise controller, set to the speed of the case.
     #[arg(long, conflicts_with = "driver")]
     acc: bool,
@@ -85,7 +97,7 @@ impl LabInit {
         }
         let (speed, duration) = (case.input.speed_kmh, seconds(case.duration_us));
         let mut notes = Vec::new();
-        let world = if let Some(name) = &self.scene {
+        let mut world = if let Some(name) = &self.scene {
             let scene = match name.as_str() {
                 "follow" => Example::Following,
                 "brake" => Example::HardBraking,
@@ -126,6 +138,38 @@ impl LabInit {
                 }),
             }
         };
+        if let Some(name) = &self.layout {
+            let layout = name
+                .parse()
+                .map_err(|e: String| invalid(e).at("--layout"))?;
+            vms_lab::layouts::apply(&mut world, &case.params, case.step_us, layout)
+                .map_err(|e| invalid(e).at("--layout"))?;
+        }
+        let mut map = self.map.as_deref().map(maps::read).transpose()?;
+        let follow_route = if let Some(id) = &self.route {
+            let m = map
+                .as_mut()
+                .ok_or_else(|| invalid("--route requires --map"))?;
+            let i = m
+                .roads
+                .iter()
+                .position(|road| road.id == *id)
+                .ok_or_else(|| invalid("unknown road id").at("--route"))?;
+            let start = if self.reverse {
+                m.roads[i].centerline.len() - 1
+            } else {
+                0
+            };
+            m.align_road(i, start, self.reverse)
+                .map_err(|e| invalid(e).at("--route"))?;
+            notes.push("The selected road defines the origin and heading. Pure pursuit replaces steering. Inputs for speed and braking are preserved.".into());
+            Some(vms_lab::map::Route {
+                road_id: id.clone(),
+                reverse: self.reverse,
+            })
+        } else {
+            None
+        };
         let driver = self
             .driver
             .as_deref()
@@ -137,6 +181,8 @@ impl LabInit {
                 world,
                 ecu: self.ecu(),
                 driver,
+                map,
+                follow_route,
             },
             vehicle_label: self.vehicle_label.clone(),
         };
@@ -158,6 +204,8 @@ fn describe(s: &Session, sha256: &str) -> Value {
         "session_sha256":sha256,"vehicle_label":s.vehicle_label,
         "speed_kmh":s.case.input.speed_kmh,"duration_s":seconds(s.case.duration_us),
         "step_us":s.case.step_us,"samples":u64::from(s.case.ticks())+1,"method":s.case.method,
+        "map":s.lab.map.as_ref().map(|m| json!({"roads":m.roads.len(),"obstacles":m.obstacles.iter().map(|o|&o.id).collect::<Vec<_>>(),"osm":m.osm,"origin":m.origin})),
+        "follow_route":s.lab.follow_route,
         "traffic":world.traffic.iter().map(|t| &t.id).collect::<Vec<_>>(),
         "sensors":world.sensors.iter().map(|x| &x.id).collect::<Vec<_>>(),
         "acc":world.acc.is_some(),"ecu":s.lab.ecu,"driver":s.lab.driver.is_some()})

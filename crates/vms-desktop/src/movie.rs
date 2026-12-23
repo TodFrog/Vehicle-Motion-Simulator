@@ -5,7 +5,7 @@ use crate::{
     theme::*,
 };
 use eframe::egui::*;
-use vms_lab::world::{Pose, World};
+use vms_lab::world::{Outline, Pose, World};
 use vms_vehicle::VehicleKind;
 
 pub struct Movie {
@@ -66,8 +66,26 @@ fn sensor(world: &World, selected: Option<usize>) -> Option<Sensor> {
 impl Workbench {
     pub(crate) fn stage_scene(&mut self) {
         let Some(trace) = &self.run.experiment else {
-            self.scene.set_actors(&[]);
-            self.scene.set_sensor(None);
+            let world = &self.setup.lab.world;
+            let mut actors =
+                [actor(VehicleKind::Sedan, [1.; 3], Pose::default()); scene::MAX_ACTORS];
+            let mut n = 0;
+            if !self.has_trace() && self.movie.show_traffic {
+                let outline = Outline::of(&self.draft.params);
+                for vehicle in world.traffic.iter().take(scene::MAX_ACTORS) {
+                    if let Some(pose) = vehicle.pose(0., &outline) {
+                        actors[n] = actor(vehicle.kind, vehicle.size_m, pose);
+                        n += 1;
+                    }
+                }
+            }
+            self.scene.set_actors(&actors[..n]);
+            self.scene
+                .set_sensor(if !self.has_trace() && self.movie.show_sensor {
+                    sensor(world, self.rig.panel.selected)
+                } else {
+                    None
+                });
             return;
         };
         let world = &trace.setup.lab.world;
@@ -98,7 +116,7 @@ impl Workbench {
         });
     }
 
-    pub(crate) fn scene_status(&self, p: &Painter, r: Rect) {
+    pub(crate) fn scene_status(&self, p: &Painter, r: Rect, copyright_height: f32) {
         let tick = self.tick();
         let [l, right] = scene::surface_names(&self.run.case, self.run.samples[tick].time_s);
         let caption = if l == right {
@@ -108,7 +126,7 @@ impl Workbench {
         };
         label(
             p,
-            r.right_bottom() - vec2(21., 47.),
+            r.right_bottom() - vec2(21., 47. + copyright_height),
             Align2::RIGHT_CENTER,
             caption,
             bold(14.),
@@ -125,9 +143,19 @@ impl Workbench {
                 .map(|t| t.gap_m)
                 .reduce(f64::min);
             let mut text = if collision {
-                "차량 겹침".into()
+                "차체 겹침".into()
             } else if let Some(gap) = gap {
-                format!("앞차 간격  {gap:.1} m")
+                if exp
+                    .setup
+                    .lab
+                    .map
+                    .as_ref()
+                    .is_some_and(|m| !m.obstacles.is_empty())
+                {
+                    format!("전방 간격  {gap:.1} m")
+                } else {
+                    format!("앞차 간격  {gap:.1} m")
+                }
             } else {
                 String::new()
             };
@@ -169,6 +197,8 @@ impl Workbench {
         if self.studio.panel.is_some()
             || self.rig.confirm_close
             || self.garage.is_open()
+            || self.map_editor.editor_open()
+            || self.rig.panel.editor_open()
             || self.show_help
             || self.error.is_some()
             || ctx.wants_keyboard_input()
@@ -242,7 +272,11 @@ impl Workbench {
         {
             self.scene.set_field_of_view(fov);
         }
-        let world = self.run.experiment.as_ref().map(|e| &e.setup.lab.world);
+        let world = if self.has_trace() {
+            self.run.experiment.as_ref().map(|e| &e.setup.lab.world)
+        } else {
+            Some(&self.setup.lab.world)
+        };
         let has_sensor = world.is_some_and(|w| !w.sensors.is_empty());
         let has_traffic = world.is_some_and(|w| !w.traffic.is_empty());
         for (i, (name, v, enabled)) in [

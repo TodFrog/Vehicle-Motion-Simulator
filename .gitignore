@@ -1,5 +1,6 @@
 /target/
 /runs/
+/crates/vms-desktop/runs/
 /.local/
 /dist/
 /vendor-data/

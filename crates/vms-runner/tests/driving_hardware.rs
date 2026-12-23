@@ -1,5 +1,6 @@
 //! Opt-in synthetic release check. Set VMS_DRIVING_REPORT to an unused JSON path.
-//! cargo test --release -p vms-runner --test driving_hardware -- --ignored --nocapture
+//! Set VMS_REFERENCE_REPORT for the 50 IONIQ 5 trials (separate vehicle contract).
+//! cargo test --release -p vms-runner --test driving_hardware -- --ignored --test-threads=1
 #![cfg(feature = "batch")]
 
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ use vms_compute::{
 use vms_runner::{
     APP_VERSION,
     full::{
-        Case, DRIVING,
+        Case, DRIVING, REFERENCE,
         scenarios::{self, ALL},
     },
 };
@@ -156,7 +157,7 @@ impl Audit {
         }
     }
 
-    fn scenario(&mut self, s: &scenarios::Scenario, designs: &[Design]) {
+    fn scenario(&mut self, s: &scenarios::Scenario, designs: &[Design], model: &str) {
         let mut groups: Vec<Vec<Case>> = Vec::new();
         for design in designs {
             let mut base = Case {
@@ -175,6 +176,7 @@ impl Audit {
                     continue;
                 }
             };
+            assert_eq!(c.model(), model, "inconsistent contract for {}", s.id);
             if c.duration_us > MAX_GPU_US {
                 let original = grid(std::slice::from_ref(&c));
                 let reason =
@@ -211,18 +213,26 @@ impl Audit {
 #[test]
 #[ignore = "requires a hardware compute adapter, runs every driving scenario"]
 fn driving_hardware() {
+    check_fleet("VMS_DRIVING_REPORT", DRIVING, &fleet());
+}
+
+#[test]
+#[ignore = "requires a hardware compute adapter, runs the public-spec reference car"]
+fn reference_hardware() {
+    check_fleet("VMS_REFERENCE_REPORT", REFERENCE, &[Design::ioniq5()]);
+}
+
+fn check_fleet(report_var: &str, model: &str, designs: &[Design]) {
     let start = Instant::now();
     let epoch = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let file = env::var_os("VMS_DRIVING_REPORT")
-        .map(|path| File::create_new(path).expect("new report path"));
-    let designs = fleet();
+    let file = env::var_os(report_var).map(|path| File::create_new(path).expect("new report path"));
     let expected = ALL.len() * designs.len();
     let mut audit = Audit::default();
     for (i, s) in ALL.iter().enumerate() {
-        audit.scenario(s, &designs);
+        audit.scenario(s, designs, model);
         eprintln!(
             "{}/{} {} errors={} elapsed={:.1}s",
             i + 1,
@@ -240,11 +250,12 @@ fn driving_hardware() {
         && audit.adapters.len() == 1;
     let summary = json!({
         "scope":"synthetic open-loop numerical comparison, not real-vehicle validation",
-        "version":APP_VERSION,"model":DRIVING,"catalog":catalog::VERSION,
+        "version":APP_VERSION,"model":model,"catalog":catalog::VERSION,
         "started_unix_s":epoch,"elapsed_s":start.elapsed().as_secs_f64(),
         "os":env::consts::OS,"arch":env::consts::ARCH,"adapters":audit.adapters,
         "budget":"background","reference":"CPU f64","candidate":"GPU f32",
-        "vehicle_kinds":VehicleKind::ALL.len(),"designs":designs.len(),"standard_designs":VehicleKind::ALL.len(),
+        "vehicle_kinds":designs.iter().map(|d|d.kind.id()).collect::<BTreeSet<_>>().len(),
+        "designs":designs.len(),"standard_designs":designs.iter().filter(|d|**d == Design::standard(d.kind)).count(),
         "scenarios":ALL.len(),"requested":expected,"cpu_full":audit.cpu_full,
         "gpu_full":audit.direct,"gpu_prefix":audit.prefix,"gpu_full_excluded":audit.exclusions.len(),
         "errors":audit.errors.len(),"warning_rows":audit.warnings.len(),"scaled_limit":1.0,

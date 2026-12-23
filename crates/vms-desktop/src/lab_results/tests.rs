@@ -31,6 +31,7 @@ fn braking(acc: bool, sensors: usize) -> Lab {
         world: Example::HardBraking.world(&params(), 60., sensors, acc),
         ecu: Some(Ecu::default()),
         driver: None,
+        ..Default::default()
     }
 }
 
@@ -125,6 +126,39 @@ fn an_ordinary_run_explains_how_to_get_results() {
         assert!(rig.sees("쓰지 않은 시험입니다") && rig.sees("ECU"));
         assert_eq!(rig.click(&run, pos2(100., 100.)), None);
     }
+}
+
+#[test]
+fn route_without_targets_jumps_to_the_observed_offset_and_applied_steering() {
+    let mut map = vms_lab::map::Map::sample();
+    map.obstacles.clear();
+    let lab = Lab {
+        follow_route: Some(vms_lab::map::Route {
+            road_id: "main".into(),
+            reverse: false,
+        }),
+        map: Some(map),
+        ..Lab::default()
+    };
+    let run = run(lab, 36., 16);
+    let trace = run.experiment.as_ref().unwrap();
+    let mut rig = Rig::new(LARGE);
+    let maxi = trace.stats.max_abs_offset_m.unwrap();
+    assert!(maxi > 0.01);
+    let tick = rig.click_text(&run, "최대 중심선 편차").unwrap();
+    assert_eq!(trace.frames[tick].tracking.unwrap().offset_m.abs(), maxi);
+    let tick = rig.click_text(&run, "최대 조향각").unwrap();
+    let angle = trace.frames[tick].commands.steer_rad[0].abs();
+    assert!(
+        angle > 0.
+            && trace
+                .frames
+                .iter()
+                .all(|f| f.commands.steer_rad[0].abs() <= angle)
+    );
+    assert!(!rig.sees("주변 차량 없음"));
+    assert!(rig.sees("중심선 편차 [m]") && rig.sees("앞바퀴 조향각"));
+    assert!(rig.sees("첫 도로 이탈") && rig.sees("도로 끝 통과"));
 }
 
 #[test]
@@ -275,6 +309,7 @@ fn a_vehicle_can_be_chosen_and_the_recorded_driver_is_shown() {
         world,
         ecu: None,
         driver: Some(driver),
+        ..Default::default()
     };
     let run = run(lab, 50., 1);
     let mut rig = Rig::new(LARGE);

@@ -132,7 +132,7 @@ fn guide(ui: &Ui, r: Rect) {
 fn summary(ui: &mut Ui, r: Rect, trace: &ExperimentTrace, data: &Data) -> Option<usize> {
     let (stats, world) = (&trace.stats, &trace.setup.lab.world);
     let step_s = |tick: usize| trace.frames[tick].time_us as f64 * 1e-6;
-    let traffic = !world.traffic.is_empty();
+    let traffic = trace.setup.lab.target_count() > 0;
     let absent = |text: &str| {
         if traffic {
             text.to_owned()
@@ -141,50 +141,103 @@ fn summary(ui: &mut Ui, r: Rect, trace: &ExperimentTrace, data: &Data) -> Option
         }
     };
     let overlap = trace.stats.overlap_ticks > 0;
-    let tiles = [
-        (
-            "내 경로 최소 간격",
-            stats
-                .min_gap_m
-                .map_or_else(|| absent("경로에 앞차 없음"), |v| format!("{v:.2} m")),
-            data.events.min_gap,
-            false,
-            "내 차로 앞에 있던 모든 차량의 실제 범퍼 간격 중 가장 작은 값입니다.",
-        ),
-        (
-            "최소 충돌 예상 시간",
-            stats
-                .min_ttc_s
-                .map_or_else(|| absent("접근 없음"), |v| format!("{v:.2}초")),
-            data.events.min_ttc,
-            false,
-            "실제 간격을 접근 속도로 나눈 값(TTC) 중 가장 작은 값입니다. 겹치면 0초입니다.",
-        ),
-        (
-            "차량 겹침",
-            if overlap {
-                format!("{:.3}초", f64::from(stats.overlap_ticks) * data.step_s)
-            } else {
-                absent("없음")
-            },
-            data.events.overlap,
-            overlap,
-            "차량 외곽이 겹친 시간입니다. 충돌 힘은 계산하지 않으므로 이후 움직임은 실제 충돌과 다릅니다.",
-        ),
-        (
-            "첫 감지",
-            if world.sensors.is_empty() {
-                "센서 없음".into()
-            } else {
-                data.events
-                    .detection
-                    .map_or_else(|| absent("감지 없음"), |t| format!("{:.3}초", step_s(t)))
-            },
-            data.events.detection,
-            false,
-            "물체를 담은 센서 결과가 처음 도착한 시각입니다. 전달 지연이 들어 있습니다.",
-        ),
-    ];
+    let tiles = if !traffic && trace.setup.lab.follow_route.is_some() {
+        let route_time = |tick: Option<usize>, none: &str| {
+            tick.map_or_else(|| none.to_owned(), |at| format!("{:.3}초", step_s(at)))
+        };
+        [
+            (
+                "최대 중심선 편차",
+                stats
+                    .max_abs_offset_m
+                    .map_or_else(|| "측정 없음".into(), |m| format!("{m:.3} m")),
+                data.events.max_offset,
+                false,
+                "도로 끝을 지나기 전 차량 무게중심에서 도로 중심선까지 가장 멀어진 거리입니다.",
+            ),
+            (
+                "최대 조향각",
+                data.events.max_steer.map_or_else(
+                    || "적용 없음".into(),
+                    |t| {
+                        format!(
+                            "{:.2}°",
+                            trace.frames[t].commands.steer_rad[0].abs().to_degrees()
+                        )
+                    },
+                ),
+                data.events.max_steer,
+                false,
+                "앞바퀴에 적용된 조향각의 절댓값이 가장 큰 시각입니다.",
+            ),
+            (
+                "첫 도로 이탈",
+                route_time(data.events.departed, "없음"),
+                data.events.departed,
+                data.events.departed.is_some(),
+                "차량 무게중심이 선택한 도로 폭을 처음 벗어난 시각입니다. 차선 이탈과는 기준이 다릅니다.",
+            ),
+            (
+                "도로 끝 통과",
+                route_time(data.events.end, "미도달"),
+                data.events.end,
+                false,
+                "도로 끝의 연장선을 지난 시각입니다. 이후 조향을 풀고 가감속은 유지합니다.",
+            ),
+        ]
+    } else {
+        [
+            (
+                "내 경로 최소 간격",
+                stats.min_gap_m.map_or_else(
+                    || {
+                        absent(if trace.setup.lab.map.is_some() {
+                            "전방에 대상 없음"
+                        } else {
+                            "경로에 앞차 없음"
+                        })
+                    },
+                    |v| format!("{v:.2} m"),
+                ),
+                data.events.min_gap,
+                false,
+                "진행 방향과 겹친 차량이나 장애물까지의 가장 작은 종방향 간격입니다.",
+            ),
+            (
+                "최소 충돌 예상 시간",
+                stats
+                    .min_ttc_s
+                    .map_or_else(|| absent("접근 없음"), |v| format!("{v:.2}초")),
+                data.events.min_ttc,
+                false,
+                "실제 간격을 접근 속도로 나눈 값(TTC) 중 가장 작은 값입니다. 겹치면 0초입니다.",
+            ),
+            (
+                "차체 겹침",
+                if overlap {
+                    format!("{:.3}초", f64::from(stats.overlap_ticks) * data.step_s)
+                } else {
+                    absent("없음")
+                },
+                data.events.overlap,
+                overlap,
+                "다른 차량 또는 장애물과 차체 외곽이 겹친 표본 수에 계산 간격을 곱했습니다. 충돌 반력은 없습니다.",
+            ),
+            (
+                "첫 감지",
+                if world.sensors.is_empty() {
+                    "센서 없음".into()
+                } else {
+                    data.events
+                        .detection
+                        .map_or_else(|| absent("감지 없음"), |t| format!("{:.3}초", step_s(t)))
+                },
+                data.events.detection,
+                false,
+                "물체를 담은 센서 결과가 처음 도착한 시각입니다. 전달 지연이 들어 있습니다.",
+            ),
+        ]
+    };
     let mut jump = None;
     let w = (r.width() + 7.) / tiles.len() as f32;
     for (i, (name, value, at, bad, hint)) in tiles.into_iter().enumerate() {

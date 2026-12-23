@@ -2,6 +2,7 @@
 //! It changes only the `World` it is given, and only on a user action.
 use crate::theme::*;
 use eframe::egui::*;
+use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{
     Acc, Example, MAX_SENSORS, Motion, Outline, Sensor, SensorKind, Traffic, World, default_sensors,
 };
@@ -10,6 +11,7 @@ use vms_vehicle::Params;
 
 mod detail;
 mod diagram;
+mod editor;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -37,7 +39,11 @@ pub struct Panel {
     vehicle: usize,
     /// Sensors taken away by a smaller count, returned by a larger one.
     removed: Vec<Sensor>,
-    undo_sensors: Option<(Vec<Sensor>, Option<Acc>)>,
+    history: editor::History,
+    editor: Option<editor::Editor>,
+    held: Option<diagram::Held>,
+    /// Why the last request was refused.
+    refused: Option<String>,
     undo_traffic: Option<Vec<Traffic>>,
     /// Settings of a switched-off ACC.
     acc: Option<Acc>,
@@ -110,11 +116,11 @@ fn defaults(count: usize, case: &Case) -> Vec<Sensor> {
 fn faces_forward(s: &Sensor) -> bool {
     s.yaw_deg.abs() <= 45.
 }
-/// Best existing sensor for the ACC.
+/// Best existing sensor for the ACC. An ultrasonic one sees too little.
 fn front_sensor(sensors: &[Sensor]) -> Option<&Sensor> {
     sensors
         .iter()
-        .filter(|s| faces_forward(s))
+        .filter(|s| layouts::suits_acc(s))
         .min_by_key(|s| match s.kind {
             SensorKind::Radar => 0,
             SensorKind::Lidar => 1,
@@ -198,6 +204,7 @@ impl Panel {
         if self.seen.as_ref().is_some_and(|seen| *seen != before) {
             *self = Self {
                 selected: self.selected,
+                editor: self.editor.take(),
                 ..Self::default()
             };
         }
@@ -223,8 +230,13 @@ impl Panel {
             self.cruise(ui, case, world, detailed);
             heading(ui, "센서");
             self.sensors(ui, case, world, detailed);
+            self.window(ui, case, world);
         });
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.held = None;
+        }
         let after = light(world);
+        self.history.record(ui.ctx(), &before, &after);
         self.changed = after != before;
         if self.changed {
             // Messages above were laid out before the change.
@@ -367,7 +379,7 @@ impl Panel {
             .iter()
             .cloned()
             .chain(defaults(MAX_SENSORS, case))
-            .find(|s| faces_forward(s) && sensors.iter().all(|old| old.id != s.id))
+            .find(|s| layouts::suits_acc(s) && sensors.iter().all(|old| old.id != s.id))
     }
 
     fn cruise(&mut self, ui: &mut Ui, case: &Case, world: &mut World, detailed: bool) {
@@ -420,7 +432,7 @@ impl Panel {
                 } else if possible {
                     "켜면 앞을 보는 센서를 하나 추가하고, 앞차와의 간격을 맞춥니다."
                 } else {
-                    "앞을 보는 센서가 없습니다. 센서 하나를 앞으로 돌리거나 줄인 뒤 켜세요."
+                    "앞을 멀리 보는 센서가 없습니다. 레이더, 카메라, 라이다 중 하나를 앞으로 돌리거나 센서를 줄인 뒤 켜세요."
                 },
                 SOFT,
             );
@@ -514,31 +526,36 @@ impl Panel {
         }
         if wanted != count {
             self.resize(case, world, wanted);
+            // A single new sensor is ready to be placed by the user.
+            if wanted == count + 1 {
+                self.selected = Some(count);
+            }
         }
-        let car = Outline::of(&case.params);
-        if let Some(clicked) = diagram::top_view(ui, &case.params, &world.sensors, self.selected) {
-            self.selected = clicked;
+        if wide(ui, "editor", "크게 보고 배치하기", true) {
+            self.open_editor();
         }
+        let width = ui.available_width();
+        let size = vec2(width, (1.18 * width).clamp(236., 310.));
+        self.picture(ui, case, world, size, None);
         if world.sensors.is_empty() {
             note(
                 ui,
-                "센서가 없습니다. 개수를 고르면 차에 자동으로 배치합니다.",
+                "센서가 없습니다. +를 눌러 하나씩 더하거나 개수를 고르세요.",
                 SOFT,
             );
         } else {
-            legend(ui, &world.sensors);
-            let chosen = chips(
+            note(
                 ui,
-                "sensor",
-                world.sensors.len(),
-                self.selected,
-                |i| kind_color(world.sensors[i].kind),
-                |_| true,
-                |i| place(&world.sensors[i], &car),
+                "번호를 끌면 위치가, 고른 센서의 동그란 손잡이를 끌면 방향이 바뀝니다.",
+                SOFT,
             );
-            if chosen.is_some() {
-                self.selected = chosen;
-            }
+            note(
+                ui,
+                "부채꼴은 방향과 가로 시야각입니다. 길이는 멀수록 줄여 그립니다.",
+                DIM,
+            );
+            legend(ui, &world.sensors);
+            self.sensor_chips(ui, case, world);
             match self.selected.filter(|&i| i < world.sensors.len()) {
                 Some(i) => self.sensor(ui, case, world, i, detailed),
                 None => {
@@ -549,14 +566,8 @@ impl Panel {
                 self.reset_sensors(case, world);
             }
         }
-        if self.undo_sensors.is_some()
-            && wide(ui, "sensors-undo", "이전 센서로 되돌리기", true)
-            && let Some((sensors, acc)) = self.undo_sensors.take()
-        {
-            world.sensors = sensors;
-            world.acc = acc;
-            self.selected = None;
-        }
+        self.undo_button(ui, case, world);
+        self.layouts(ui, case, world);
         if detailed && !world.sensors.is_empty() {
             field(
                 ui,
@@ -575,6 +586,22 @@ impl Panel {
         );
     }
 
+    fn sensor_chips(&mut self, ui: &mut Ui, case: &Case, world: &World) {
+        let car = Outline::of(&case.params);
+        let chosen = chips(
+            ui,
+            "sensor",
+            world.sensors.len(),
+            self.selected,
+            |i| kind_color(world.sensors[i].kind),
+            |_| true,
+            |i| place(&world.sensors[i], &car),
+        );
+        if chosen.is_some() {
+            self.selected = chosen;
+        }
+    }
+
     fn sensor(
         &mut self,
         ui: &mut Ui,
@@ -584,10 +611,7 @@ impl Panel {
         detailed: bool,
     ) {
         let car = Outline::of(&case.params);
-        let used = world
-            .acc
-            .as_ref()
-            .is_some_and(|acc| acc.sensor == world.sensors[index].id);
+        let used = editor::used(world, index);
         let s = &mut world.sensors[index];
         ui.label(
             RichText::new(format!("{}번 {}", index + 1, place(s, &car)))
@@ -605,17 +629,17 @@ impl Panel {
             WHITE,
         );
         if used {
-            note(ui, "ACC가 앞차를 볼 때 쓰는 센서입니다.", MINT);
+            note(
+                ui,
+                "ACC가 앞차를 볼 때 쓰는 센서입니다. 앞에서 45도 안쪽만 볼 수 있고, 초음파로 바꾸거나 삭제할 수 없습니다.",
+                MINT,
+            );
         }
-        if let Some(kind) = segments(ui, "kind", &KINDS, Some(s.kind), 4)
+        let kinds = if used { &KINDS[..3] } else { &KINDS[..] };
+        if let Some(kind) = segments(ui, "kind", kinds, Some(s.kind), 4)
             && kind != s.kind
         {
-            let pitch = s.pitch_deg;
-            *s = align_sensor(
-                Sensor::new(&s.id, kind, s.position_m, s.yaw_deg),
-                case.step_us,
-            );
-            s.pitch_deg = pitch;
+            *s = layouts::with_kind(s, kind, case.step_us);
             if used && let Some(acc) = &mut world.acc {
                 align_acc(acc, &world.sensors, case.step_us);
             }
@@ -625,31 +649,36 @@ impl Panel {
             "종류를 바꾸면 위치와 방향은 두고 나머지를 그 종류의 기본값으로 바꿉니다.",
             DIM,
         );
-        if !detailed {
-            return;
-        }
-        let s = &mut world.sensors[index];
-        detail::sensor(ui, s, case.step_us);
-        let fresh = defaults(MAX_SENSORS, case)
-            .into_iter()
-            .find(|d| d.id == s.id)
-            .unwrap_or_else(|| {
-                align_sensor(
-                    Sensor::new(&s.id, s.kind, s.position_m, s.yaw_deg),
-                    case.step_us,
-                )
-            });
-        if wide(ui, "sensor-reset", "이 센서 기본값 복원", *s != fresh) {
-            let old = world.sensors.clone();
-            self.undo_sensors = Some((old, world.acc.clone()));
-            world.sensors[index] = fresh;
-            if used && let Some(acc) = &mut world.acc {
-                align_acc(acc, &world.sensors, case.step_us);
-            }
+        let twin = layouts::mirrored(&world.sensors, &world.sensors[index])
+            .filter(|_| world.sensors.len() < MAX_SENSORS);
+        if wide(ui, "sensor-mirror", "반대쪽에 하나 더", twin.is_some())
+            && let Some(twin) = twin
+        {
+            self.selected = Some(world.sensors.len());
+            world.sensors.push(twin);
         }
         if wide(ui, "sensor-delete", "이 센서 삭제", !used) {
-            self.removed.insert(0, world.sensors.remove(index));
-            self.selected = None;
+            self.delete(world, index);
+            return;
+        }
+        if detailed {
+            let s = &mut world.sensors[index];
+            detail::sensor(ui, s, case.step_us, used);
+            let fresh = defaults(MAX_SENSORS, case)
+                .into_iter()
+                .find(|d| d.id == s.id)
+                .unwrap_or_else(|| {
+                    align_sensor(
+                        Sensor::new(&s.id, s.kind, s.position_m, s.yaw_deg),
+                        case.step_us,
+                    )
+                });
+            if wide(ui, "sensor-reset", "이 센서 기본값 복원", *s != fresh) {
+                world.sensors[index] = fresh;
+                if used && let Some(acc) = &mut world.acc {
+                    align_acc(acc, &world.sensors, case.step_us);
+                }
+            }
         }
     }
 
@@ -672,7 +701,7 @@ impl Panel {
             self.removed.retain(|s| free(&world.sensors, s));
             let back = self.removed.len().min(wanted - world.sensors.len());
             world.sensors.extend(self.removed.drain(..back));
-            for s in defaults(MAX_SENSORS, case) {
+            for s in editor::suggestions(case, &world.sensors) {
                 if world.sensors.len() < wanted && free(&world.sensors, &s) {
                     world.sensors.push(s);
                 }
@@ -683,19 +712,9 @@ impl Panel {
 
     fn reset_sensors(&mut self, case: &Case, world: &mut World) {
         let fresh = defaults(world.sensors.len(), case);
-        let old = std::mem::replace(&mut world.sensors, fresh);
-        self.undo_sensors = Some((old, world.acc.clone()));
+        world.sensors = fresh;
         self.removed.clear();
-        if let Some(acc) = &mut world.acc {
-            let kept = world
-                .sensors
-                .iter()
-                .any(|s| s.id == acc.sensor && faces_forward(s));
-            if !kept && let Some(s) = front_sensor(&world.sensors) {
-                acc.sensor = s.id.clone();
-            }
-            align_acc(acc, &world.sensors, case.step_us);
-        }
+        self.keep_acc(case, world);
         self.selected = self.selected.filter(|&i| i < world.sensors.len());
     }
 }

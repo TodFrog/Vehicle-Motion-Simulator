@@ -135,6 +135,20 @@ pub fn import(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Bytes that `may_be_stored` needs: signature, then length, name, width and height of the header.
+pub const HEAD: usize = 24;
+
+/// Quick look at the start of a stored picture, without decoding it.
+pub fn may_be_stored(head: &[u8]) -> bool {
+    let number = |k: usize| {
+        let bytes = head.get(k..k + 4)?;
+        Some(u32::from_be_bytes(bytes.try_into().ok()?))
+    };
+    head.starts_with(b"\x89PNG\r\n\x1a\n")
+        && head.get(12..16) == Some(b"IHDR")
+        && matches!((number(16), number(20)), (Some(w), Some(h)) if (2..=WIDTH).contains(&w) && u64::from(w) == 2 * u64::from(h))
+}
+
 /// Decodes a stored picture. Anything `import` could not have made is refused.
 pub fn stored(bytes: &[u8]) -> Result<Pixels, String> {
     let limit = u64::from(WIDTH) * u64::from(WIDTH / 2);
@@ -207,6 +221,7 @@ pub mod tests {
                     .iter()
                     .all(|c| [b"IHDR", b"IDAT", b"IEND"].contains(&c))
             );
+            assert!(may_be_stored(&small[..HEAD]) && !may_be_stored(&source[..HEAD]));
             let p = stored(&small).unwrap();
             assert!(p.width == 2 * p.height && p.width <= WIDTH, "{w} {h}");
             let opaque = |x: u32, y: u32| p.rgba[4 * (y * p.width + x) as usize + 3] > 0;

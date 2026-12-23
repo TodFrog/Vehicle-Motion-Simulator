@@ -28,6 +28,7 @@ pub enum Tab {
     Compare,
     Log,
     Lab,
+    Map,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -38,11 +39,15 @@ pub enum Section {
     World,
     Computer,
     Wheel,
+    Map,
 }
 pub struct Workbench {
     pub rig: crate::cockpit::Cockpit,
+    pub map_editor: crate::map_editor::Editor,
+    pub from_history: bool,
     pub garage: crate::garage::Garage,
     pub movie: crate::movie::Movie,
+    pub(crate) replay_map: crate::map_editor::Replay,
     pub draft: Case,
     pub setup: Arc<work::Setup>,
     pub initial: Case,
@@ -73,6 +78,8 @@ pub struct Workbench {
     closing: bool,
     message: String,
     dragging_since: Option<Instant>,
+    pub(crate) pose_pending: bool,
+    requested_run: Option<Section>,
 }
 
 #[cfg(test)]
@@ -119,18 +126,33 @@ impl Workbench {
         let mut selected_preset = None;
         let mut restored = false;
         let mut config = SweepConfig::default();
+        let mut pending = None;
+        let mut open_case =
+            |case: Case, setup: Arc<work::Setup>, auto: bool| -> runner::Result<Run> {
+                // A capture of a moving scene explicitly requests an unsaved result.
+                let capture = args.capture.is_some()
+                    && !matches!(args.exercise.as_deref(), Some("run" | "cpu" | "gpu"));
+                if !args.staged && (args.preview || auto || capture) {
+                    Run::preview_with(case, setup)
+                } else {
+                    let pose = Run::initial_pose(case, &setup)?;
+                    pending = Some(setup);
+                    Ok(pose)
+                }
+            };
         let loaded = (|| -> runner::Result<Run> {
             if let Some(id) = &args.run_id {
                 return Run::load(&root, id);
             }
             if let Some(path) = args.case.as_ref().or(args.case_path.as_ref()) {
                 let (case, setup) = work::read_input(path)?;
-                return Run::preview_with(case, setup);
+                return open_case(case, setup, false);
             }
             if let Some((case, index, stored)) = studio.load() {
-                if let Ok(run) = Run::preview_with(
+                if let Ok(run) = open_case(
                     case,
                     Arc::new(std::mem::take(&mut studio.preferences.setup)),
+                    studio.auto_preview,
                 ) {
                     selected_preset = Some(index);
                     config = stored;
@@ -141,7 +163,7 @@ impl Workbench {
             }
             let (case, index) = studio::startup(args)?;
             selected_preset = Some(index);
-            Run::preview(case)
+            open_case(case, Arc::default(), false)
         })();
         let (run, error) = match loaded {
             Ok(r) => (r, None),
@@ -149,13 +171,16 @@ impl Workbench {
             Err(e) => {
                 selected_preset = None;
                 (
-                    Run::preview(Case::default())?,
+                    Run::initial_pose(Case::default(), &work::Setup::default())?,
                     Some(format!("입력을 열지 못해 기본 시험을 표시합니다. {e}")),
                 )
             }
         };
+        studio.auto_preview = !args.staged && (args.preview || studio.auto_preview);
+        let setup = pending.unwrap_or_else(|| run.setup());
         let mut scene = Scene::new(cc);
         scene.prepare(&run.case, &run.samples);
+        scene.set_map(setup.lab.map.as_ref());
         if args.view == "road" {
             if run.case.profile().is_none() {
                 return Err("노면 그래프는 좌우 노면 표를 쓰는 시험에서 볼 수 있습니다.".into());
@@ -166,14 +191,7 @@ impl Workbench {
             "side" => View::Side,
             "top" => View::Top,
             "chase" => View::Chase,
-            "auto"
-                if run
-                    .experiment
-                    .as_ref()
-                    .is_some_and(|e| !e.setup.lab.world.traffic.is_empty()) =>
-            {
-                View::Chase
-            }
+            "auto" if setup.lab.target_count() > 0 || setup.lab.map.is_some() => View::Chase,
             _ => View::Orbit,
         };
         scene.set_view(view);
@@ -182,8 +200,10 @@ impl Workbench {
             "compare" => Tab::Compare,
             "log" => Tab::Log,
             "batch" => Tab::Batch,
+            "map" if setup.lab.map.is_some() => Tab::Map,
+            "map" => return Err("지도 탭을 보려면 지도를 포함한 시험 세션을 여세요.".into()),
             "lab" => Tab::Lab,
-            "auto" if run.experiment.as_ref().is_some_and(|e| e.setup.active()) => Tab::Lab,
+            "auto" if setup.active() => Tab::Lab,
             _ => Tab::Signals,
         };
         let adapter = cc
@@ -198,9 +218,12 @@ impl Workbench {
         };
         let mut app = Self {
             adapter,
-            setup: run.setup(),
+            setup,
+            from_history: run.run_id.is_some(),
+            map_editor: Default::default(),
             rig: crate::cockpit::Cockpit::new(&studio.preferences, args),
             garage: crate::garage::Garage::new(crate::cockpit::garage_path(args)),
+            replay_map: Default::default(),
             movie: crate::movie::Movie::new(args.movie, args.view == "auto"),
             scene,
             run,
@@ -228,6 +251,8 @@ impl Workbench {
             closing: false,
             last_frame: Instant::now(),
             dragging_since: None,
+            pose_pending: false,
+            requested_run: None,
             message: String::new(),
             selected_preset,
             show_help: false,
@@ -240,7 +265,7 @@ impl Workbench {
             job: None,
         };
         app.rig.original = Arc::clone(&app.setup);
-        app.time = if args.time.is_finite() {
+        app.time = if app.has_trace() && args.time.is_finite() {
             args.time.clamp(0., app.duration())
         } else {
             0.
@@ -264,6 +289,16 @@ impl Workbench {
             Some("world" | "sensors") => {
                 app.section = Section::World;
                 app.rig.details[0] = args.panel.as_deref() == Some("sensors");
+            }
+            Some("map" | "map-editor") => {
+                app.section = Section::Map;
+                if args.panel.as_deref() == Some("map-editor") {
+                    app.map_editor.open_editor();
+                }
+            }
+            Some("sensor-editor") => {
+                app.section = Section::World;
+                app.rig.panel.open_editor();
             }
             Some("computer") => app.section = Section::Computer,
             Some("wheel") => app.section = Section::Wheel,
@@ -289,7 +324,7 @@ impl Workbench {
         } else if app.studio.invalid {
             app.studio.recovery_message()
         } else {
-            "차량과 시험을 고르세요. 재생으로 움직임을 보고 시험 실행으로 기록을 남깁니다."
+            "조건을 고르고 시험 실행(F5)을 누르면 초기 상태부터 계산하고 기록합니다."
         });
         app.warn_refinement(app.run.refinement_limited);
         if args.exercise.as_deref() == Some("compare") {
@@ -312,7 +347,7 @@ impl Workbench {
     }
 
     pub fn calculated(&self) -> bool {
-        !self.rig.dirty && self.draft == self.run.case
+        self.has_trace() && !self.rig.dirty && self.draft == self.run.case
     }
     pub fn busy(&self) -> bool {
         self.job.is_some()
@@ -341,6 +376,48 @@ impl Workbench {
         self.note(message.clone());
         self.error = Some(message);
     }
+    pub(crate) fn can_request_run(&self) -> bool {
+        !self.closing
+            && self.requested_run.is_none()
+            && self.job.as_ref().is_none_or(|job| job.preview)
+    }
+
+    // Wait until the inspector has committed its focused numeric field. When an
+    // unsaved preview is already running, drain it before starting the real run.
+    pub(crate) fn request_run(&mut self, ctx: &Context, section: Section) {
+        if !self.can_request_run() {
+            return;
+        }
+        self.requested_run = Some(section);
+        self.playing = false;
+        if let Some(job) = &self.job {
+            job.stop();
+        }
+        ctx.memory_mut(|m| {
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
+        ctx.request_repaint();
+    }
+    fn submit_run(&mut self, ctx: &Context) {
+        if self.closing {
+            self.requested_run = None;
+            return;
+        }
+        if !self.busy()
+            && let Some(section) = self.requested_run.take()
+        {
+            self.start(
+                ctx,
+                if section == Section::Batch {
+                    Request::Sweep(self.config.clone())
+                } else {
+                    Request::Persist
+                },
+            );
+        }
+    }
     pub fn start(&mut self, ctx: &Context, request: Request) {
         if self.busy() {
             return;
@@ -348,14 +425,22 @@ impl Workbench {
         self.error = None;
         if matches!(request, Request::Load(_)) {
             self.save_preferences();
-        } else if !self.ready_to_run() {
-            return;
+        } else {
+            if self.draft != self.run.case || self.rig.dirty || self.studio.named_error.is_some() {
+                self.detach_trace();
+            }
+            if !self.ready_to_run() {
+                return;
+            }
+            if self.pose_pending {
+                self.prepare_pose(ctx);
+            }
         }
         self.playing = false;
         self.dragging_since = None;
         if matches!(request, Request::Sweep(_)) {
             if self.setup.active() {
-                self.fail("주변 차량, 센서, 제어기 또는 운전 기록이 있는 시험은 CPU 단일 실행을 사용하세요.");
+                self.fail("지도, 주변 차량, 센서, 제어기 또는 운전 기록이 있는 시험은 CPU 단일 실행을 사용하세요.");
                 return;
             }
             if self.draft.method != "ros2w" {
@@ -364,6 +449,8 @@ impl Workbench {
             }
             self.tab = Tab::Batch;
         }
+        self.map_editor.hide_editor();
+        self.rig.panel.hide_editor();
         self.studio.loading_record = matches!(request, Request::Load(_));
         match Job::start(
             ctx,
@@ -464,13 +551,16 @@ impl Workbench {
         } else {
             Section::Experiment
         };
-        self.start(ctx, Request::Preview);
+        self.map_editor.reset();
+        self.stage_or_preview(ctx);
     }
     pub fn edited(&mut self) {
         self.playing = false;
+        if self.rig.dirty || self.run.case != self.draft || self.studio.named_error.is_some() {
+            self.detach_trace();
+        }
         self.error = None;
-        // Short debounce. Keep showing the old result, including its true inputs,
-        // until the new preview has completed successfully.
+        // Debounce expensive scene rebuilds. Manual edits never integrate the model.
         self.rig.invalidate();
         self.dragging_since = Some(Instant::now());
     }
@@ -615,15 +705,17 @@ impl Workbench {
                 );
             }
             if let Some(out) = job.poll() {
+                let superseded = job.preview && self.requested_run.is_some();
                 self.job = None;
                 match out {
+                    _ if superseded => self.note("미리보기를 종료하고 새 시험을 시작합니다."),
                     Err(e) if e.starts_with("CANCELLED") => self.note("시험을 취소했습니다."),
                     Err(e) => self.fail(e),
                     Ok(Output::Simulation(run)) => {
                         let traffic = |r: &Run| {
-                            r.experiment
-                                .as_ref()
-                                .is_some_and(|e| !e.setup.lab.world.traffic.is_empty())
+                            r.experiment.as_ref().is_some_and(|e| {
+                                e.setup.lab.target_count() > 0 || e.setup.lab.map.is_some()
+                            })
                         };
                         if self.movie.auto_camera && traffic(&self.run) != traffic(&run) {
                             self.view = if traffic(&run) {
@@ -646,11 +738,18 @@ impl Workbench {
                         if self.studio.loading_record {
                             self.return_recordings();
                         }
+                        self.from_history = self.studio.loading_record;
+                        if self.from_history {
+                            self.map_editor.reset();
+                        }
+                        self.replay_map = Default::default();
                         self.run = *run;
+                        self.pose_pending = false;
                         self.setup = self.run.setup();
                         self.rig.dirty = false;
                         self.rig.invalidate();
                         self.scene.prepare(&self.run.case, &self.run.samples);
+                        self.scene.set_map(self.setup.lab.map.as_ref());
                         self.draft = self.run.case.clone();
                         if self.studio.loading_record {
                             self.studio.loading_record = false;
@@ -663,7 +762,12 @@ impl Workbench {
                         self.time = self.time.min(self.duration());
                         if let Some(id) = &self.run.run_id {
                             self.history = work::recent(&self.root);
-                            self.note(format!("실행 기록  {id}"));
+                            let source = if self.from_history {
+                                "기록 불러오기"
+                            } else {
+                                "새 시험 완료"
+                            };
+                            self.note(format!("{source}   {}단계   {id}", self.run.case.ticks()));
                         } else {
                             self.note(format!(
                                 "미리 계산 완료    {}    {}개 표본",
@@ -704,6 +808,9 @@ impl Workbench {
         }
         if let Some(start) = self.dragging_since {
             if !self.busy()
+                && self.requested_run.is_none()
+                && (!self.studio.auto_preview
+                    || !(self.map_editor.editor_open() || self.rig.panel.editor_open()))
                 && !ctx.wants_keyboard_input()
                 && !ctx.input(|i| i.pointer.any_down())
                 && start.elapsed() > Duration::from_millis(180)
@@ -714,52 +821,50 @@ impl Workbench {
                     && self.rig.problem.is_none()
                     && self.studio.named_error.is_none()
                 {
-                    self.start(ctx, Request::Preview);
+                    self.stage_or_preview(ctx);
                 }
             } else {
                 ctx.request_repaint_after(Duration::from_millis(60));
             }
         }
         self.first_frame = false;
-        if !ctx.wants_keyboard_input()
-            && !self.rig.confirm_close
+        if !self.rig.confirm_close
             && self.studio.panel.is_none()
             && self.error.is_none()
             && !self.show_help
             && !self.garage.is_open()
+            && !self.map_editor.editor_open()
+            && !self.rig.panel.editor_open()
         {
-            if ctx.input(|i| i.key_pressed(Key::Space)) {
-                self.toggle_play();
-            }
-            if ctx.input(|i| i.key_pressed(Key::ArrowLeft)) {
-                self.advance(-1);
-            }
-            if ctx.input(|i| i.key_pressed(Key::ArrowRight)) {
-                self.advance(1);
-            }
-            if ctx.input(|i| i.key_pressed(Key::Home)) {
-                self.playing = false;
-                self.time = 0.;
-            }
-            if ctx.input(|i| i.key_pressed(Key::End)) {
-                self.playing = false;
-                self.time = self.duration();
-            }
             if ctx.input(|i| i.key_pressed(Key::F5)) {
-                self.start(
-                    ctx,
-                    if self.section == Section::Batch {
-                        Request::Sweep(self.config.clone())
-                    } else {
-                        Request::Persist
-                    },
-                );
-            }
-            if ctx.input(|i| i.key_pressed(Key::S) && i.modifiers.command) {
-                self.save();
-            }
-            if ctx.input(|i| i.key_pressed(Key::O) && i.modifiers.command) {
-                self.open(ctx);
+                self.request_run(ctx, self.section);
+            } else if !ctx.wants_keyboard_input() {
+                if ctx.input(|i| i.key_pressed(Key::G) && i.modifiers.command) {
+                    self.open_garage();
+                }
+                if ctx.input(|i| i.key_pressed(Key::Space)) {
+                    self.toggle_play();
+                }
+                if ctx.input(|i| i.key_pressed(Key::ArrowLeft)) {
+                    self.advance(-1);
+                }
+                if ctx.input(|i| i.key_pressed(Key::ArrowRight)) {
+                    self.advance(1);
+                }
+                if ctx.input(|i| i.key_pressed(Key::Home)) {
+                    self.playing = false;
+                    self.time = 0.;
+                }
+                if self.has_trace() && ctx.input(|i| i.key_pressed(Key::End)) {
+                    self.playing = false;
+                    self.time = self.duration();
+                }
+                if ctx.input(|i| i.key_pressed(Key::S) && i.modifiers.command) {
+                    self.save();
+                }
+                if ctx.input(|i| i.key_pressed(Key::O) && i.modifiers.command) {
+                    self.open(ctx);
+                }
             }
         }
         if self.playing {
@@ -786,6 +891,10 @@ impl Workbench {
         }
     }
     pub fn toggle_play(&mut self) {
+        if !self.has_trace() {
+            self.note("시험 실행(F5) 후 재생할 수 있습니다.");
+            return;
+        }
         if self.time >= self.duration() {
             self.time = 0.;
         }
@@ -832,6 +941,12 @@ impl Workbench {
                 box_fill(&p, footer, RAISED);
                 self.header(ui, header);
                 self.sidebar(ui, presets);
+                if self.section != Section::World {
+                    self.rig.panel.hide_editor();
+                }
+                if self.section != Section::Map {
+                    self.map_editor.hide_editor();
+                }
                 self.inspector(ui, settings);
                 self.viewport(ui, stage);
                 self.transport(ui, timeline);
@@ -847,6 +962,7 @@ impl Workbench {
         self.pickers(ctx);
         self.garage_window(ctx);
         self.confirm_wheel_exit(ctx);
+        self.submit_run(ctx);
         if let Some(message) = self.error.clone() {
             let mut open = true;
             Window::new("처리할 수 없는 요청")
@@ -857,7 +973,7 @@ impl Workbench {
                 .default_width(480.)
                 .show(ctx, |ui| {
                     ui.label(RichText::new(message).color(BAD));
-                    ui.label("최근 정상 결과와 저장된 원본은 유지됩니다.");
+                    ui.label("이미 저장한 시험 기록은 그대로 유지됩니다.");
                 });
             if !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.error = None;
@@ -866,7 +982,7 @@ impl Workbench {
         if self.show_help {
             Window::new("사용 안내").open(&mut self.show_help).collapsible(false).resizable(false)
                 .default_width(470.).show(ctx,|ui|{
-                    for s in ["① 전체 시나리오에서 궁금한 시험을 검색하세요. 속도와 시간은 유지됩니다.","② 차량 그림을 눌러 차종을 고르고 승차감을 바꿔 보세요.","③ 재생으로 움직임을 보고 시험 실행으로 결과를 저장하세요.","④ 비교 탭에 기준을 남긴 뒤 설정을 바꿔 차이를 확인하세요.","세부 설정에서 수치를 클릭하거나 좌우로 끌어 바꿀 수 있습니다.","장면을 끌어 회전하고 마우스 휠로 거리를 바꿉니다.","영상 확대(F11)에서 시야각, 강수와 센서 표시를 바꿉니다. Esc로 돌아옵니다.","주행 환경에서 주변 차량과 센서를 고른 뒤 실험 탭에서 결과를 확인하세요.","차량 컴퓨터는 제어 주기와 지연을 모사합니다. 핸들과 페달은 보정 후 기록을 적용하세요.","그래프나 시간 막대를 끌면 같은 시각으로 이동합니다.",
+                    for s in ["① 전체 시나리오에서 궁금한 시험을 검색하세요. 속도와 시간은 유지됩니다.","② 차량 그림을 눌러 차종을 고르고 승차감을 바꿔 보세요.","③ 시험 실행(F5)으로 새로 계산한 뒤 재생하세요. 내 차량 보관함은 Ctrl+G로 엽니다.","④ 비교 탭에 기준을 남긴 뒤 설정을 바꿔 차이를 확인하세요.","세부 설정에서 수치를 클릭하거나 좌우로 끌어 바꿀 수 있습니다.","장면을 끌어 회전하고 마우스 휠로 거리를 바꿉니다.","영상 확대(F11)에서 시야각, 강수와 센서 표시를 바꿉니다. Esc로 돌아옵니다.","주행 환경에서 주변 차량과 센서를 고른 뒤 실험 탭에서 결과를 확인하세요.","차량 컴퓨터는 제어 주기와 지연을 모사합니다. 핸들과 페달은 보정 후 기록을 적용하세요.","그래프나 시간 막대를 끌면 같은 시각으로 이동합니다.",
                     "Space 재생/정지    ← → 한 단계    Home / End 처음과 끝","Ctrl+O 입력 열기    Ctrl+S 새 이름으로 저장    F5 시험 실행",
                     "단일 시험은 CPU f64로 기록합니다. 배치에서는 GPU 후보를 CPU로 재검산합니다.",
                     "합성 차량과 미리 정한 운전 입력을 사용합니다. 실차 정확도는 검증하지 않았습니다."]{ui.label(s);}
@@ -874,10 +990,26 @@ impl Workbench {
         }
     }
     pub(crate) fn viewport(&mut self, ui: &mut Ui, r: Rect) {
+        if self.pose_pending {
+            let caption = if self.rig.problem.is_some() || self.studio.named_error.is_some() {
+                "입력값을 확인하면 출발 위치를 표시합니다."
+            } else {
+                "출발 위치를 준비하고 있습니다."
+            };
+            label(
+                &ui.painter_at(r),
+                r.center(),
+                Align2::CENTER_CENTER,
+                caption,
+                bold(15.),
+                SOFT,
+            );
+            return;
+        }
         self.stage_scene();
         let profile = self.run.case.profile().is_some();
         let can_draw = self.scene.can_show_profile();
-        if profile && (self.studio.profile_plot || !can_draw) {
+        if self.has_trace() && profile && (self.studio.profile_plot || !can_draw) {
             self.road_graphs(ui, r);
             if self.calculated() {
                 let area = rect(r.right() - 170., r.top() + 5., 150., 28.);
@@ -908,6 +1040,20 @@ impl Workbench {
         }
         let p = ui.painter_at(r);
         let dark = Color32::from_black_alpha(166);
+        let map = if self.has_trace() {
+            self.run
+                .experiment
+                .as_ref()
+                .and_then(|e| e.setup.lab.map.as_ref())
+        } else {
+            self.setup.lab.map.as_ref()
+        };
+        let copyright_height = if map.is_some_and(|m| m.osm.is_some()) {
+            19.
+        } else {
+            0.
+        };
+        let osm_visible = copyright_height > 0.;
         let strip = rect(r.left() + 15., r.top() + 14., 204., 31.);
         p.rect_filled(strip, 5., dark);
         for (i, v) in [View::Orbit, View::Side, View::Top, View::Chase]
@@ -944,7 +1090,8 @@ impl Workbench {
             self.scene.set_view(self.view);
         }
         self.movie_button(ui, r, a);
-        if profile
+        if self.has_trace()
+            && profile
             && (!self.movie.expanded || r.width() > 835.)
             && button(
                 ui,
@@ -963,7 +1110,12 @@ impl Workbench {
         {
             self.studio.profile_plot = true;
         }
-        let strip = rect(r.left(), r.bottom() - 80., r.width(), 80.);
+        let strip = rect(
+            r.left(),
+            r.bottom() - 80. - copyright_height,
+            r.width(),
+            80. + copyright_height,
+        );
         let mut mesh = Mesh::default();
         for (pos, c) in [
             (strip.left_top(), Color32::TRANSPARENT),
@@ -976,6 +1128,27 @@ impl Workbench {
         mesh.add_triangle(0, 1, 2);
         mesh.add_triangle(1, 2, 3);
         p.add(Shape::mesh(mesh));
+        if osm_visible {
+            let by = rect(r.right() - 202., r.bottom() - 21., 192., 18.);
+            p.rect_filled(by, 3., dark);
+            label(
+                &p,
+                by.center(),
+                Align2::CENTER_CENTER,
+                "© OpenStreetMap contributors",
+                font(11.5),
+                WHITE,
+            );
+            if ui
+                .interact(by, Id::new("osm-copyright"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_text(vms_lab::map::OSM_ATTRIBUTION)
+                .clicked()
+            {
+                ui.ctx()
+                    .open_url(OpenUrl::new_tab("https://www.openstreetmap.org/copyright"));
+            }
+        }
         let speed = s.state[14].hypot(s.state[15]) * 3.6;
         let txt = p.text(
             r.left_bottom() + vec2(21., -28.),
@@ -1024,13 +1197,13 @@ impl Workbench {
         };
         label(
             &p,
-            r.right_bottom() - vec2(21., 24.),
+            r.right_bottom() - vec2(21., 24. + copyright_height),
             Align2::RIGHT_CENTER,
             detail,
             bold(14.),
             WHITE,
         );
-        self.scene_status(&p, r);
+        self.scene_status(&p, r, copyright_height);
         if self.scene.schematic_road || self.scene.schematic_grip {
             let a = rect(r.left() + 16., r.top() + 86., 235., 26.);
             p.rect_filled(a, 4., dark);
@@ -1050,7 +1223,11 @@ impl Workbench {
                 &p,
                 a.center(),
                 Align2::CENTER_CENTER,
-                "변경 전 계산 결과 표시 중",
+                if self.has_trace() {
+                    "변경 전 계산 결과 표시 중"
+                } else {
+                    "출발 전  •  계산 대기"
+                },
                 bold(13.),
                 WHITE,
             );
@@ -1059,10 +1236,14 @@ impl Workbench {
     fn footer(&self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
         let clean = self.calculated();
-        let status = if !clean {
+        let status = if !self.has_trace() {
+            "계산 대기"
+        } else if !clean {
             "입력 편집"
-        } else if self.run.run_id.is_some() {
+        } else if self.from_history {
             "기록 재생"
+        } else if self.run.run_id.is_some() {
+            "실행 완료"
         } else {
             "미리 계산"
         };
@@ -1101,9 +1282,9 @@ impl Workbench {
         );
         let detail = format!(
             "{}    /    {:.3} ms    /    {} steps      |      VMS {}",
-            studio::method_name(&self.run.case.method),
-            self.run.case.step_us as f64 / 1000.,
-            self.run.case.ticks(),
+            studio::method_name(&self.draft.method),
+            self.draft.step_us as f64 / 1000.,
+            self.draft.ticks(),
             runner::APP_VERSION
         );
         label(

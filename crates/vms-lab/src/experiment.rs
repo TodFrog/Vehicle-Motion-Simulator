@@ -1,7 +1,9 @@
 //! Single CPU/f64 experiment with virtual sensors and optional sampled commands.
 //! All scheduling uses simulated integer microseconds. No hardware clock or I/O.
 
+mod path;
 mod record;
+pub use path::Tracking;
 mod run;
 
 pub use record::{Frame, Outcome, SensorFrame, Stats, Timing};
@@ -20,6 +22,10 @@ pub const MAX_BUFFER_BYTES: usize = 256 * 1024 * 1024;
 #[serde(default, deny_unknown_fields)]
 pub struct Lab {
     pub world: World,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "provided")]
+    pub map: Option<crate::map::Map>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "provided")]
+    pub follow_route: Option<crate::map::Route>,
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "provided")]
     pub ecu: Option<Ecu>,
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "provided")]
@@ -151,6 +157,25 @@ impl Driver {
 }
 
 impl Lab {
+    pub fn target_count(&self) -> usize {
+        self.world.traffic.len() + self.map.as_ref().map_or(0, |m| m.obstacles.len())
+    }
+
+    /// Detections refer to a stable, session-local index.
+    pub fn target_name(&self, index: usize) -> Option<&str> {
+        if let Some(t) = self.world.traffic.get(index) {
+            return Some(&t.id);
+        }
+        Some(
+            &self
+                .map
+                .as_ref()?
+                .obstacles
+                .get(index - self.world.traffic.len())?
+                .id,
+        )
+    }
+
     pub fn validate(&self, case: &Case) -> Result<(), String> {
         self.estimated_bytes(case).map(|_| ())
     }
@@ -184,7 +209,18 @@ impl Lab {
             driver.validate(case)?;
         }
         let ticks = case.ticks() as usize + 1;
-        let traffic = self.world.traffic.len();
+        let traffic = self.target_count();
+        if let Some(map) = &self.map {
+            map.validate().map_err(|e| format!("map/{e}"))?;
+        }
+        if self.follow_route.is_some() {
+            if self.driver.is_some() {
+                return Err(
+                    "follow_route and recorded driver steering cannot operate together".into(),
+                );
+            }
+            path::Follower::road(self)?;
+        }
         let shown = traffic.min(MAX_TARGETS_SHOWN);
         let mut bytes = ticks
             * (size_of::<Sample>()

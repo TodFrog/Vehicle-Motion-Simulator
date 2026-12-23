@@ -268,6 +268,27 @@ fn rejects_unknown_choices_and_impossible_conditions_without_a_file() {
 }
 
 #[test]
+fn ioniq5_is_a_versioned_suv_and_retains_its_identity_without_drag() {
+    let s = Sandbox::new();
+    let args = ["create", "--scenario", "cruise-flat", "--vehicle", "ioniq5"];
+    let case = s.ok(&args);
+    let v = &case["vehicle"];
+    assert_eq!(v["design"]["variant"], "ioniq5-kr-lr-rwd-19-v1");
+    assert_eq!(v["design"]["kind"], "suv");
+    assert_eq!(v["aero"]["cd"], 0.288);
+    let no_drag = s.ok(&[&args[..], &["--aero", "off"]].concat());
+    assert!(no_drag["vehicle"].get("aero").is_none());
+    for example in [case, no_drag] {
+        let plan = s.invoke(&["plan", "-"], &example.to_string(), 0);
+        assert_eq!(plan["model"], "full-car-14@1.4.0");
+        assert_eq!(plan["input"], example);
+    }
+    for option in [["--drive", "all"], ["--power", "gasoline"]] {
+        s.fail(&[&args[..], &option].concat(), "INVALID_INPUT");
+    }
+}
+
+#[test]
 fn drag_is_explicit_and_uses_the_selected_vehicle() {
     let s = Sandbox::new();
     let catalog = s.ok(&["catalog"]);

@@ -21,6 +21,7 @@ fn example() -> Session {
             world,
             ecu: Some(Ecu::default()),
             driver: None,
+            ..Default::default()
         },
         vehicle_label: Some("시험 SUV".into()),
     }
