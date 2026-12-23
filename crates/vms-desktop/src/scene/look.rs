@@ -96,7 +96,7 @@ impl Look {
     /// Number of `vec4` entries in `Globals.style`.
     pub const ROWS: usize = 12;
 
-    /// The numbers for the shader, in the order of `S_*` in `scene.wgsl`.
+    /// The numbers for the shader, in the order of `S_*` in `shader/globals.wgsl`.
     pub fn rows(&self, body: &Body) -> [[f32; 4]; Self::ROWS] {
         let [front, rear] = self.side_window;
         let (centre, back) = (

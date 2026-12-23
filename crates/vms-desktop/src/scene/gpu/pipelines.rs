@@ -1,6 +1,6 @@
-//! How the parts of `scene.wgsl` are combined into the pipelines of the passes.
+//! How the entry points of the shader are combined into the pipelines of the passes.
 use super::{COLOR, DEPTH, LAYER, SAMPLES};
-use crate::scene::{mesh::STRIDE, road::Row, surface::Trail, things::Car as Standing};
+use crate::scene::{mesh::STRIDE, road::Row, shader, surface::Trail, things::Car as Standing};
 use wgpu::VertexStepMode::{Instance, Vertex};
 
 pub(super) struct Pipelines {
@@ -37,7 +37,7 @@ impl Pipelines {
             device,
             shader: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("scene"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("../scene.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(shader::SCENE.into()),
             }),
             without_shadows: layout(&[globals]),
             with_shadows: layout(&[globals, shadows]),

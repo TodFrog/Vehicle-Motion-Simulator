@@ -10,6 +10,7 @@ mod mesh;
 mod other;
 mod pose;
 mod road;
+mod shader;
 mod surface;
 mod things;
 mod uniforms;

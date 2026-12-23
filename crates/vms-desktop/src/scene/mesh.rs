@@ -19,7 +19,7 @@ pub use wheel::WHEEL_RADIUS;
 /// Floats per vertex: position 3, normal 3, colour 3, roughness, kind, metalness, 2 surface parameters.
 pub const STRIDE: usize = 14;
 
-/// Must match the `K_*` constants in `scene.wgsl`.
+/// Must match the `K_*` constants in `shader/globals.wgsl`.
 #[derive(Clone, Copy)]
 pub enum Kind {
     /// Anything beside the road. Snow lies on it.

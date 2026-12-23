@@ -1,5 +1,5 @@
-//! What the shader reads for every picture, and the numbers that `scene.wgsl` repeats by hand. The
-//! tests compare both.
+//! What the shader reads for every picture, and the numbers that it repeats by hand. The tests
+//! compare both.
 use super::{look::Look, surface::Divide};
 use glam::{Mat4, Vec3, Vec4};
 use std::ops::Range;
@@ -16,7 +16,7 @@ pub const SENSOR_VERTICES: u32 = 64 * 3 + 6;
 /// Quads across the road, as in `vs_road`.
 pub const ROAD_VERTICES: u32 = 17 * 6;
 
-/// CPU copy of `Globals` in `scene.wgsl`, in the same order.
+/// CPU copy of `Globals` in `shader/globals.wgsl`, in the same order.
 #[derive(Clone, PartialEq)]
 pub struct Frame {
     pub view_proj: Mat4,

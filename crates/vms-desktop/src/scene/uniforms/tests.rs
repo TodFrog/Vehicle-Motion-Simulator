@@ -1,10 +1,11 @@
-//! `scene.wgsl` repeats numbers and orders of this module by hand. These tests read the shader
-//! without a graphics card and compare both.
+//! The shader repeats numbers and orders of this module by hand. These tests read it without a
+//! graphics card and compare both.
 use super::*;
 use crate::scene::{
     map,
     mesh::{Kind, STRIDE},
     road::Row,
+    shader::SCENE as SHADER,
     surface::Trail,
     things::Car as Standing,
 };
@@ -14,8 +15,6 @@ use wgpu::naga::{
     front::wgsl,
     valid::{Capabilities, ValidationFlags, Validator},
 };
-
-const SHADER: &str = include_str!("../scene.wgsl");
 
 fn shader() -> Module {
     let module = wgsl::parse_str(SHADER).unwrap();
