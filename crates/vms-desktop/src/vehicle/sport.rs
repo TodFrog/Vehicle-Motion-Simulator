@@ -11,6 +11,8 @@ use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static SPORT: Vehicle = Vehicle {
+    name: "스포츠 쿠페",
+    note: "낮은 무게중심",
     size: VehicleKind::Sport.size(),
     color: Color32::from_rgb(208, 48, 58),
     body: Body {

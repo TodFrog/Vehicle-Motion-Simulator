@@ -1,9 +1,10 @@
-//! Names of vehicles, methods, sensors and other things that more than one place shows. A new kind
-//! gets its names here and nowhere else.
+//! Names of methods, sensors and other things that more than one place shows. A new kind gets its
+//! names here and nowhere else. Vehicles have theirs in their files in `vehicle/`.
 //!
 //! "Open question" marks two names for one thing. Both texts stay as they are until the user has
 //! chosen one. Pages, result tabs and signals carry their names in their own tables. One more pair
 //! is in running text only: "차량 컴퓨터" in the settings is "ECU" in the results.
+use crate::vehicle::Vehicle;
 use vms_compute::Backend;
 use vms_lab::{map::ObstacleKind, world::SensorKind};
 use vms_vehicle::{
@@ -19,18 +20,12 @@ pub fn named<T: Copy, const N: usize>(
     values.map(|v| (v, name(v)))
 }
 
+/// The reference car, which the garage recommends.
 /// Open question: the hint of the vehicle card says "아이오닉 5".
 pub const IONIQ5: &str = "Hyundai IONIQ 5";
 
 pub fn body(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sedan => "세단",
-        VehicleKind::Suv => "SUV",
-        VehicleKind::Hatchback => "해치백",
-        VehicleKind::Sport => "스포츠 쿠페",
-        VehicleKind::Minivan => "미니밴",
-        VehicleKind::Pickup => "픽업",
-    }
+    Vehicle::of(kind).name
 }
 /// Open question: `body` says "스포츠 쿠페".
 pub fn body_in_comparison(kind: VehicleKind) -> &'static str {
@@ -47,14 +42,7 @@ pub fn body_in_traffic(kind: VehicleKind) -> &'static str {
     }
 }
 pub fn body_trait(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sedan => "일상 주행",
-        VehicleKind::Suv => "높은 차체",
-        VehicleKind::Hatchback => "짧은 차체",
-        VehicleKind::Sport => "낮은 무게중심",
-        VehicleKind::Minivan => "넓은 실내",
-        VehicleKind::Pickup => "긴 축거",
-    }
+    Vehicle::of(kind).note
 }
 
 /// A vehicle of a file that belongs to no class.

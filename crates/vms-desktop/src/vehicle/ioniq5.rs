@@ -7,12 +7,15 @@ use super::{
     look::{Corners, Grille, HeadLamp, Look, TailLamp, edge},
     side_view::{Roof, SideView},
 };
+use crate::ui::names;
 use eframe::egui::Color32;
 use glam::vec3;
 use std::sync::OnceLock;
 use vms_vehicle::catalog::Design;
 
 pub(super) static IONIQ5: Vehicle = Vehicle {
+    name: names::IONIQ5,
+    note: "롱레인지 2WD 19인치 근사 모델로 차량 제원을 교체합니다. 노면 마찰은 유지합니다.",
     size: Design::ioniq5().size(),
     // The colour of its class
     color: Color32::from_rgb(74, 130, 116),

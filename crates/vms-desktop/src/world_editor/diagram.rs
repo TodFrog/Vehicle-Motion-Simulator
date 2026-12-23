@@ -179,15 +179,19 @@ fn car(p: &Painter, v: &View, car: &Outline, params: &Params) {
     ];
     shape(&body, rgb(70, 88, 107), rgb(164, 183, 202));
     let glass = rgb(20, 30, 41);
-    let pickup = params.vehicle_kind() == vms_vehicle::VehicleKind::Pickup;
-    let rear = if pickup { 0.6 } else { 0.86 };
+    let bed = crate::vehicle::Vehicle::for_params(params)
+        .body
+        .look
+        .bed
+        .is_some();
+    let rear = if bed { 0.6 } else { 0.86 };
     shape(&[(0.27, 0.66), (0.31, 0.84), (rear, 0.8)], glass, glass);
     shape(
         &[(0.39, 0.68), (0.41, 0.72), (rear - 0.1, 0.7)],
         rgb(88, 108, 129),
         rgb(88, 108, 129),
     );
-    if pickup {
+    if bed {
         shape(&[(0.65, 0.8), (0.96, 0.76)], rgb(41, 54, 68), glass);
     }
     for side in [-1., 1.] {

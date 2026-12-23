@@ -6,7 +6,10 @@ use crate::{
     workspace::scenario_edits,
 };
 use eframe::egui::*;
-use vms_vehicle::{VehicleKind, catalog::Design};
+use vms_vehicle::{
+    VehicleKind,
+    catalog::{Design, Variant},
+};
 
 impl Workbench {
     pub(super) fn vehicles(&mut self, ui: &mut Ui) {
@@ -16,10 +19,19 @@ impl Workbench {
             .unwrap_or(0);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("기본 6종은 합성 차량입니다.     공개 제원 차량").color(SOFT));
-            if ui.selectable_label(old.is_some_and(|d|d.variant.is_some()),RichText::new(format!("SUV   {}   →", names::IONIQ5)).color(MINT).strong())
-                .on_hover_text("롱레인지 2WD 19인치 근사 모델로 차량 제원을 교체합니다. 노면 마찰은 유지합니다.")
-                .clicked() {
-                self.use_vehicle(vms_vehicle::ioniq5(),names::IONIQ5.into());
+            for variant in Variant::ALL {
+                let (car, design) = (Vehicle::reference(variant), Design::reference(variant));
+                let text = format!("{}   {}   →", names::body(design.kind), car.name);
+                if ui
+                    .selectable_label(
+                        old.is_some_and(|d| d.variant == Some(variant)),
+                        RichText::new(text).color(MINT).strong(),
+                    )
+                    .on_hover_text(car.note)
+                    .clicked()
+                {
+                    self.use_vehicle(design.params(), car.name.into());
+                }
             }
         });
         ui.add_space(5.);
@@ -129,11 +141,9 @@ impl Workbench {
             if let Some(prev) = old
                 && self.studio.keep_edits
             {
-                let base = if prev.variant.is_some() {
-                    Design::ioniq5()
-                } else {
-                    Design::standard(prev.kind)
-                };
+                let base = prev
+                    .variant
+                    .map_or(Design::standard(prev.kind), Design::reference);
                 if prev.ride != base.ride {
                     next.ride = prev.ride;
                 }

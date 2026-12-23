@@ -250,12 +250,10 @@ impl Workbench {
         {
             self.studio.panel = Some(Panel::Vehicles);
         }
-        if let Some(name) = self
-            .setup
-            .vehicle_label
-            .as_deref()
-            .or_else(|| params.design.and_then(|d| d.variant).map(|_| names::IONIQ5))
-        {
+        if let Some(name) = self.setup.vehicle_label.as_deref().or_else(|| {
+            let variant = params.design.and_then(|d| d.variant)?;
+            Some(Vehicle::reference(variant).name)
+        }) {
             ui.label(RichText::new(name).font(bold(14.)).color(MINT));
         }
     }

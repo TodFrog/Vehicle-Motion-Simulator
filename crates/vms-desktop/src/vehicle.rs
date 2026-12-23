@@ -1,6 +1,9 @@
-//! Drawn shapes of all vehicles: the body of the 3D view and the side view of the cards. They are
-//! original designs, not scans or tracings of any production vehicle, and they do not feed the vehicle
-//! model.
+//! Names and drawn shapes of all vehicles, one file for each: the body of the 3D view and the side
+//! view of the cards. The shapes are original designs, not scans or tracings of any production vehicle,
+//! and they do not feed the vehicle model.
+//!
+//! A new vehicle is an entry in `catalog/vehicles.rs` of `vms-vehicle`, a file here and its line in
+//! [`Vehicle::of`] or [`Vehicle::reference`]. Nothing compiles before they are complete.
 mod body;
 mod hatchback;
 mod ioniq5;
@@ -22,8 +25,11 @@ use vms_vehicle::{
     catalog::{Size, Variant},
 };
 
-/// Everything that is drawn for one vehicle.
+/// Names and drawings of one vehicle.
 pub struct Vehicle {
+    pub name: &'static str,
+    /// What is special about it: a few words on the card of a class, a sentence for a reference car.
+    pub note: &'static str,
     /// Listed dimensions, for which the shapes were drawn.
     pub size: Size,
     /// Default paint.

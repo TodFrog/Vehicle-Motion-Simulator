@@ -11,6 +11,8 @@ use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static HATCHBACK: Vehicle = Vehicle {
+    name: "해치백",
+    note: "짧은 차체",
     size: VehicleKind::Hatchback.size(),
     color: Color32::from_rgb(70, 132, 214),
     body: Body {

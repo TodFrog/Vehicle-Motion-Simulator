@@ -11,6 +11,8 @@ use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static PICKUP: Vehicle = Vehicle {
+    name: "픽업",
+    note: "긴 축거",
     size: VehicleKind::Pickup.size(),
     color: Color32::from_rgb(112, 124, 160),
     body: Body {
