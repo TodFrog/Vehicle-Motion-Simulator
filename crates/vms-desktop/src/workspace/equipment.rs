@@ -14,7 +14,7 @@ pub struct Saved {
     pub suspended: Option<Lab>,
 }
 
-pub struct Cockpit {
+pub struct Equipment {
     pub dirty: bool,
     pub checked: Option<Case>,
     pub problem: Option<(String, String)>,
@@ -26,7 +26,7 @@ pub struct Cockpit {
     pub recordings: crate::wheel::Shelf,
 }
 
-impl Cockpit {
+impl Equipment {
     pub fn new(saved: &Saved, folder: Option<PathBuf>) -> Self {
         let recordings = crate::wheel::Shelf::new(folder);
         let wheel = WheelPanel::new(

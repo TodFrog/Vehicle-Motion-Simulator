@@ -42,7 +42,7 @@ pub(crate) use exit::Exit;
 pub use startup::views;
 
 pub struct Workbench {
-    pub rig: crate::workspace::equipment::Cockpit,
+    pub equipment: crate::workspace::equipment::Equipment,
     pub map_editor: crate::map_editor::Editor,
     pub from_history: bool,
     pub garage: crate::garage::Garage,
@@ -92,7 +92,7 @@ impl Workbench {
         self.run.samples.len() > 1
     }
     pub fn calculated(&self) -> bool {
-        self.has_trace() && !self.rig.dirty && self.draft == self.run.case
+        self.has_trace() && !self.equipment.dirty && self.draft == self.run.case
     }
     pub fn busy(&self) -> bool {
         self.job.is_some()
@@ -139,7 +139,7 @@ impl Workbench {
             || self.studio.panel.is_some()
             || self.garage.is_open()
             || self.map_editor.editor_open()
-            || self.rig.panel.editor_open()
+            || self.equipment.panel.editor_open()
     }
     /// What a frame does before it is drawn.
     fn process(&mut self, ctx: &Context) {
@@ -189,7 +189,7 @@ impl Workbench {
                 self.header(ui, header);
                 self.sidebar(ui, presets);
                 if self.section != Section::World {
-                    self.rig.panel.hide_editor();
+                    self.equipment.panel.hide_editor();
                 }
                 if self.section != Section::Map {
                     self.map_editor.hide_editor();

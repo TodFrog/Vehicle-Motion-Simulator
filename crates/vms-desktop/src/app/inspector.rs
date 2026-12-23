@@ -116,7 +116,7 @@ impl Workbench {
                 ui.ctx()
                     .data_mut(|d| d.remove::<bool>(Id::new("focus-details")));
             }
-            if let Some((hint, raw)) = &self.rig.problem {
+            if let Some((hint, raw)) = &self.equipment.problem {
                 ui.label(RichText::new(hint).font(font(13.)).color(BAD))
                     .on_hover_text(raw);
                 steady(ui, "repair", |ui| self.repair(ui));
@@ -144,12 +144,12 @@ impl Workbench {
         });
         if !self.busy()
             && self
-                .rig
+                .equipment
                 .checked
                 .as_ref()
                 .is_some_and(|old| self.draft != *old)
         {
-            let old = self.rig.checked.take().expect("checked above");
+            let old = self.equipment.checked.take().expect("checked above");
             self.apply_edit(&old);
             self.edited();
         }

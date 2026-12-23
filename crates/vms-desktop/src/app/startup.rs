@@ -95,7 +95,7 @@ impl Workbench {
             if let Some((case, index, stored)) = studio.load() {
                 if let Ok(run) = open_case(
                     case,
-                    Arc::new(std::mem::take(&mut studio.preferences.setup)),
+                    Arc::new(std::mem::take(&mut studio.equipment.setup)),
                     studio.auto_preview,
                 ) {
                     selected_preset = Some(index);
@@ -149,7 +149,7 @@ impl Workbench {
             setup,
             from_history: run.run_id.is_some(),
             map_editor: Default::default(),
-            rig: crate::workspace::equipment::Cockpit::new(&studio.preferences, paths.wheel),
+            equipment: crate::workspace::equipment::Equipment::new(&studio.equipment, paths.wheel),
             garage: crate::garage::Garage::new(paths.garage),
             replay_map: Default::default(),
             movie: crate::movie::Movie::new(args.movie, args.view == "auto"),
@@ -192,7 +192,7 @@ impl Workbench {
             },
             job: None,
         };
-        app.rig.original = Arc::clone(&app.setup);
+        app.equipment.original = Arc::clone(&app.setup);
         app.time = if app.has_trace() && args.time.is_finite() {
             args.time.clamp(0., app.duration())
         } else {

@@ -150,7 +150,7 @@ impl Workbench {
             SOFT,
             Icon::Terminal,
         );
-        let ok = self.studio.named_error.is_none() && self.rig.problem.is_none();
+        let ok = self.studio.named_error.is_none() && self.equipment.problem.is_none();
         let chk = rect(cli.left() - 106., mid - 17., 96., 34.);
         let color = if ok { MINT } else { BAD };
         icon(

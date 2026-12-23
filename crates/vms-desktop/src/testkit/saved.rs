@@ -129,7 +129,7 @@ fn write(dir: &Path) {
     work.config.samples = [4, 6];
     work.config.scale = [0.6, 1.1];
     work.studio.open.set(EQUIPMENT_PAGES, [true, false, true]);
-    work.rig.wheel = crate::wheel::WheelPanel::new(calibration());
+    work.equipment.wheel = crate::wheel::WheelPanel::new(calibration());
 
     setup.vehicle_label = Some("연습용 전기 SUV".into());
     work.setup = Arc::new(setup.clone());
@@ -145,7 +145,7 @@ fn write(dir: &Path) {
         keep(&format!("user/{name}"), &format!("user/{name}"));
     }
     work.setup = Arc::default();
-    work.rig.suspended = Some(paused.lab);
+    work.equipment.suspended = Some(paused.lab);
     work.save_preferences();
     for entry in fs::read_dir(root.join("user")).unwrap().map(|e| e.unwrap()) {
         let name = entry.file_name().into_string().unwrap();
@@ -153,7 +153,7 @@ fn write(dir: &Path) {
     }
 
     crate::garage::write_examples(&dir.join("user/garage"));
-    let shelf = &mut work.rig.recordings;
+    let shelf = &mut work.equipment.recordings;
     shelf.save_calibration(&calibration()).unwrap();
     shelf.set_auto(true).unwrap();
     for (end, synthetic) in [
@@ -166,7 +166,7 @@ fn write(dir: &Path) {
     keep("user/wheel", "user/wheel");
 
     // Two short runs with the files of their inputs
-    work.rig.suspended = None;
+    work.equipment.suspended = None;
     work.setup = Arc::default();
     work.draft.duration_us = 30_000;
     work::save_input(&work.draft, &work.setup, &dir.join("case.json")).unwrap();
@@ -218,7 +218,7 @@ fn settings_of_earlier_versions_open_and_keep_every_value() {
             assert_eq!(work.draft.input.speed_kmh, 43.);
             assert_eq!(work.draft.input.controls.front_steer_deg, 1.75);
             assert_eq!(work.setup.active(), !paused);
-            assert_eq!(work.rig.suspended.is_some(), paused);
+            assert_eq!(work.equipment.suspended.is_some(), paused);
             work.save_preferences();
             let now = json(&user.join("workbench-v3.json"));
             let expected: &[&str] = match version {

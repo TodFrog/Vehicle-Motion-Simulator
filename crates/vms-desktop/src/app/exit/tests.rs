@@ -18,7 +18,7 @@ fn app(recordings: usize) -> App {
 fn add(app: &mut App, i: usize) {
     let mut driver = driver();
     driver.samples[1].steering = 0.01 * i as f64;
-    app.work.rig.recordings.put_back(driver, false);
+    app.work.equipment.recordings.put_back(driver, false);
 }
 /// Enough frames for everything that follows by itself.
 fn wait(app: &mut App) {
@@ -68,7 +68,7 @@ fn going_back_keeps_the_window_open_and_the_application_usable() {
                 end.send(Err("CANCELLED".into())).unwrap();
             }
             assert!(is_open(&mut app), "{running} {escape}");
-            assert_eq!(app.work.rig.recordings.unsaved(), 1);
+            assert_eq!(app.work.equipment.recordings.unsaved(), 1);
             // The next request asks again.
             app.close();
             assert!(!app.window.closed && app.sees(LEAVE));
@@ -97,14 +97,14 @@ fn a_failed_save_keeps_the_window_open() {
         let error = app.work.error.take().unwrap();
         assert!(error.contains("종료하지 않았습니다"), "{error}");
         assert!(is_open(&mut app), "{running}");
-        assert_eq!(app.work.rig.recordings.unsaved(), 2);
+        assert_eq!(app.work.equipment.recordings.unsaved(), 2);
         // Without the obstacle everything is written before the window closes.
         fs::remove_file(folder.join("recordings")).unwrap();
         app.close();
         app.click_text(KEEP);
         wait(&mut app);
         assert!(app.window.closed);
-        assert_eq!(app.work.rig.recordings.unsaved(), 0);
+        assert_eq!(app.work.equipment.recordings.unsaved(), 0);
         assert_eq!(fs::read_dir(folder.join("recordings")).unwrap().count(), 2);
     }
 }

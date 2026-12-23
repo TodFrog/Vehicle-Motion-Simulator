@@ -5,7 +5,7 @@ use crate::scene::VIEWS;
 impl Workbench {
     pub(crate) fn viewport(&mut self, ui: &mut Ui, r: Rect) {
         if self.pose_pending {
-            let caption = if self.rig.problem.is_some() || self.studio.named_error.is_some() {
+            let caption = if self.equipment.problem.is_some() || self.studio.named_error.is_some() {
                 "입력값을 확인하면 출발 위치를 표시합니다."
             } else {
                 "출발 위치를 준비하고 있습니다."

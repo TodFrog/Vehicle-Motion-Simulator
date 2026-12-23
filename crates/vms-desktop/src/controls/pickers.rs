@@ -455,7 +455,7 @@ impl Workbench {
             }
         } else if action(ui, "reset-file", "처음 열었던 시험 조건으로 복원", true) {
             self.draft = self.initial.clone();
-            self.replace_setup(self.rig.original.clone());
+            self.replace_setup(self.equipment.original.clone());
             apply = true;
         }
         if let Some(d) = self.draft.params.design

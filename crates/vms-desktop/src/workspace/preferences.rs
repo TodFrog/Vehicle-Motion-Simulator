@@ -65,7 +65,8 @@ struct Preferences {
 
 #[derive(Default)]
 pub struct Studio {
-    pub preferences: super::equipment::Saved,
+    /// As it is in the settings file. The present one is in the workbench.
+    pub equipment: super::equipment::Saved,
     pub panel: Option<Panel>,
     pub channels: [Option<Signal>; 2],
     /// Of the pages in `TEST_PAGES` and `EQUIPMENT_PAGES` the settings file keeps this as well.
@@ -164,7 +165,7 @@ impl Studio {
             c.validate().ok()?;
             self.open.set(TEST_PAGES, p.detail);
             self.open.set(EQUIPMENT_PAGES, p.equipment.details);
-            self.preferences = p.equipment;
+            self.equipment = p.equipment;
             self.auto_preview = p.auto_preview;
             self.channels = p.channels;
             self.keep_edits = p.keep_edits.unwrap_or(true);
@@ -198,7 +199,7 @@ impl Studio {
             detail: self.open.get(TEST_PAGES),
             channels: self.channels,
             keep_edits: Some(self.keep_edits),
-            equipment: self.preferences.clone(),
+            equipment: self.equipment.clone(),
             auto_preview: self.auto_preview,
         };
         let bytes = serde_json::to_vec(&data)?;

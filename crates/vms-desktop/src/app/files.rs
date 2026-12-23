@@ -178,8 +178,8 @@ impl Workbench {
         if self.setup.active() && self.setup.lab.validate(&self.draft).is_err() {
             return;
         }
-        self.studio.preferences = self
-            .rig
+        self.studio.equipment = self
+            .equipment
             .snapshot(&self.setup, self.studio.open.get(EQUIPMENT_PAGES));
         if let (Some(path), Some(i)) = (self.studio.path.as_deref(), self.selected_preset)
             && let Err(e) = self.studio.save(path, i, &self.draft, &self.config)

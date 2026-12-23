@@ -166,7 +166,7 @@ const PARTS: [(&str, OpenPart); 11] = [
     ("sensors", |w, _| w.open_details(Section::World, true)),
     ("sensor-editor", |w, _| {
         w.section = Section::World;
-        w.rig.panel.open_editor();
+        w.equipment.panel.open_editor();
     }),
     ("map-editor", |w, _| {
         w.section = Section::Map;
@@ -284,7 +284,7 @@ mod tests {
             assert_eq!(work.studio.open[section], details, "{name}");
             let windows = [
                 work.garage.is_open(),
-                work.rig.panel.editor_open(),
+                work.equipment.panel.editor_open(),
                 work.map_editor.editor_open(),
             ];
             let named = ["garage", "sensor-editor", "map-editor"].map(|window| window == name);

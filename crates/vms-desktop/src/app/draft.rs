@@ -81,10 +81,10 @@ impl Workbench {
         self.remember_scenario();
         self.save_preferences();
         if Arc::ptr_eq(&self.setup, &setup) {
-            self.rig.original = setup;
-            self.rig.dirty = !self.run.matches_setup(&self.setup);
-            self.rig.checked = None;
-            self.rig.invalidate();
+            self.equipment.original = setup;
+            self.equipment.dirty = !self.run.matches_setup(&self.setup);
+            self.equipment.checked = None;
+            self.equipment.invalidate();
             self.map_editor.reset();
         } else {
             self.replace_setup(setup);
@@ -107,9 +107,9 @@ impl Workbench {
     /// Call before replacing a session. The current calibration and any
     /// per-session steering and brake scaling are independent of the input file.
     fn return_recordings(&mut self) {
-        for lab in std::iter::once(&self.setup.lab).chain(self.rig.suspended.iter()) {
+        for lab in std::iter::once(&self.setup.lab).chain(self.equipment.suspended.iter()) {
             if let Some(driver) = &lab.driver {
-                self.rig.recordings.put_back(driver.clone(), false);
+                self.equipment.recordings.put_back(driver.clone(), false);
             }
         }
     }
@@ -119,20 +119,21 @@ impl Workbench {
     pub(crate) fn replace_setup(&mut self, setup: Arc<work::Setup>) {
         self.return_recordings();
         self.setup = setup;
-        self.rig.original = Arc::clone(&self.setup);
-        self.rig
+        self.equipment.original = Arc::clone(&self.setup);
+        self.equipment
             .reset_for_input(!self.run.matches_setup(&self.setup));
         self.map_editor.reset();
     }
 
     pub fn edited(&mut self) {
         self.playing = false;
-        if self.rig.dirty || self.run.case != self.draft || self.studio.named_error.is_some() {
+        if self.equipment.dirty || self.run.case != self.draft || self.studio.named_error.is_some()
+        {
             self.detach_trace();
         }
         self.error = None;
         // Debounce expensive scene rebuilds. Manual edits never integrate the model.
-        self.rig.invalidate();
+        self.equipment.invalidate();
         self.dragging_since = Some(Instant::now());
     }
 
@@ -189,15 +190,15 @@ impl Workbench {
 
     /// Compare large trajectories once per edit, never per drawing frame.
     pub fn lab_changed(&mut self) {
-        self.rig.dirty = !self.run.matches_setup(&self.setup);
+        self.equipment.dirty = !self.run.matches_setup(&self.setup);
         self.edited();
     }
 
     pub fn refresh_validation(&mut self) {
-        if self.rig.fresh && self.rig.checked.as_ref() == Some(&self.draft) {
+        if self.equipment.fresh && self.equipment.checked.as_ref() == Some(&self.draft) {
             return;
         }
-        self.rig.problem = if let Err(e) = self.draft.validate() {
+        self.equipment.problem = if let Err(e) = self.draft.validate() {
             Some((issue(&self.draft, &e), e.to_string()))
         } else if self.setup.active() {
             self.setup
@@ -208,8 +209,8 @@ impl Workbench {
         } else {
             None
         };
-        self.rig.checked = Some(self.draft.clone());
-        self.rig.fresh = true;
+        self.equipment.checked = Some(self.draft.clone());
+        self.equipment.fresh = true;
     }
 
     pub(crate) fn recommend(&mut self) {
@@ -288,17 +289,18 @@ impl Workbench {
 
     /// Nothing may be added to the experiment while it is paused, or it could not come back.
     pub(crate) fn paused(&self) -> bool {
-        self.rig.suspended.is_some() && !self.setup.active()
+        self.equipment.suspended.is_some() && !self.setup.active()
     }
 
     pub fn suspend_lab(&mut self) {
         if self.busy() || !self.setup.active() {
             return;
         }
-        if self.rig.suspended.is_some() {
+        if self.equipment.suspended.is_some() {
             self.fail(MAP_BESIDE_PAUSED);
         } else {
-            self.rig.suspended = Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
+            self.equipment.suspended =
+                Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
             self.map_editor.reset();
             self.lab_changed();
             self.note("배치용으로 주행 환경, 차량 컴퓨터와 운전 기록을 잠시 껐습니다.");
@@ -306,12 +308,12 @@ impl Workbench {
     }
 
     pub fn resume_lab(&mut self) {
-        if self.busy() || self.rig.suspended.is_none() {
+        if self.busy() || self.equipment.suspended.is_none() {
             return;
         }
         if self.setup.active() {
             self.fail(MAP_BESIDE_PAUSED);
-        } else if let Some(lab) = self.rig.suspended.take() {
+        } else if let Some(lab) = self.equipment.suspended.take() {
             Arc::make_mut(&mut self.setup).lab = lab;
             self.map_editor.reset();
             self.lab_changed();

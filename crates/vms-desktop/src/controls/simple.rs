@@ -527,7 +527,7 @@ impl Workbench {
             }
             return;
         }
-        if self.rig.suspended.is_some()
+        if self.equipment.suspended.is_some()
             && action(ui, "resume-lab-batch", "실험 설정 다시 켜기", true)
         {
             self.resume_lab();

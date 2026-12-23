@@ -120,7 +120,7 @@ const SETUPS: [Setup; 13] = [
             lab.driver = Some(driver());
             lab.ecu = Some(Default::default());
             app.work.lab_changed();
-            app.work.rig.recordings.put_back(driver(), true);
+            app.work.equipment.recordings.put_back(driver(), true);
             run(app, Request::Preview);
         },
         ..PLAIN
@@ -306,9 +306,9 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     app.key(Key::Escape);
     app.clear();
     app.work.section = Section::World;
-    app.work.rig.panel.open_editor();
+    app.work.equipment.panel.open_editor();
     add(&mut app, "sensor-editor");
-    app.work.rig.panel.hide_editor();
+    app.work.equipment.panel.hide_editor();
     // Last, because an empty map is added to a test without one.
     app.clear();
     app.work.section = Section::Map;

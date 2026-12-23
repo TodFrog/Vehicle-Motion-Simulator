@@ -27,7 +27,7 @@ fn recording_limit(driver: &Driver, step: u32) -> u32 {
 
 impl Workbench {
     pub(crate) fn paused_experiment(&mut self, ui: &mut Ui) -> bool {
-        if self.rig.suspended.is_none() {
+        if self.equipment.suspended.is_none() {
             return false;
         }
         group(ui, "배치용으로 잠시 꺼 둔 설정");
@@ -48,7 +48,7 @@ impl Workbench {
             note(ui, "시험 조건에서 계산 간격을 먼저 정하세요.");
             return;
         }
-        let panel = &mut self.rig.panel;
+        let panel = &mut self.equipment.panel;
         let event = panel.show(
             ui,
             &self.draft,
@@ -65,7 +65,7 @@ impl Workbench {
                         Ok(traffic) => {
                             let n = traffic.len();
                             Arc::make_mut(&mut self.setup).lab.world.traffic = traffic;
-                            self.rig.panel = Default::default();
+                            self.equipment.panel = Default::default();
                             self.lab_changed();
                             self.note(format!("주변 차량 {n}대의 기록을 불러왔습니다. 센서와 시험 조건은 유지했습니다."));
                         }
@@ -251,13 +251,13 @@ impl Workbench {
         if self.setup.lab.driver.is_some() {
             self.driver_controls(ui);
         }
-        let rig = &mut self.rig;
-        let before = rig.recordings.auto();
+        let equipment = &mut self.equipment;
+        let before = equipment.recordings.auto();
         let mut keep = before;
-        let choice = rig.recordings.is_local().then_some(&mut keep);
-        let event = rig.wheel.show(ui, choice);
+        let choice = equipment.recordings.is_local().then_some(&mut keep);
+        let event = equipment.wheel.show(ui, choice);
         if keep != before
-            && let Err(e) = self.rig.recordings.set_auto(keep)
+            && let Err(e) = self.equipment.recordings.set_auto(keep)
         {
             self.fail(format!(
                 "보관 설정을 다음 실행까지 저장하지 못했습니다.\n{e}"
@@ -265,15 +265,15 @@ impl Workbench {
         }
         self.handle_wheel(event);
         group(ui, "운전 기록 목록");
-        if let Some(e) = self.rig.recordings.show(ui) {
+        if let Some(e) = self.equipment.recordings.show(ui) {
             self.fail(format!("운전 기록을 이 PC에 보관하지 못했습니다.\n{e}"));
         }
-        if let Some(driver) = self.rig.recordings.selected() {
+        if let Some(driver) = self.equipment.recordings.selected() {
             self.record_controls(ui, &driver);
         }
         if action(ui, "load-csv", "CSV 파일 불러오기", self.load_files)
             && let Some(path) = dialogs::open_driver()
-            && let Err(e) = self.rig.recordings.import(&path)
+            && let Err(e) = self.equipment.recordings.import(&path)
         {
             self.fail(format!("운전 기록의 열, 시간, 범위를 확인하세요.\n{e}"));
         }
@@ -294,11 +294,11 @@ impl Workbench {
     fn handle_wheel(&mut self, event: Option<Event>) {
         match event {
             Some(Event::SettingsChanged) => {
-                let settings = self.rig.wheel.settings().clone();
-                if !self.rig.recordings.is_local() {
+                let settings = self.equipment.wheel.settings().clone();
+                if !self.equipment.recordings.is_local() {
                     self.note("보정값을 이번 실행에만 적용했습니다.");
                 } else {
-                    match self.rig.recordings.save_calibration(&settings) {
+                    match self.equipment.recordings.save_calibration(&settings) {
                         Ok(()) => self.note("장치의 축과 보정값을 저장했습니다."),
                         Err(e) => self.fail(format!(
                             "보정값을 적용했지만 저장하지 못했습니다. 앱을 끄면 사라집니다.\n{e}"
@@ -306,7 +306,7 @@ impl Workbench {
                     }
                 }
             }
-            Some(Event::Recorded(r, keep)) => match self.rig.recordings.record(r, keep) {
+            Some(Event::Recorded(r, keep)) => match self.equipment.recordings.record(r, keep) {
                 Ok(message) => self.note(message),
                 Err(e) => self.fail(format!("운전 기록을 저장하지 못했습니다.\n{e}")),
             },
@@ -315,12 +315,12 @@ impl Workbench {
     }
 
     pub(crate) fn finalize_wheel(&mut self) {
-        let event = self.rig.wheel.finish();
+        let event = self.equipment.wheel.finish();
         self.handle_wheel(event);
     }
 
     pub(crate) fn poll_wheel(&mut self, ctx: &Context) {
-        let event = self.rig.wheel.poll(ctx);
+        let event = self.equipment.wheel.poll(ctx);
         self.handle_wheel(event);
     }
 
@@ -372,7 +372,7 @@ impl Workbench {
         }
         if action(ui, "clear-driver", "운전 기록 적용 해제", true) {
             if let Some(d) = Arc::make_mut(&mut self.setup).lab.driver.take() {
-                self.rig.recordings.put_back(d, true);
+                self.equipment.recordings.put_back(d, true);
             }
             self.lab_changed();
             self.note("적용을 해제했습니다. 목록에서 다시 적용할 수 있습니다.");
@@ -411,7 +411,7 @@ impl Workbench {
             self.draft.duration_us = limit;
             let old = Arc::make_mut(&mut self.setup).lab.driver.replace(d.clone());
             if let Some(old) = old {
-                self.rig.recordings.put_back(old, false);
+                self.equipment.recordings.put_back(old, false);
             }
             self.lab_changed();
             self.tab = Tab::Lab;
@@ -419,7 +419,7 @@ impl Workbench {
         if action(ui, "export-driver", "새 CSV로 내보내기", self.load_files)
             && let Some(path) = dialogs::save_driver()
         {
-            let result = self.rig.recordings.export(&path);
+            let result = self.equipment.recordings.export(&path);
             self.report_export(result);
         }
     }

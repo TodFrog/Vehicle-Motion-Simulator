@@ -100,7 +100,7 @@ impl Workbench {
         let pending = self.busy();
         let title = if pending {
             "계산 중"
-        } else if self.rig.problem.is_some() || self.studio.named_error.is_some() {
+        } else if self.equipment.problem.is_some() || self.studio.named_error.is_some() {
             "입력 확인"
         } else {
             "실행 준비"

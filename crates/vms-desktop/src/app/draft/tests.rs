@@ -33,7 +33,7 @@ fn paused() -> (App, Lab) {
     let before = app.work.setup.lab.clone();
     app.work.suspend_lab();
     app.finish();
-    assert!(!app.work.setup.active() && app.work.rig.suspended.is_some());
+    assert!(!app.work.setup.active() && app.work.equipment.suspended.is_some());
     (app, before)
 }
 
@@ -46,7 +46,7 @@ fn no_map_can_be_made_while_the_experiment_is_paused() {
     assert!(!app.work.setup.active() && !app.work.map_editor.editor_open());
     app.click_text(RESUME);
     assert_eq!(app.work.setup.lab, before);
-    assert!(app.work.rig.suspended.is_none());
+    assert!(app.work.equipment.suspended.is_none());
     // The page works again.
     app.settle();
     app.click_text(EDIT_MAP);
@@ -72,7 +72,7 @@ fn a_map_beside_a_paused_experiment_can_be_removed() {
         let reason = app.work.error.take().expect("a reason");
         assert!(reason.contains(REMOVE_MAP), "{reason}");
         assert_eq!(app.work.setup, setup);
-        assert_eq!(app.work.rig.suspended.as_ref(), Some(&before));
+        assert_eq!(app.work.equipment.suspended.as_ref(), Some(&before));
     }
     turn_to(&mut app, Section::Map);
     app.click_text(REMOVE_MAP);

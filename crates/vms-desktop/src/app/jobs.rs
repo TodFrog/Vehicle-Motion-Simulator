@@ -62,7 +62,10 @@ impl Workbench {
         if matches!(request, Request::Load(_)) {
             self.save_preferences();
         } else {
-            if self.draft != self.run.case || self.rig.dirty || self.studio.named_error.is_some() {
+            if self.draft != self.run.case
+                || self.equipment.dirty
+                || self.studio.named_error.is_some()
+            {
                 self.detach_trace();
             }
             if !self.ready_to_run() {
@@ -86,7 +89,7 @@ impl Workbench {
             self.tab = Tab::Batch;
         }
         self.map_editor.hide_editor();
-        self.rig.panel.hide_editor();
+        self.equipment.panel.hide_editor();
         self.studio.loading_record = matches!(request, Request::Load(_));
         match Job::start(
             ctx,
@@ -109,7 +112,7 @@ impl Workbench {
             return false;
         }
         self.refresh_validation();
-        if let Some((hint, raw)) = &self.rig.problem {
+        if let Some((hint, raw)) = &self.equipment.problem {
             self.fail(format!("{hint}\n{raw}"));
             return false;
         }
@@ -177,8 +180,8 @@ impl Workbench {
             self.replace_setup(self.run.setup());
         } else {
             self.setup = self.run.setup();
-            self.rig.dirty = false;
-            self.rig.invalidate();
+            self.equipment.dirty = false;
+            self.equipment.invalidate();
         }
         self.scene.prepare(&self.run.case, &self.run.samples);
         self.scene.set_map(self.setup.lab.map.as_ref());
@@ -248,7 +251,9 @@ impl Workbench {
         {
             self.dragging_since = None;
             self.refresh_validation();
-            if !self.calculated() && self.rig.problem.is_none() && self.studio.named_error.is_none()
+            if !self.calculated()
+                && self.equipment.problem.is_none()
+                && self.studio.named_error.is_none()
             {
                 self.stage_or_preview(ctx);
             }
@@ -310,7 +315,7 @@ impl Workbench {
         }
         self.detach_trace();
         self.refresh_validation();
-        if self.studio.named_error.is_some() || self.rig.problem.is_some() {
+        if self.studio.named_error.is_some() || self.equipment.problem.is_some() {
             return;
         }
         if self.studio.auto_preview {

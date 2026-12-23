@@ -82,14 +82,14 @@ fn garage_is_a_global_action_and_editors_block_simulation_shortcuts() {
         let mut t = App::open(&["VMS-Desktop", "--fresh", "--panel", name]);
         assert_eq!(t.work.section, section);
         assert!(
-            t.work.map_editor.editor_open() || t.work.rig.panel.editor_open(),
+            t.work.map_editor.editor_open() || t.work.equipment.panel.editor_open(),
             "{name}"
         );
         t.key(Key::F5);
         assert!(!t.work.busy() && !t.work.has_trace());
         t.work.section = Section::Vehicle;
         t.frame(vec![]);
-        assert!(!t.work.map_editor.editor_open() && !t.work.rig.panel.editor_open());
+        assert!(!t.work.map_editor.editor_open() && !t.work.equipment.panel.editor_open());
     }
 }
 
@@ -109,7 +109,7 @@ fn edits_retire_replay_even_if_the_new_map_is_invalid() {
     t.work.lab_changed();
     t.key(Key::Space);
     assert!(!t.work.from_history && !t.work.has_trace() && !t.work.playing);
-    assert!(t.work.pose_pending && t.work.rig.problem.is_some());
+    assert!(t.work.pose_pending && t.work.equipment.problem.is_some());
     assert!(t.work.run.experiment.is_none() && t.work.run.run_id.is_none());
     assert!(t.work.root.join(&id).is_dir());
     std::sync::Arc::make_mut(&mut t.work.setup)
@@ -731,7 +731,7 @@ fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     t.work.lab_changed();
     assert!(
         t.work
-            .rig
+            .equipment
             .snapshot(&t.work.setup, [false; 3])
             .setup
             .lab
@@ -741,7 +741,7 @@ fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     t.work.suspend_lab();
     let saved = t
         .work
-        .rig
+        .equipment
         .snapshot(&t.work.setup, [false; 3])
         .suspended
         .unwrap();
@@ -754,7 +754,7 @@ fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     let row = t.work.results.as_ref().unwrap().case(0).unwrap();
     t.work.set_draft(&t.window.ctx, row, None);
     t.finish();
-    assert_eq!(t.work.rig.suspended.as_ref(), Some(&original));
+    assert_eq!(t.work.equipment.suspended.as_ref(), Some(&original));
     t.work.restore_search(&t.window.ctx);
     t.finish();
     t.work.resume_lab();
@@ -768,25 +768,31 @@ fn new_files_and_history_return_the_previous_driver_and_protect_unsaved_recordin
     t.work.start(&t.window.ctx, Request::Persist);
     t.finish();
     let id = t.work.run.run_id.clone().unwrap();
-    t.work.rig.recordings.put_back(driver(), true);
+    t.work.equipment.recordings.put_back(driver(), true);
     let mut changed = driver();
     changed.steer_scale_deg = 30.;
     std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
     t.work.suspend_lab();
     t.work.start(&t.window.ctx, Request::Load(id));
     t.finish();
-    assert_eq!(t.work.rig.recordings.selected().as_deref(), Some(&changed));
-    assert!(t.work.rig.suspended.is_none());
+    assert_eq!(
+        t.work.equipment.recordings.selected().as_deref(),
+        Some(&changed)
+    );
+    assert!(t.work.equipment.suspended.is_none());
     changed.max_brake_nm = 765.;
     std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
     t.work
         .apply_input(&t.window.ctx, preset(0), None, Default::default());
     t.finish();
-    assert_eq!(t.work.rig.recordings.selected().as_deref(), Some(&changed));
+    assert_eq!(
+        t.work.equipment.recordings.selected().as_deref(),
+        Some(&changed)
+    );
     t.close();
     assert_eq!(t.work.exit, Exit::Asking);
     assert!(!t.window.closed);
     t.key(Key::Escape);
     assert_eq!(t.work.exit, Exit::Open);
-    assert_eq!(t.work.rig.recordings.unsaved(), 1);
+    assert_eq!(t.work.equipment.recordings.unsaved(), 1);
 }
