@@ -79,7 +79,7 @@ impl Batch {
         match &self.cases {
             Cases::Quarter(q) => quarter::preflight(q, self.step_us, self.steps, gpu),
             Cases::Full(f) | Cases::Profiled(f, _) if gpu => {
-                vms_gpu::preflight_with(f, self.step_us, self.steps, self.profile())
+                vms_gpu::preflight(f, self.step_us, self.steps, self.profile())
             }
             Cases::Full(f) | Cases::Profiled(f, _) => {
                 f.iter().enumerate().try_for_each(|(i, (p, u))| {

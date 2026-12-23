@@ -1,5 +1,6 @@
 use super::*;
-use vms_vehicle::{Controls, Environment, Method, Road, Stepper, Track};
+use crate::adapter_info;
+use vms_vehicle::{Controls, Environment, Method, Road, Stepper, Track, validate};
 
 mod shader;
 
@@ -232,7 +233,7 @@ fn trajectories() {
         assert!(gpu.run(&sample, dt, ticks, &mut yes).is_err());
     }
     assert!(
-        model::check_mass(&Params {
+        packet::check_mass(&Params {
             sprung_mass_kg: 100.,
             unsprung_mass_kg: 500.,
             ..p
