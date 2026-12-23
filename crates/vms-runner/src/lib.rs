@@ -15,6 +15,7 @@ pub use contract::{APP_VERSION, MODEL, Plan, SCHEMA, plan};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 pub use simulate::{describe_trace, normalize};
+use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 pub use store::{compare, export, result, run};
@@ -110,7 +111,7 @@ pub fn read_bounded(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
 }
 
 pub fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
-    let f = std::fs::File::open(path).map_err(|e| Error::io(e).at(path.display()))?;
+    let f = File::open(path).map_err(|e| Error::io(e).at(path.display()))?;
     if !f.metadata().map_err(Error::io)?.is_file() {
         return Err(Error::new(2, "NOT_FILE", "read", "use a regular file").at(path.display()));
     }
@@ -118,26 +119,31 @@ pub fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
 }
 
 pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                Error::new(
-                    3,
-                    "ALREADY_EXISTS",
-                    "storage",
-                    "refusing to overwrite output",
-                )
-                .at(path.display())
-            } else {
-                Error::io(e).at(path.display())
-            }
-        })?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|e| Error::io(e).at(path.display()))
+    create_new(path, |file| file.write_all(bytes))
+}
+
+/// Creates a file and fills it. An incomplete file is removed, so that the
+/// same command can be repeated.
+fn create_new(path: &Path, fill: impl FnOnce(&mut File) -> std::io::Result<()>) -> Result<()> {
+    let mut file = File::create_new(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            Error::new(
+                3,
+                "ALREADY_EXISTS",
+                "storage",
+                "refusing to overwrite output",
+            )
+            .at(path.display())
+        } else {
+            Error::io(e).at(path.display())
+        }
+    })?;
+    let done = fill(&mut file).and_then(|()| file.sync_all());
+    drop(file);
+    done.map_err(|e| {
+        let _ = std::fs::remove_file(path);
+        Error::io(e).at(path.display())
+    })
 }
 
 /// Local source and user-authored mapping, held as one immutable input snapshot.
@@ -155,5 +161,25 @@ impl Import {
     pub fn trace(&self) -> Result<vms_exchange::Trace> {
         vms_exchange::normalize(&self.source, &self.mapping)
             .map_err(|e| Error::new(2, e.code(), "import", e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_could_not_be_completed_is_removed() {
+        let name = format!("vms-runner-out-{}.json", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let error = create_new(&path, |file| {
+            file.write_all(b"half")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        });
+        assert_eq!(error.unwrap_err().code, "IO_ERROR");
+        write_new(&path, b"complete").unwrap();
+        assert_eq!(write_new(&path, b"x").unwrap_err().code, "ALREADY_EXISTS");
+        assert_eq!(std::fs::read(&path).unwrap(), b"complete");
+        std::fs::remove_file(path).unwrap();
     }
 }
