@@ -1,5 +1,5 @@
 //! Run explicitly on a real hardware adapter. No CPU or WARP substitute.
-use vms_compute::{Backend, Batch, Budget, Cases, Decision, Options, execute};
+use vms_compute::{Backend, Batch, Budget, Cases, Code, Decision, Options, execute};
 use vms_vehicle::{Input, Params};
 
 #[test]
@@ -224,10 +224,10 @@ fn physical_step_guards_reject_a_batch_after_successful_preflight() {
             eprintln!("{backend:?}: {err:?}");
             assert!(err.message.contains("case 1:"), "{err:?}");
             if backend == Backend::Gpu {
-                assert_eq!(err.code, "GPU_EXECUTION_FAILED");
+                assert_eq!(err.code, Code::GpuExecutionFailed);
                 assert!(err.message.contains(reason), "{err:?}");
             } else {
-                assert_eq!(err.code, "NUMERICAL_FAILURE");
+                assert_eq!(err.code, Code::NumericalFailure);
             }
         }
     }
@@ -333,7 +333,7 @@ fn concurrent_submission_is_rejected_and_cancellation_releases_the_lease() {
         if progress.phase == "gpu" && progress.done > 0 {
             assert!(progress.done < progress.total);
             let other = execute(&batch, opts, &mut |_| Decision::Proceed).unwrap_err();
-            assert_eq!(other.code, "GPU_BUSY");
+            assert_eq!(other.code, Code::GpuBusy);
             nested = true;
             return Decision::Cancel;
         }
@@ -341,7 +341,7 @@ fn concurrent_submission_is_rejected_and_cancellation_releases_the_lease() {
     })
     .unwrap_err();
     assert!(nested);
-    assert_eq!(first.code, "CANCELLED");
+    assert_eq!(first.code, Code::Cancelled);
     let second = execute(&batch, opts, &mut |p| {
         if p.phase == "gpu" && p.done > 0 && p.done < p.total {
             Decision::Yield

@@ -1,5 +1,5 @@
 //! One VMS process at a time computes on the GPU.
-use super::{Failure, Result};
+use super::{Code, Failure, Result};
 use std::env;
 use std::fs::{File, OpenOptions, TryLockError};
 
@@ -10,13 +10,13 @@ pub(super) fn lease() -> Result<File> {
         .read(true)
         .write(true)
         .open(env::temp_dir().join("vms-compute-v1.lock"))
-        .map_err(|e| Failure::new("GPU_LOCK_ERROR", e))?;
+        .map_err(|e| Failure::new(Code::GpuLockError, e))?;
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => Err(Failure::new(
-            "GPU_BUSY",
+            Code::GpuBusy,
             "another VMS process owns the GPU compute lease",
         )),
-        Err(TryLockError::Error(e)) => Err(Failure::new("GPU_LOCK_ERROR", e)),
+        Err(TryLockError::Error(e)) => Err(Failure::new(Code::GpuLockError, e)),
     }
 }

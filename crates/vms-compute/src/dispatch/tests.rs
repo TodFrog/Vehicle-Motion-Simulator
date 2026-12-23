@@ -31,11 +31,11 @@ fn full(n: usize, step_us: u32, steps: u32) -> Batch {
 fn cpu_order_is_thread_independent_and_cancel_discards_partial_results() {
     let batch = full(70, 1000, 34);
     let mut go = |_: Progress| Decision::Proceed;
-    let serial = cpu(&batch, 70, 1, "cpu", &mut go).unwrap();
-    let parallel = cpu(&batch, 70, 3, "cpu", &mut go).unwrap();
+    let serial = cpu(&batch, 70, 1, Phase::Cpu, &mut go).unwrap();
+    let parallel = cpu(&batch, 70, 3, Phase::Cpu, &mut go).unwrap();
     assert_eq!(serial, parallel);
     assert_ne!(serial[0].final_state, serial[1].final_state);
-    let err = cpu(&batch, 70, 1, "cpu", &mut |p| {
+    let err = cpu(&batch, 70, 1, Phase::Cpu, &mut |p| {
         if p.done > 0 {
             assert!(p.done < p.total);
             Decision::Cancel
@@ -44,14 +44,17 @@ fn cpu_order_is_thread_independent_and_cancel_discards_partial_results() {
         }
     })
     .unwrap_err();
-    assert_eq!(err.code, "CANCELLED");
+    assert_eq!(err.code, Code::Cancelled);
 }
 
 #[test]
 fn only_a_cancelled_run_is_reported_as_cancelled() {
-    assert_eq!(Failure::gpu(vms_gpu::Error::Cancelled).code, "CANCELLED");
+    assert_eq!(
+        Failure::gpu(vms_gpu::Error::Cancelled).code,
+        Code::Cancelled
+    );
     let failed = Failure::gpu("CANCELLED".into());
-    assert_eq!(failed.code, "GPU_EXECUTION_FAILED");
+    assert_eq!(failed.code, Code::GpuExecutionFailed);
 }
 
 #[test]
@@ -62,7 +65,7 @@ fn preflight_distinguishes_invalid_and_cpu_only() {
         }
         assert_eq!(
             preflight(&batch, Backend::Gpu).unwrap_err().code,
-            "INVALID_INPUT"
+            Code::InvalidInput
         );
         let no_device = |_: Progress| panic!("must not initialize hardware");
         assert!(benchmark(&batch, 1, Budget::Throughput, &mut { no_device }).is_err());
@@ -109,9 +112,9 @@ fn extended_full_car_gpu_requires_complete_cancellable_verification() {
     assert!(!full_audit(&short));
     assert!(full_audit(&long));
     let mut go = |_: Progress| Decision::Proceed;
-    let mut values = cpu(&long, long.count(), 2, "cpu", &mut go).unwrap();
+    let mut values = cpu(&long, long.count(), 2, Phase::Cpu, &mut go).unwrap();
     let missing = audit(&long, &values[..5], 2, &mut go).unwrap_err();
-    assert_eq!(missing.code, "GPU_EXECUTION_FAILED");
+    assert_eq!(missing.code, Code::GpuExecutionFailed);
     let cancelled = audit(&long, &values, 1, &mut |p| {
         assert_eq!(p.phase, "recheck");
         if p.done > 0 {
@@ -122,7 +125,7 @@ fn extended_full_car_gpu_requires_complete_cancellable_verification() {
         }
     })
     .unwrap_err();
-    assert_eq!(cancelled.code, "CANCELLED");
+    assert_eq!(cancelled.code, Code::Cancelled);
     // A case outside the former first/middle/last/selected sample.
     let bad = if selected(&values) == 1 { 2 } else { 1 };
     values[bad].final_state[0] += 0.02;
@@ -130,7 +133,7 @@ fn extended_full_car_gpu_requires_complete_cancellable_verification() {
     assert!(checked.iter().map(|c| c.index).eq(0..long.count()));
     assert_eq!(
         require_tolerance(&checked).unwrap_err().code,
-        "GPU_TOLERANCE_FAILED"
+        Code::GpuToleranceFailed
     );
     let report = execute(&long, Options::default(), &mut |p| {
         assert_eq!(p.phase, "cpu");
@@ -145,7 +148,7 @@ fn extended_full_car_gpu_requires_complete_cancellable_verification() {
         Decision::Cancel
     })
     .unwrap_err();
-    assert_eq!(err.code, "CANCELLED");
+    assert_eq!(err.code, Code::Cancelled);
 }
 
 #[test]
@@ -171,7 +174,7 @@ fn ineligible_auto_skips_both_pilots() {
         Decision::Cancel
     })
     .unwrap_err();
-    assert_eq!(err.code, "CANCELLED");
+    assert_eq!(err.code, Code::Cancelled);
 }
 
 #[test]
@@ -207,8 +210,8 @@ fn the_error_names_the_first_failing_case_however_long_it_runs() {
     for threads in [1, 4] {
         for _ in 0..5 {
             let mut go = |_: Progress| Decision::Proceed;
-            let err = cpu(&batch, 40, threads, "cpu", &mut go).unwrap_err();
-            assert_eq!(err.code, "NUMERICAL_FAILURE");
+            let err = cpu(&batch, 40, threads, Phase::Cpu, &mut go).unwrap_err();
+            assert_eq!(err.code, Code::NumericalFailure);
             assert!(err.message.starts_with("case 7: step "), "{}", err.message);
         }
     }
@@ -228,7 +231,7 @@ fn every_audit_names_the_case_that_fails_on_the_cpu() {
         let values = vec![full(1, 1000, 100).reference(0).unwrap(); 5];
         let mut go = |_: Progress| Decision::Proceed;
         let err = audit(&batch, &values, 2, &mut go).unwrap_err();
-        assert_eq!(err.code, "NUMERICAL_FAILURE");
+        assert_eq!(err.code, Code::NumericalFailure);
         assert!(err.message.starts_with("case 4: step "), "{}", err.message);
     }
 }
@@ -237,7 +240,7 @@ fn every_audit_names_the_case_that_fails_on_the_cpu() {
 fn rejected_gpu_values_leave_the_report_of_a_cpu_run() {
     let batch = full(9, 1000, 100);
     let mut go = |_: Progress| Decision::Proceed;
-    let good = cpu(&batch, 9, 2, "cpu", &mut go).unwrap();
+    let good = cpu(&batch, 9, 2, Phase::Cpu, &mut go).unwrap();
     let mut report = Report::new(&batch, Options::default());
     adopt(&mut report, &batch, good.clone(), &mut go).unwrap();
     assert_eq!((report.backend, report.precision), (Backend::Gpu, "f32"));
@@ -250,7 +253,7 @@ fn rejected_gpu_values_leave_the_report_of_a_cpu_run() {
     bad[8].final_state[0] += 0.02;
     let mut report = Report::new(&batch, Options::default());
     let err = adopt(&mut report, &batch, bad, &mut go).unwrap_err();
-    assert_eq!(err.code, "GPU_TOLERANCE_FAILED");
+    assert_eq!(err.code, Code::GpuToleranceFailed);
     assert!(err.message.contains("case 8:"), "{}", err.message);
     assert_eq!((report.backend, report.precision), (Backend::Cpu, "f64"));
     assert_eq!(report.rechecks_passed, None);
@@ -271,7 +274,7 @@ fn failed_rechecks_cannot_be_ranked() {
     };
     require_tolerance(&[make(0, 0.009)]).unwrap();
     let err = require_tolerance(&[make(1, 0.02), make(7, 0.04)]).unwrap_err();
-    assert_eq!(err.code, "GPU_TOLERANCE_FAILED");
+    assert_eq!(err.code, Code::GpuToleranceFailed);
     assert!(err.message.contains("case 7:"));
     for i in 0..36 {
         let mut corrupted = cpu.clone();

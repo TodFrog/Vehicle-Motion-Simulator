@@ -1,6 +1,6 @@
 //! Repeated measurements of both backends on one grid.
 use super::{
-    Backend, Budget, Failure, Result, Timings,
+    Backend, Budget, Code, Failure, Phase, Result, Timings,
     audit::full_audit,
     cpu::cpu,
     hardware::Hardware,
@@ -70,7 +70,7 @@ pub fn benchmark(
 ) -> Result<Benchmark> {
     preflight(batch, Backend::Gpu)?;
     if !(1..=15).contains(&repeat) {
-        return Err(Failure::new("INVALID_INPUT", "repeat must be in 1..=15"));
+        return Err(Failure::new(Code::InvalidInput, "repeat must be in 1..=15"));
     }
     let mut timing = Timings::default();
     let mut hardware = Hardware::start(&mut timing, batch, notify)?;
@@ -88,14 +88,14 @@ pub fn benchmark(
         for pass in 0..2 {
             let t = Instant::now();
             if (iteration + pass) % 2 == 0 {
-                a = cpu(batch, batch.count(), threads, "benchmark_cpu", notify)?;
+                a = cpu(batch, batch.count(), threads, Phase::BenchmarkCpu, notify)?;
                 cpu_ms.push(elapsed(t));
             } else {
                 b = hardware.execute(
                     batch,
                     batch.count(),
                     budget,
-                    "benchmark_gpu",
+                    Phase::BenchmarkGpu,
                     &mut timing,
                     notify,
                 )?;

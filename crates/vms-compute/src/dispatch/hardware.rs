@@ -1,6 +1,6 @@
 //! A device with the kernel of the batch, held under the GPU lease.
 use super::{
-    Budget, Decision, Failure, Progress, Result, Timings,
+    Budget, Code, Decision, Failure, Phase, Progress, Result, Timings,
     kernel::Kernel,
     lease::lease,
     options::{Notify, notify_at},
@@ -18,12 +18,12 @@ pub(super) struct Hardware {
 
 impl Hardware {
     pub fn start(timings: &mut Timings, batch: &Batch, notify: Notify<'_>) -> Result<Self> {
-        notify_at(notify, "adapter", 0, 1)?;
+        notify_at(notify, Phase::Adapter, 0, 1)?;
         let guard = lease()?;
         let start = Instant::now();
-        let kernel = Kernel::new(batch).map_err(|e| Failure::new("BACKEND_UNAVAILABLE", e));
+        let kernel = Kernel::new(batch).map_err(|e| Failure::new(Code::BackendUnavailable, e));
         timings.device_setup_ms = elapsed(start);
-        notify_at(notify, "adapter", 1, 1)?;
+        notify_at(notify, Phase::Adapter, 1, 1)?;
         Ok(Self {
             kernel: kernel?,
             _lease: guard,
@@ -40,7 +40,7 @@ impl Hardware {
         batch: &Batch,
         n: usize,
         budget: Budget,
-        phase: &'static str,
+        phase: Phase,
         timing: &mut Timings,
         notify: Notify<'_>,
     ) -> Result<Vec<Metrics>> {
@@ -53,7 +53,11 @@ impl Hardware {
             .kernel
             .run(batch, n, &mut |done, total| {
                 let elapsed_ms = elapsed(last);
-                let signal = notify(Progress { phase, done, total });
+                let signal = notify(Progress {
+                    phase: phase.id(),
+                    done,
+                    total,
+                });
                 if signal == Decision::Cancel {
                     return false;
                 }
@@ -90,7 +94,7 @@ impl Hardware {
             .map_err(Failure::gpu)?;
         if values.len() != n {
             return Err(Failure::new(
-                "GPU_EXECUTION_FAILED",
+                Code::GpuExecutionFailed,
                 "incomplete GPU readback",
             ));
         }

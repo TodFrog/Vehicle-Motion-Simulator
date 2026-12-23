@@ -1,6 +1,6 @@
 //! The comparison of GPU values with the f64 reference.
 use super::{
-    Check, Failure, Result,
+    Check, Code, Failure, Phase, Result,
     cpu::{cpu, reference},
     options::{Notify, notify_at},
 };
@@ -32,15 +32,18 @@ pub(super) fn audit(
     let n = values.len();
     if n != batch.count() {
         return Err(Failure::new(
-            "GPU_EXECUTION_FAILED",
+            Code::GpuExecutionFailed,
             "incomplete GPU audit input",
         ));
     }
     if full_audit(batch) {
         // Reuse the budgeted CPU path with cancellation at each work boundary.
-        let references = cpu(batch, n, threads, "recheck", notify)?;
+        let references = cpu(batch, n, threads, Phase::Recheck, notify)?;
         if references.len() != n {
-            return Err(Failure::new("GPU_EXECUTION_FAILED", "incomplete CPU audit"));
+            return Err(Failure::new(
+                Code::GpuExecutionFailed,
+                "incomplete CPU audit",
+            ));
         }
         return Ok(references
             .into_iter()
@@ -57,7 +60,12 @@ pub(super) fn audit(
     indices.dedup();
     let mut checks = Vec::new();
     for &i in &indices {
-        notify_at(notify, "recheck", checks.len() as u64, indices.len() as u64)?;
+        notify_at(
+            notify,
+            Phase::Recheck,
+            checks.len() as u64,
+            indices.len() as u64,
+        )?;
         let cpu_f64 = reference(batch, i)?;
         let delta = Deviation::between(&cpu_f64, &values[i]);
         checks.push(Check {
@@ -68,7 +76,7 @@ pub(super) fn audit(
     }
     notify_at(
         notify,
-        "recheck",
+        Phase::Recheck,
         indices.len() as u64,
         indices.len() as u64,
     )?;
@@ -86,7 +94,7 @@ pub(super) fn require_tolerance(checks: &[Check]) -> Result<()> {
         })
     {
         return Err(Failure::new(
-            "GPU_TOLERANCE_FAILED",
+            Code::GpuToleranceFailed,
             format!(
                 "case {}: CPU f64 recheck max_scaled_error = {} exceeds 1.0. Use CPU for this grid.",
                 worst.index, worst.delta.max_scaled_error

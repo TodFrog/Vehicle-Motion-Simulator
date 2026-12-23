@@ -28,6 +28,36 @@ pub enum Decision {
     Cancel,
 }
 
+/// The parts of a run that report progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Adapter,
+    PilotCpu,
+    PilotGpu,
+    Cpu,
+    Gpu,
+    Recheck,
+    BenchmarkCpu,
+    BenchmarkGpu,
+}
+
+impl Phase {
+    /// The text in [`Progress`] and in the progress lines of the command line.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Adapter => "adapter",
+            Self::PilotCpu => "pilot_cpu",
+            Self::PilotGpu => "pilot_gpu",
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+            Self::Recheck => "recheck",
+            Self::BenchmarkCpu => "benchmark_cpu",
+            Self::BenchmarkGpu => "benchmark_gpu",
+        }
+    }
+}
+
+/// `phase` is a text because other crates report phases of their own with it.
 #[derive(Clone, Copy, Debug)]
 pub struct Progress {
     pub phase: &'static str,
@@ -56,11 +86,15 @@ pub(super) fn cpu_threads(budget: Budget) -> usize {
 
 pub(super) fn notify_at(
     notify: Notify<'_>,
-    phase: &'static str,
+    phase: Phase,
     done: u64,
     total: u64,
 ) -> Result<Decision> {
-    let signal = notify(Progress { phase, done, total });
+    let signal = notify(Progress {
+        phase: phase.id(),
+        done,
+        total,
+    });
     if signal == Decision::Cancel {
         return Err(Failure::cancelled());
     }

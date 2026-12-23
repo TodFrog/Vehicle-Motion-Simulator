@@ -1,5 +1,8 @@
 //! The f64 reference on a pool of worker threads.
-use super::{Decision, Failure, Result, options::Notify, options::notify_at};
+use super::{
+    Code, Decision, Failure, Phase, Result,
+    options::{Notify, notify_at},
+};
 use crate::{Batch, Metrics};
 use rayon::prelude::*;
 use std::thread;
@@ -8,7 +11,7 @@ use std::time::Duration;
 pub(super) fn reference(batch: &Batch, case: usize) -> Result<Metrics> {
     batch
         .reference(case)
-        .map_err(|e| Failure::new("NUMERICAL_FAILURE", format!("case {case}: {e}")))
+        .map_err(|e| Failure::new(Code::NumericalFailure, format!("case {case}: {e}")))
 }
 
 /// Runs the first `n` cases. An error names the first case that fails, and
@@ -17,7 +20,7 @@ pub(super) fn cpu(
     batch: &Batch,
     n: usize,
     threads: usize,
-    phase: &'static str,
+    phase: Phase,
     notify: Notify<'_>,
 ) -> Result<Vec<Metrics>> {
     let total = n as u64 * u64::from(batch.steps);
@@ -27,7 +30,7 @@ pub(super) fn cpu(
         .num_threads(threads.min(n))
         .thread_name(|i| format!("vms-cpu-{i}"))
         .build()
-        .map_err(|e| Failure::new("CPU_POOL_ERROR", e))?;
+        .map_err(|e| Failure::new(Code::CpuPoolError, e))?;
     // Keep only a small number of jobs per worker outstanding between UI checks.
     let chunk = threads * (32768 / batch.steps as usize).clamp(1, 32);
     for start in (0..n).step_by(chunk) {

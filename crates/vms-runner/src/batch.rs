@@ -3,7 +3,7 @@
 use crate::{APP_VERSION, Error, Result, contract, digest, full, is_full, plan};
 use serde::Serialize;
 use serde_json::{Value, json};
-use vms_compute::{Batch, Cases, Failure, Report, quarter};
+use vms_compute::{Batch, Cases, Code, Failure, Report, quarter};
 
 const MAX_CASES: usize = 65_536;
 
@@ -427,13 +427,18 @@ impl Grid {
 
 pub fn failure(error: Failure) -> Error {
     let exit = match error.code {
-        "WORK_LIMIT" | "INVALID_INPUT" => 2,
-        "CANCELLED" => 3,
-        "NUMERICAL_FAILURE" => 5,
-        _ => 4,
+        Code::WorkLimit | Code::InvalidInput => 2,
+        Code::Cancelled => 3,
+        Code::NumericalFailure => 5,
+        Code::CpuPoolError
+        | Code::BackendUnavailable
+        | Code::GpuBusy
+        | Code::GpuLockError
+        | Code::GpuExecutionFailed
+        | Code::GpuToleranceFailed => 4,
     };
-    let mut out = Error::new(exit, error.code, "run", error.message);
-    out.retryable = matches!(error.code, "GPU_BUSY" | "GPU_LOCK_ERROR");
+    let mut out = Error::new(exit, error.code.id(), "run", error.message);
+    out.retryable = matches!(error.code, Code::GpuBusy | Code::GpuLockError);
     out
 }
 

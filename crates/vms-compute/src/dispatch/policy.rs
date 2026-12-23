@@ -1,5 +1,5 @@
 //! Which batches are accepted, and when auto prefers the GPU.
-use super::{Backend, Failure, Result, Timings};
+use super::{Backend, Code, Failure, Result, Timings};
 use crate::{Batch, Cases};
 
 fn check_grid(b: &Batch) -> Result<()> {
@@ -11,7 +11,7 @@ fn check_grid(b: &Batch) -> Result<()> {
         || b.total_steps() > 500_000_000
     {
         return Err(Failure::new(
-            "WORK_LIMIT",
+            Code::WorkLimit,
             "expected 1..65536 cases, 1..200000 ticks and at most 500000000 case-steps",
         ));
     }
@@ -24,7 +24,7 @@ pub fn preflight(batch: &Batch, backend: Backend) -> Result<()> {
     check_grid(batch)?;
     batch
         .validate_inputs(backend == Backend::Gpu)
-        .map_err(|e| Failure::new("INVALID_INPUT", e))
+        .map_err(|e| Failure::new(Code::InvalidInput, e))
 }
 
 pub(super) fn pilot_size(batch: &Batch) -> usize {
