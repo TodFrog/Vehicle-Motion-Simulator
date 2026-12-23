@@ -12,7 +12,8 @@ import statistics
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import ROOT, require
+
 BENCH = ROOT / "target/release/examples/bench.exe"
 # Nam (2015), Sensors 15, 28385, Tables 1 and 2.
 NAM_MASS_KG, NAM_LF_M, NAM_LR_M = 875.0, 1.013, 0.702
@@ -21,11 +22,6 @@ GRAVITY = 9.80665
 BIN_RAD = 0.01
 BINS = range(2, 13)   # 0.02 to 0.13 rad; the plots are cluttered near zero
 REFERENCE_BIN = 6     # 0.06 to 0.07 rad
-
-
-def require(ok, why):
-    if not ok:
-        raise ValueError(why)
 
 
 def bench(exe, request=None, *arguments):

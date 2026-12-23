@@ -5,16 +5,14 @@ the force law, so their agreement only checks integration. See MODEL.md.
 """
 import argparse
 import csv
-import hashlib
 import json
 import math
 import subprocess
 import tempfile
 from pathlib import Path
 
-from package_windows import VERSION
+from common import CLI, VERSION, digest, require
 
-DEFAULT = Path(__file__).resolve().parents[1] / "target/release/vms.exe"
 WHEELS = ("fl", "fr", "rl", "rr")
 G = 9.80665
 MS, MU, A, B, R, GRIP = 1320.0, 40.0, 1.2, 1.6, 0.32, 0.95
@@ -33,11 +31,6 @@ BUDGET = {
     "slip_ratio": 5e-5, "slip_angle_rad": 5e-5, "road_m": 2e-6,
     "wheel_torque_nm": 1e-10, "steer_rad": 1e-12,
 }
-
-
-def require(condition, reason):
-    if not condition:
-        raise ValueError(reason)
 
 
 class Audit:
@@ -191,7 +184,7 @@ class Audit:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("vms", type=Path, nargs="?", default=DEFAULT)
+    parser.add_argument("vms", type=Path, nargs="?", default=CLI)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="vms-full-") as root:
@@ -202,13 +195,13 @@ def main():
             print(json.dumps(audit.report))
             return 1
         try:
-            audit.report["exe_sha256"] = hashlib.sha256(audit.exe.read_bytes()).hexdigest()
+            audit.report["exe_sha256"] = digest(audit.exe)
             version = audit.cli(Path(root), "version")["app_version"]
             audit.report["app_version"] = version
             require(version == VERSION, f"expected vms {VERSION}")
             audit.analytic()
             audit.dynamics()
-            require(hashlib.sha256(audit.exe.read_bytes()).hexdigest() == audit.report["exe_sha256"],
+            require(digest(audit.exe) == audit.report["exe_sha256"],
                     "executable changed during audit")
         except (OSError, ValueError, TypeError, KeyError, IndexError, StopIteration, csv.Error,
                 subprocess.SubprocessError) as exc:

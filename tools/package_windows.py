@@ -10,13 +10,11 @@ import struct
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import CLI, DESKTOP, ROOT, VERSION, require
+
 DIST = ROOT / "dist"
-CLI = ROOT / "target/release/vms.exe"
-DESKTOP = ROOT / "target/release/VMS-Desktop.exe"
 COMPONENTS = ROOT / "target/release/examples/bench.exe"
 COMPONENTS_MEMBER = "vms-components.exe"
-VERSION = "0.6.0"
 KIT_NAME = f"VMS-{VERSION}-win64.zip"
 FMU_NAME = f"vms-quarter-{VERSION}-win64.fmu"
 ADVANCED_BENCHMARK = f"docs/benchmarks/advanced-{VERSION}.json"
@@ -79,11 +77,6 @@ PYTHON_FILES = (
     "tools/python/examples/sumo/road.edg.xml", "tools/python/examples/sumo/road.nod.xml",
     "tools/python/examples/sumo/traffic.rou.xml", "tools/python/tests/test_vmslink.py",
 )
-
-
-def require(condition, msg):
-    if not condition:
-        raise ValueError(msg)
 
 
 def check_pe(data, name):

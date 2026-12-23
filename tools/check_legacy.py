@@ -1,4 +1,4 @@
-"""Check real 0.2 through 0.5 full-car artifacts against a 0.6 release, entirely offline.
+"""Check real 0.2 through 0.5 full-car artifacts against this release, entirely offline.
 
 Run python -B tools/check_legacy.py. Use --skip-desktop for headless CI.
 Each producer writes to a disposable directory under target. Original kits
@@ -13,12 +13,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def require(ok, detail):
-    if not ok:
-        raise RuntimeError(detail)
+from common import CLI, DESKTOP, ROOT, VERSION, require
 
 
 def invoke(cwd, *cmd, reject=False):
@@ -118,8 +113,8 @@ def main():
     parser.add_argument("--v03", type=Path, default=ROOT / "dist/VMS-0.3.0-win64/vms.exe")
     parser.add_argument("--v04", type=Path, default=ROOT / "dist/VMS-0.4.0-win64/vms.exe")
     parser.add_argument("--v05", type=Path, default=ROOT / "dist/VMS-0.5.0-win64/vms.exe")
-    parser.add_argument("--cli", type=Path, default=ROOT / "target/release/vms.exe")
-    parser.add_argument("--desktop", type=Path, default=ROOT / "target/release/VMS-Desktop.exe")
+    parser.add_argument("--cli", type=Path, default=CLI)
+    parser.add_argument("--desktop", type=Path, default=DESKTOP)
     parser.add_argument("--skip-desktop", action="store_true")
     args = parser.parse_args()
     cli = args.cli.resolve()
@@ -127,7 +122,7 @@ def main():
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="legacy-") as temp:
         root = Path(temp)
-        for binary, version in [(cli, "0.6.0"), (desktop, "0.6.0"), (args.v05.resolve(), "0.5.0"),
+        for binary, version in [(cli, VERSION), (desktop, VERSION), (args.v05.resolve(), "0.5.0"),
                                 (args.v04.resolve(), "0.4.0"),
                                 (args.v02.resolve(), "0.2.0"), (args.v03.resolve(), "0.3.0")]:
             if binary:

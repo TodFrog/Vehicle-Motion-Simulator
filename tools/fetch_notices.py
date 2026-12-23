@@ -7,7 +7,8 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
-from package_windows import GPU_LICENSE_PACKAGES, ROOT, read_licenses, require
+from common import ROOT, require
+from package_windows import GPU_LICENSE_PACKAGES, read_licenses
 
 
 @cache

@@ -1,4 +1,4 @@
-"""Reproduce VMS 0.5 synthetic benchmarks with a local release CLI and NumPy."""
+"""Reproduce the synthetic benchmarks of this version with a local release CLI and NumPy."""
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -12,7 +12,8 @@ from time import perf_counter
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+from common import CLI, ROOT, VERSION, digest, require
+
 EXAMPLES = ROOT / "examples/full"
 MODEL = "full-car-14@1.1.0"
 SPRING = "/vehicle/suspension/0/spring_n_per_m"
@@ -33,11 +34,6 @@ ERRORS = (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.Subpr
 
 def utc():
     return datetime.now(timezone.utc).isoformat()
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
 
 
 def cli(exe, *args, case=None, cwd=ROOT):
@@ -73,7 +69,7 @@ def measure(exe, case, source, name, count, axes, budget, model):
     row.update(comparison=cmp, grid_hash=data["grid_hash"], profile=data.get("profile"),
                expanded_axes=data["axes"], warnings=cmp.get("refinement_warnings", []))
     require(data["status"] == "completed" and data["model"] == model
-            and data["app_version"] == "0.6.0" and data["count"] == cmp["cases"] == count
+            and data["app_version"] == VERSION and data["count"] == cmp["cases"] == count
             and data["steps_per_case"] == cmp["steps_per_case"] == steps
             and data["step_us"] == cmp["step_us"] == step, "wrong grid")
     for backend in ("cpu", "gpu"):
@@ -152,7 +148,7 @@ def coast(exe, case):
             for i, field in enumerate(names):
                 if field.endswith(("_wheel_torque_nm", "_road_m", "_steer_rad")):
                     require(not a[:, i].any(), "unexpected input")
-            check[key] = dict(trace_sha256=sha256(path.read_bytes()).hexdigest(),
+            check[key] = dict(trace_sha256=digest(path),
                               initial_ax_mps2=a[0, names.index("body_ax_mps2")],
                               final_vx_mps=a[-1, names.index("vx_mps")],
                               distance_m=a[-1, names.index("x_m")],
@@ -180,7 +176,7 @@ def contact_trace(exe, cwd, step, method, row):
     receipt, _ = cli(exe, "export", run["run_id"], "--out", filename, cwd=cwd)
     require(receipt["samples"] == n, "export length")
     path = cwd / filename
-    row["trace_sha256"] = sha256(path.read_bytes()).hexdigest()
+    row["trace_sha256"] = digest(path)
     with path.open(encoding="utf8") as f:
         keys = f.readline().strip().split(",")
         raw = np.loadtxt(f, delimiter=",")
@@ -231,13 +227,13 @@ def compare_contact(exe):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=["advanced", "aero"])
-    parser.add_argument("--exe", type=Path, default=ROOT/"target/release/vms.exe")
+    parser.add_argument("--exe", type=Path, default=CLI)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--budget", choices=["balanced", "throughput"], default="balanced")
     parser.add_argument("--replace", action="store_true")
     options = parser.parse_args()
     exe = options.exe.resolve()
-    out = options.out or ROOT/f"docs/benchmarks/{options.suite}-0.6.0.json"
+    out = options.out or ROOT/f"docs/benchmarks/{options.suite}-{VERSION}.json"
     require(options.replace or not out.exists(), "report exists, use --replace to refresh")
     aero = options.suite == "aero"
     model = "full-car-14@1.3.0" if aero else MODEL
@@ -246,9 +242,9 @@ def main():
                   scope=model+" grid summaries and endpoint state",
                   timing="Alternating CPU/GPU passes. GPU cold includes setup. Warm includes upload, wait and readback. Paired CLI wall includes all passes. Fresh CLI trials are single observations.",
                   tolerance="vms-compute Deviation::within_limits, max_scaled_error <= 1 over all cases and passes. Refinement warnings tracked separately.",
-                  exe_sha256=sha256(exe.read_bytes()).hexdigest(),
+                  exe_sha256=digest(exe),
                   version=cli(exe, "version")[0]["app_version"], devices=cli(exe, "devices")[0])
-    require(report["version"] == "0.6.0", "wrong VMS version")
+    require(report["version"] == VERSION, "wrong VMS version")
     for item in grids(exe, aero):
         row = measure(exe, *item, options.budget, model)
         if aero:
@@ -264,7 +260,7 @@ def main():
         grids=len(report["results"]), misses={
             key: sum(row["comparison"][key] <= 1 for row in report["results"])
             for key in ("speedup_cold", "speedup_warm")})
-    require(sha256(exe.read_bytes()).hexdigest() == report["exe_sha256"], "executable changed")
+    require(digest(exe) == report["exe_sha256"], "executable changed")
     report.update(finished_utc=utc(), elapsed_s=perf_counter()-start)
     report["status"] = "failed" if report["failures"] else (
         "warning" if any(r["warnings"] for r in report["results"]) else "passed")

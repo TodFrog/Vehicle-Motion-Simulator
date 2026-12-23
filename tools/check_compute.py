@@ -1,6 +1,5 @@
 """Measure paired native backends on reproducible synthetic grids. No vendor tools."""
 import argparse
-from hashlib import file_digest
 from itertools import permutations
 import json
 import math
@@ -10,12 +9,7 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def require(ok, reason):
-    if not ok:
-        raise ValueError(reason)
+from common import CLI, ROOT, digest, require
 
 
 def invoke(exe, *args):
@@ -55,8 +49,7 @@ def maneuvers(exe, repeats):
         require(cmp["within_tolerance"] == (cmp["cases_outside_tolerance"] == 0), "invalid verdict")
         reports.append({"case": path, "axis": axes, "grid_hash": data["grid_hash"], "comparison": cmp})
         print(f'{name}: {count} cases, {cmp["cases_outside_tolerance"]} outside tolerance', file=sys.stderr)
-    with exe.open("rb") as stream:
-        exe_hash = file_digest(stream, "sha256").hexdigest()
+    exe_hash = digest(exe)
     return {"status": "passed" if all(r["comparison"]["within_tolerance"] for r in reports) else "failed",
             "version": data["app_version"], "exe_sha256": exe_hash, "repeat_after_cold": repeats,
             "scope": "synthetic full-car mixed maneuvers, CPU f64 vs GPU f32 summaries", "results": reports}
@@ -64,8 +57,7 @@ def maneuvers(exe, repeats):
 
 def command_times(exe):
     """Six fresh-process runs per option. Balance order, charge for all CLI overhead."""
-    with exe.open("rb") as stream:
-        exe_hash = file_digest(stream, "sha256").hexdigest()
+    exe_hash = digest(exe)
     devices, _ = invoke(exe, "devices")
     require(devices["gpu"]["available"], "A hardware GPU is required")
     modes = ("cpu", "gpu", "auto")
@@ -105,8 +97,7 @@ def command_times(exe):
 
 
 def run(exe, sizes, repeats):
-    with exe.open("rb") as f:
-        exe_hash = file_digest(f, "sha256").hexdigest()
+    exe_hash = digest(exe)
     devices, _ = invoke(exe, "devices")
     require(devices["gpu"]["available"], "No hardware compute GPU detected")
     checks = []
@@ -154,7 +145,7 @@ def run(exe, sizes, repeats):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("exe", nargs="?", type=Path, default=ROOT / "target/release/vms.exe")
+    parser.add_argument("exe", nargs="?", type=Path, default=CLI)
     parser.add_argument("--sizes", type=int, nargs="+", default=[1, 64, 1024, 2048, 8192])
     parser.add_argument("--repeat", type=int, default=3)
     mode = parser.add_mutually_exclusive_group()

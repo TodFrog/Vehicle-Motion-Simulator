@@ -17,11 +17,12 @@ from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+from common import VERSION, digest, require
 from package_windows import (ADVANCED_BENCHMARK, AERO_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
                              DRIVING_BENCHMARK, REFERENCE_BENCHMARK, check_driving_benchmark,
-                             MEX_MEMBER, MODEL_MEMBER, PYTHON_FILES, SIMULINK_BENCHMARK, VERSION,
+                             MEX_MEMBER, MODEL_MEMBER, PYTHON_FILES, SIMULINK_BENCHMARK,
                              check_aero_benchmark, check_benchmark, check_example_receipts, check_pe,
-                             check_simulink_benchmark, require)
+                             check_simulink_benchmark)
 
 
 SUMS = "SHA256SUMS.txt"
@@ -37,11 +38,6 @@ PAYLOAD = {"vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, "START_HERE.md", MEX
            *(f"exchange/{name}" for name in (FMU_NAME, "quarter-1.4.xodr", "quarter-1.6.xodr")),
            "sample/quarter-bump.csv", "sample/summary.json", "sample/full-bump.csv",
            "sample/full-summary.json", SUMS, NOTICE_INDEX, *RUST_FILES}
-
-
-def digest(path):
-    with path.open("rb") as data:
-        return file_digest(data, "sha256").hexdigest()
 
 
 def members(archive):

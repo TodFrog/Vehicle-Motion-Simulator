@@ -11,7 +11,6 @@ vms and saves a new case. Python standard library only. See docs/damper-fit.md.
 import argparse
 import csv
 import json
-import math
 import os
 from pathlib import Path
 import subprocess
