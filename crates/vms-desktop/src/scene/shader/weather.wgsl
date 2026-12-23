@@ -4,10 +4,7 @@
 var<private> tilt: vec2<f32>;
 
 fn beside(q: vec2<f32>) -> f32 {
-    if g.divide.z > 1.5 {
-        let d = q - g.car.xy;
-        return -d.x * g.car.w + d.y * g.car.z;
-    }
+    if g.divide.z > 1.5 { return beside_vehicle(q, g.car).y; }
     let t = clamp((q.x - g.divide.x) / g.divide.y, 0.0, 255.0);
     let k = min(u32(t), 254u);
     let a = g.middle[k / 4u][k % 4u];
@@ -87,7 +84,7 @@ fn covered(base: Surface, q: vec2<f32>, wx: vec2<f32>, c: vec3<f32>, press: f32)
         let thin = mix(0.86 - 0.24 * smoothstep(0.50, 0.70, drift), 0.52 - 0.22 * smoothstep(0.45, 0.70, drift), g.road.w);
         let deep = c.y * clamp(mix(0.98, thin, paved) - 0.20 * old, 0.0, 1.0);
         let grain = (noise(q * 90.0) - 0.5) * fine;
-        var snow = vec3(0.77, 0.82, 0.89) * mix(0.80, 1.0, g.weather.x) * (0.90 + 0.16 * drift + 0.10 * grain) * (1.0 - 0.14 * old);
+        var snow = SNOW * mix(0.80, 1.0, g.weather.x) * (0.90 + 0.16 * drift + 0.10 * grain) * (1.0 - 0.14 * old);
         snow = mix(snow, vec3(0.40, 0.445, 0.51), press);
         s.color = mix(s.color, snow, deep);
         s.rough = mix(s.rough, mix(0.92, 0.55, press), c.y);

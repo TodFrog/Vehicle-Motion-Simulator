@@ -6,17 +6,35 @@ fn bump_height(p: vec2<f32>) -> vec2<f32> {
     return vec2(0.5 * (1.0 - cos(2.0 * PI * e)), PI / g.bump.y * sin(2.0 * PI * e)) * g.bump.z;
 }
 
+/// Moves a point of the body along x, so that its axles come to `front` and `rear` and the wheel
+/// openings keep their shape. `Body::fit` in Rust is the same rule.
+fn stretched(x: f32, front: f32, rear: f32) -> f32 {
+    let axle = g.style[S_AXLE].xy;
+    if x > axle.x { return x + (front - axle.x); }
+    if x < axle.y { return x + (rear - axle.y); }
+    return mix(rear, front, (x - axle.y) / (axle.x - axle.y));
+}
+
+/// The same point as `view` sees it.
+fn seen(v: Varying, view: mat4x4<f32>) -> Varying {
+    var o = v;
+    o.clip = view * vec4(o.world, 1.0);
+    return o;
+}
+
+/// Corners of a unit square as two triangles.
+fn corner(index: u32) -> vec2<f32> {
+    var corners = array<vec2<f32>, 6>(vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
+    return corners[index % 6u];
+}
+
 fn place(v: VertexIn) -> Varying {
     var o: Varying;
     var p = v.pos;
     var n = v.normal;
     let kind = u32(v.data.x + 0.5);
     if v.instance == 1u {
-        // Fit the body to the wheelbase and track without scaling the wheel arches.
-        let axle = g.style[S_AXLE].xy;
-        if p.x > axle.x { p.x += g.fit.x - axle.x; }
-        else if p.x < axle.y { p.x += g.fit.y - axle.y; }
-        else { p.x = mix(g.fit.y, g.fit.x, (p.x - axle.y) / (axle.x - axle.y)); }
+        p.x = stretched(p.x, g.fit.x, g.fit.y);
         p.y *= g.fit.z;
         p.z += g.fit.w;
     }
@@ -56,11 +74,10 @@ fn place(v: VertexIn) -> Varying {
     @location(0) a: vec4<f32>, @location(1) a2: vec2<f32>,
     @location(2) b: vec4<f32>, @location(3) b2: vec2<f32>,
 ) -> Varying {
-    var corner = array<vec2<u32>, 6>(vec2(0u, 0u), vec2(1u, 0u), vec2(1u, 1u), vec2(0u, 0u), vec2(1u, 1u), vec2(0u, 1u));
-    let c = corner[index % 6u];
-    let k = index / 6u + c.y;
-    let r = select(a, b, c.x == 1u);
-    let r2 = select(a2, b2, c.x == 1u);
+    let c = corner(index);
+    let k = index / 6u + u32(c.y);
+    let r = select(a, b, c.x > 0.5);
+    let r2 = select(a2, b2, c.x > 0.5);
     let blend = g.road.x;
     let skirt = g.road.y;
     let lip = g.road.z;
@@ -86,25 +103,12 @@ fn place(v: VertexIn) -> Varying {
     o.color = vec4(0.1, 0.1, 0.1, 0.9);
     o.data = vec4(f32(K_ROAD), 0.0, 0.0, 0.0);
     o.local = o.world;
-    o.clip = g.view_proj * vec4(o.world, 1.0);
-    return o;
+    return seen(o, g.view_proj);
 }
 
-@vertex fn vs_main(v: VertexIn) -> Varying {
-    var o = place(v);
-    o.clip = g.view_proj * vec4(o.world, 1.0);
-    return o;
-}
-@vertex fn vs_shadow_near(v: VertexIn) -> Varying {
-    var o = place(v);
-    o.clip = g.light[0] * vec4(o.world, 1.0);
-    return o;
-}
-@vertex fn vs_shadow_far(v: VertexIn) -> Varying {
-    var o = place(v);
-    o.clip = g.light[1] * vec4(o.world, 1.0);
-    return o;
-}
+@vertex fn vs_main(v: VertexIn) -> Varying { return seen(place(v), g.view_proj); }
+@vertex fn vs_shadow_near(v: VertexIn) -> Varying { return seen(place(v), g.light[0]); }
+@vertex fn vs_shadow_far(v: VertexIn) -> Varying { return seen(place(v), g.light[1]); }
 /// Standing car of a map. The body is fitted to its wheelbase and box like in other.rs, and every
 /// wheel is drawn about its own hub.
 struct Standing {
@@ -129,11 +133,7 @@ fn stand(v: Standing) -> Varying {
         n = normalize(n / size) * vec3(1.0, side, 1.0);
         p = vec3(hub, side * v.paint.w, g.style[S_AXLE].z * v.wheels.z) + p * size * vec3(1.0, side, 1.0);
     } else {
-        let axle = g.style[S_AXLE].xy;
-        if p.x > axle.x { p.x += v.wheels.x - axle.x; }
-        else if p.x < axle.y { p.x += v.wheels.y - axle.y; }
-        else { p.x = mix(v.wheels.y, v.wheels.x, (p.x - axle.y) / (axle.x - axle.y)); }
-        p.x -= v.scale.w;
+        p.x = stretched(p.x, v.wheels.x, v.wheels.y) - v.scale.w;
         p *= v.scale.xyz;
         n = normalize(n / v.scale.xyz);
     }
@@ -147,21 +147,9 @@ fn stand(v: Standing) -> Varying {
     o.local = v.pos;
     return o;
 }
-@vertex fn vs_standing(v: Standing) -> Varying {
-    var o = stand(v);
-    o.clip = g.view_proj * vec4(o.world, 1.0);
-    return o;
-}
-@vertex fn vs_standing_near(v: Standing) -> Varying {
-    var o = stand(v);
-    o.clip = g.light[0] * vec4(o.world, 1.0);
-    return o;
-}
-@vertex fn vs_standing_far(v: Standing) -> Varying {
-    var o = stand(v);
-    o.clip = g.light[1] * vec4(o.world, 1.0);
-    return o;
-}
+@vertex fn vs_standing(v: Standing) -> Varying { return seen(stand(v), g.view_proj); }
+@vertex fn vs_standing_near(v: Standing) -> Varying { return seen(stand(v), g.light[0]); }
+@vertex fn vs_standing_far(v: Standing) -> Varying { return seen(stand(v), g.light[1]); }
 @fragment fn fs_shadow(i: Varying) {
     if u32(i.data.x + 0.5) == K_BODY && opening(i.local) < 0.0 { discard; }
 }

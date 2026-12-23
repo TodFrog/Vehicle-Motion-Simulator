@@ -1,5 +1,6 @@
 // Sky with clouds and hills, and the light that comes from it.
 
+const SNOW = vec3(0.77, 0.82, 0.89);
 /// Snow on the surroundings: only where both sides of the road have it.
 fn snowy() -> f32 { return min(g.cover[0].y, g.cover[1].y); }
 

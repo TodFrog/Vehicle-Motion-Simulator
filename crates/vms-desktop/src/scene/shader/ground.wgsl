@@ -7,18 +7,12 @@ fn terrain(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     let size = vec2<f32>(textureDimensions(layer));
     let at = (c.xy / max(c.w, 1e-3) * vec2(0.5, -0.5) + 0.5) * size;
     let m = textureLoad(layer, vec2<i32>(clamp(at, vec2(0.0), size - 1.0)), 0);
-    let grain = noise(q * 62.0) * 0.6 + noise(q * 170.0) * 0.4;
-    let stones = noise(q * 74.0 + 31.0);
-    var tone = 0.078 + 0.036 * (fbm(q * 0.11 + 3.0) - 0.5) + 0.020 * (fbm(q * vec2(0.5, 0.7)) - 0.5);
-    tone += (grain - 0.5) * 0.070 * (1.0 - smoothstep(0.004, 0.030, blur));
-    tone += smoothstep(0.80, 0.95, stones) * 0.085 * (1.0 - smoothstep(0.003, 0.018, blur));
-    tone += (noise(q * 18.0) - 0.5) * 0.018 * (1.0 - smoothstep(0.02, 0.09, blur));
-    let asphalt = vec3(tone) * vec3(1.01, 1.0, 0.985);
+    let grain = fine_grain(q);
+    let asphalt = asphalt_color(speckled(patches(q), q, grain, blur));
     let gravel = vec3(0.205, 0.185, 0.150) * (0.80 + 0.40 * mix(grain, 0.5, smoothstep(0.01, 0.05, blur)));
-    let worn = mix(0.72, 0.94, smoothstep(0.20, 0.52, fbm(q * vec2(7.0, 9.0)) + 0.18));
-    let bright = 0.9 + 0.2 * (grain - 0.5);
-    let white = mix(asphalt, vec3(0.66, 0.67, 0.67) * bright, worn);
-    let yellow = mix(asphalt, vec3(0.70, 0.42, 0.035) * bright, worn);
+    let left = mix(0.72, 0.94, kept(q));
+    let white = mix(asphalt, paint_color(WHITE, grain), left);
+    let yellow = mix(asphalt, paint_color(YELLOW, grain), left);
     let rest = max(m.a - m.r - m.g - m.b, 0.0);
     var s = Surface(vec3(0.0), 1.0, 0.0, 0.0, 1.0, vec3(0.0));
     s.color = turf(q, blur) * (1.0 - m.a) + gravel * rest + asphalt * m.r + white * m.g + yellow * m.b;
@@ -42,8 +36,7 @@ fn contact(base: Surface, q: vec2<f32>) -> Surface {
     var s = base;
 
     // Contact shading below the car
-    let d = q - g.car.xy;
-    let c = vec2(d.x * g.car.z + d.y * g.car.w, -d.x * g.car.w + d.y * g.car.z);
+    let c = beside_vehicle(q, g.car);
     let mid = vec2((g.fit.x + g.fit.y) * 0.5, 0.0);
     let gap = box2(c - mid, vec2((g.fit.x - g.fit.y) * 0.5 + 0.72, 0.84), 0.35);
     s.ao = mix(0.16, 1.0, smoothstep(-0.42, 0.50, gap));
@@ -55,9 +48,7 @@ fn contact(base: Surface, q: vec2<f32>) -> Surface {
     for (var k = 0; k < 4; k++) {
         let e = g.extent[k];
         if e.x <= 0.0 { continue; }
-        let o = g.other[k];
-        let w = q - o.xy;
-        let u = vec2(w.x * o.z + w.y * o.w, -w.x * o.w + w.y * o.z);
+        let u = beside_vehicle(q, g.other[k]);
         s.ao *= mix(0.16, 1.0, smoothstep(-0.42, 0.50, box2(u, e.xy - vec2(0.12, 0.08), 0.35)));
     }
     return s;

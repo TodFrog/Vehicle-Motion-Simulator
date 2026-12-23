@@ -68,7 +68,7 @@
             s.color = mix(s.color * (0.94 + 0.06 * step(0.02, abs(fract(i.local.z / 1.2) - 0.5))), vec3(0.03, 0.045, 0.055), glass);
             s.rough = mix(s.rough, 0.1, glass);
             s.coat = glass;
-            s.color = mix(s.color, vec3(0.77, 0.82, 0.89), snowy() * smoothstep(0.5, 0.9, n.z));
+            s.color = mix(s.color, SNOW, snowy() * smoothstep(0.5, 0.9, n.z));
         }
         case K_CABIN: { s.ao = 0.75; if dot(n, v) < 0.0 { n = -n; } }
         case K_WHEEL: {
@@ -79,7 +79,7 @@
         case K_FITTING: { if dot(n, v) < 0.0 { n = -n; } }
         default: {
             if dot(n, v) < 0.0 { n = -n; }
-            s.color = mix(s.color, vec3(0.77, 0.82, 0.89), 0.9 * snowy() * smoothstep(0.5, 0.9, n.z));
+            s.color = mix(s.color, SNOW, 0.9 * snowy() * smoothstep(0.5, 0.9, n.z));
         }
     }
     n = normalize(n - vec3(tilt, 0.0));

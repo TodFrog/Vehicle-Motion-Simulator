@@ -16,8 +16,7 @@ const FAN = 64u;
         b.clip = g.view_proj * vec4(o.xy + vec2(cos(a), sin(a)) * r, g.sweep.z, 1.0);
         return b;
     }
-    var corner = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
-    let c = corner[index - FAN * 3u];
+    let c = corner(index - FAN * 3u) * 2.0 - 1.0;
     let size = 0.007 * distance(o.xyz, g.eye.xyz) * length(g.up.xyz) / 0.24;
     b.at = vec3(c, 1.0);
     b.clip = g.view_proj * vec4(o.xyz + (normalize(g.right.xyz) * c.x + normalize(g.up.xyz) * c.y) * size, 1.0);

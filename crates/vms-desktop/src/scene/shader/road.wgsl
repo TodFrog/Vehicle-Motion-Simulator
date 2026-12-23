@@ -6,22 +6,37 @@ fn turf(q: vec2<f32>, blur: f32) -> vec3<f32> {
     return mix(vec3(0.080, 0.125, 0.040), vec3(0.150, 0.175, 0.068), patch_tone) * (0.72 + 0.56 * blades);
 }
 
+// Asphalt and paint, the same on every road
+fn fine_grain(q: vec2<f32>) -> f32 { return noise(q * 62.0) * 0.6 + noise(q * 170.0) * 0.4; }
+/// Large soft patches keep the surface readable at a distance and at speed.
+fn patches(q: vec2<f32>) -> f32 { return 0.078 + 0.036 * (fbm(q * 0.11 + 3.0) - 0.5) + 0.020 * (fbm(q * vec2(0.5, 0.7)) - 0.5); }
+/// Puts grain, stones and spots on asphalt, each as long as it is larger than a pixel.
+fn speckled(base: f32, q: vec2<f32>, grain: f32, blur: f32) -> f32 {
+    var tone = base;
+    tone += (grain - 0.5) * 0.070 * (1.0 - smoothstep(0.004, 0.030, blur));
+    tone += smoothstep(0.80, 0.95, noise(q * 74.0 + 31.0)) * 0.085 * (1.0 - smoothstep(0.003, 0.018, blur));
+    tone += (noise(q * 18.0) - 0.5) * 0.018 * (1.0 - smoothstep(0.02, 0.09, blur));
+    return tone;
+}
+fn asphalt_color(tone: f32) -> vec3<f32> { return vec3(tone) * vec3(1.01, 1.0, 0.985); }
+const WHITE = vec3(0.66, 0.67, 0.67);
+const YELLOW = vec3(0.70, 0.42, 0.035);
+fn paint_color(color: vec3<f32>, grain: f32) -> vec3<f32> { return color * (0.9 + 0.2 * (grain - 0.5)); }
+/// Where traffic has left the paint: 0 worn, 1 kept.
+fn kept(q: vec2<f32>) -> f32 { return smoothstep(0.20, 0.52, fbm(q * vec2(7.0, 9.0)) + 0.18); }
+
 fn road(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     let px = max(wx.x, 1e-4);
     let py = max(wx.y, 1e-4);
     let blur = max(px, py);
     let broad = fbm(q * vec2(0.16, 0.42));
-    let grain = noise(q * 62.0) * 0.6 + noise(q * 170.0) * 0.4;
-    let stones = noise(q * 74.0 + 31.0);
-    var tone = 0.074 + 0.034 * (broad - 0.5);
-    tone += (grain - 0.5) * 0.070 * (1.0 - smoothstep(0.004, 0.030, blur));
-    tone += smoothstep(0.80, 0.95, stones) * 0.085 * (1.0 - smoothstep(0.003, 0.018, blur));
-    tone += (noise(q * 18.0) - 0.5) * 0.018 * (1.0 - smoothstep(0.02, 0.09, blur));
+    let grain = fine_grain(q);
+    var tone = speckled(0.074 + 0.034 * (broad - 0.5), q, grain, blur);
     // Worn wheel tracks and longitudinal paving joints
     let track = exp(-pow((abs(q.y) - 0.8) / 0.24, 2.0));
     tone *= 1.0 - 0.15 * track * (0.6 + 0.8 * noise(vec2(q.x * 0.35, q.y * 7.0)));
     tone *= 1.0 - 0.35 * max(stripe(q.y, 3.95, 0.010, py), stripe(q.y, -3.95, 0.010, py));
-    var s = Surface(vec3(tone) * vec3(1.01, 1.0, 0.985), 0.86, 0.0, 0.0, 1.0, vec3(0.0));
+    var s = Surface(asphalt_color(tone), 0.86, 0.0, 0.0, 1.0, vec3(0.0));
 
     // Lane edges, distance scale and neighbouring lanes
     var mark = max(stripe(q.y, 2.35, 0.065, py), stripe(q.y, -2.35, 0.065, py));
@@ -34,8 +49,7 @@ fn road(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     let dash = repeated(q.x + 1.5, 6.0, 1.5, px);
     mark = max(mark, max(stripe(q.y, 6.6, 0.06, py), stripe(q.y, -6.9, 0.06, py)) * dash);
     mark = max(mark, max(stripe(q.y, 10.4, 0.075, py), stripe(q.y, -10.4, 0.075, py)));
-    let worn = smoothstep(0.20, 0.52, fbm(q * vec2(7.0, 9.0)) + 0.18);
-    s.color = mix(s.color, vec3(0.66, 0.67, 0.67) * (0.9 + 0.2 * (grain - 0.5)), mark * mix(0.72, 0.96, worn));
+    s.color = mix(s.color, paint_color(WHITE, grain), mark * mix(0.72, 0.96, kept(q)));
     s.rough = mix(s.rough, 0.62, mark);
 
     // Verge
@@ -70,13 +84,8 @@ fn pad(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     let px = max(wx.x, 1e-4);
     let py = max(wx.y, 1e-4);
     let blur = max(px, py);
-    let grain = noise(q * 62.0) * 0.6 + noise(q * 170.0) * 0.4;
-    let stones = noise(q * 74.0 + 31.0);
-    // Large soft patches keep the surface readable at a distance and at speed.
-    var tone = 0.078 + 0.036 * (fbm(q * 0.11 + 3.0) - 0.5) + 0.020 * (fbm(q * vec2(0.5, 0.7)) - 0.5);
-    tone += (grain - 0.5) * 0.070 * (1.0 - smoothstep(0.004, 0.030, blur));
-    tone += smoothstep(0.80, 0.95, stones) * 0.085 * (1.0 - smoothstep(0.003, 0.018, blur));
-    tone += (noise(q * 18.0) - 0.5) * 0.018 * (1.0 - smoothstep(0.02, 0.09, blur));
+    let grain = fine_grain(q);
+    var tone = speckled(patches(q), q, grain, blur);
     // Paving lanes: each strip was laid with a slightly different mix.
     let lane = floor((q.y + 2.5) / 5.0 + 0.5);
     tone *= 0.96 + 0.08 * hash(vec2(lane, 7.0)) * (1.0 - smoothstep(0.5, 3.0, py));
@@ -88,7 +97,7 @@ fn pad(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     let along = smoothstep(0.42, 0.62, fbm(normalize(at + vec2(1e-3, 0.0)) * 1.6 + tile * 3.1));
     let arcs = max(stripe(r, -0.8, 0.10, blur), stripe(r, 0.8, 0.10, blur));
     tone *= 1.0 - 0.30 * arcs * along;
-    var s = Surface(vec3(tone) * vec3(1.01, 1.0, 0.985), 0.86, 0.0, 0.0, 1.0, vec3(0.0));
+    var s = Surface(asphalt_color(tone), 0.86, 0.0, 0.0, 1.0, vec3(0.0));
 
     let minor = max(repeated(q.x, 5.0, 0.030, px), repeated(q.y, 5.0, 0.030, py));
     let major = max(repeated(q.x, 20.0, 0.080, px), repeated(q.y, 20.0, 0.080, py));
@@ -118,8 +127,7 @@ fn pad(q: vec2<f32>, wx: vec2<f32>) -> Surface {
         }
         mark = max(mark, ink * (1.0 - smoothstep(0.12, 0.35, blur)));
     }
-    let worn = smoothstep(0.20, 0.52, fbm(q * vec2(7.0, 9.0)) + 0.18);
-    s.color = mix(s.color, vec3(0.66, 0.67, 0.67) * (0.9 + 0.2 * (grain - 0.5)), mark * mix(0.68, 0.92, worn));
+    s.color = mix(s.color, paint_color(WHITE, grain), mark * mix(0.68, 0.92, kept(q)));
     s.rough = mix(s.rough, 0.62, mark);
     return s;
 }

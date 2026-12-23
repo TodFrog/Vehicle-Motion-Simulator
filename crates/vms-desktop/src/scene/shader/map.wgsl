@@ -11,13 +11,12 @@ struct Lane {
 
 /// Corner of the rectangle around a piece, without its parts far from the camera.
 fn lane(index: u32, line: vec4<f32>, low: f32, high: f32, side: f32) -> Lane {
-    var corner = array<vec2<f32>, 6>(vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
-    let c = corner[index % 6u];
+    let c = corner(index);
     let u = normalize(line.zw - line.xy);
     let near = dot(g.eye.xy - line.xy, u);
     let along = clamp(select(low, high, c.x > 0.5), near - 1200.0, near + 1200.0);
     var o: Lane;
-    o.at = vec2(along, c.y * side);
+    o.at = vec2(along, (c.y * 2.0 - 1.0) * side);
     o.clip = g.view_proj * vec4(line.xy + u * along + vec2(-u.y, u.x) * o.at.y, 0.0, 1.0);
     return o;
 }

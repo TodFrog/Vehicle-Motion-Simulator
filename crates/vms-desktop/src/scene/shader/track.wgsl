@@ -7,20 +7,18 @@
     @location(0) a: vec4<f32>, @location(1) a2: vec4<f32>, @location(2) a3: vec2<f32>,
     @location(3) b: vec4<f32>, @location(4) b2: vec4<f32>, @location(5) b3: vec2<f32>,
 ) -> Varying {
-    var corner = array<vec2<f32>, 6>(vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
-    let c = corner[index];
+    let c = corner(index);
     let r = mix(a, b, c.x);
     let r2 = mix(a2, b2, c.x);
     // Room beside the tyre for the snow it pushes out.
-    let u = c.y * 1.45;
+    let u = (c.y * 2.0 - 1.0) * 1.45;
     var o: Varying;
     o.world = vec3(r.xy + r2.xy * r2.z * u, r.z + 0.005);
     o.normal = vec3(0.0, 0.0, 1.0);
     o.color = vec4(r2.xy, 0.0, 1.0);
     o.data = vec4(f32(K_TRACK), min(a3.x, b3.x), a3.y, r2.w);
     o.local = vec3(u, r.w, r2.z);
-    o.clip = g.view_proj * vec4(o.world, 1.0);
-    return o;
+    return seen(o, g.view_proj);
 }
 
 @fragment fn fs_track(i: Varying) -> Output {
