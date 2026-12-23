@@ -1,7 +1,7 @@
 //! Run folders: their files in the order in which they are written, their
 //! formats, and the application versions whose runs can be read.
 use super::{SESSION_LIMIT, Session};
-use crate::experiment::{MAX_TARGETS_SHOWN, Outcome};
+use crate::experiment::{Lab, MAX_TARGETS_SHOWN, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -47,6 +47,24 @@ const PREFIX: &str = "lab-";
 /// Application versions that introduced lab runs, and maps in them.
 const FIRST_RUNS: &str = "0.5.0";
 const FIRST_MAPS: &str = "0.6.0";
+
+/// The first application version that knew every setting of this experiment.
+fn first_version(lab: &Lab) -> &'static str {
+    let Lab {
+        map,
+        // Needs a map.
+        follow_route: _,
+        // From the first runs on.
+        world: _,
+        ecu: _,
+        driver: _,
+    } = lab;
+    if map.is_some() {
+        FIRST_MAPS
+    } else {
+        FIRST_RUNS
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

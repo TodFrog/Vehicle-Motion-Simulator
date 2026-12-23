@@ -1,9 +1,11 @@
 //! The versions of the full-car model and what each of them allows.
 //!
 //! A version takes every input of the one before it and adds some. To add one,
-//! append an entry to `ALL` and write its schema and an example. When the
-//! application version changes, append it to `RELEASES`.
+//! append an entry to `ALL`, name its inputs in `inputs` and write its schema
+//! and an example. When the application version changes, append it to
+//! `RELEASES`.
 use super::{Case, columns, extended_columns};
+use vms_vehicle::{Controls, Input, Params, catalog::Design, wave::Program};
 
 pub const ID: &str = "full-car-14";
 pub const MODEL: &str = "full-car-14@1.0.0";
@@ -22,8 +24,6 @@ pub struct Model {
     pub adds: &'static [&'static str],
     /// First application version that stored runs of this model.
     since: &'static str,
-    /// Whether a case uses something that this version added.
-    needed: fn(&Case) -> bool,
 }
 
 pub static ALL: [Model; 5] = [
@@ -32,7 +32,6 @@ pub static ALL: [Model; 5] = [
         schema: include_str!("../../../../examples/full/request.schema.json"),
         adds: &[],
         since: "0.2.0",
-        needed: |_| true,
     },
     Model {
         name: EXTENDED,
@@ -43,30 +42,24 @@ pub static ALL: [Model; 5] = [
             "two_track_road",
         ],
         since: "0.3.0",
-        needed: |case| {
-            case.params.tire.is_some() || case.params.suspension.is_some() || case.terrain.is_some()
-        },
     },
     Model {
         name: DRIVING,
         schema: include_str!("../../../../examples/full/driving.schema.json"),
         adds: &["vehicle_design", "command_program"],
         since: "0.4.0",
-        needed: |case| case.params.design.is_some() || case.input.controls.program.is_some(),
     },
     Model {
         name: AERO,
         schema: include_str!("../../../../examples/full/aero.schema.json"),
         adds: &["longitudinal_still_air"],
         since: "0.5.0",
-        needed: |case| case.params.aero.is_some(),
     },
     Model {
         name: REFERENCE,
         schema: include_str!("../../../../examples/full/reference.schema.json"),
         adds: &["reference_variant"],
         since: "0.6.0",
-        needed: |case| case.params.design.is_some_and(|d| d.variant.is_some()),
     },
 ];
 
@@ -83,9 +76,53 @@ pub fn find(name: &str) -> Option<&'static Model> {
 
 /// The first version that allows everything in this case.
 pub fn of(case: &Case) -> &'static Model {
+    let used = inputs(case).map(|(version, used)| used.then_some(version));
     let mut newest_first = ALL.iter().rev();
-    let found = newest_first.find(|model| (model.needed)(case));
-    found.expect("the first version needs nothing")
+    let found = newest_first.find(|model| used.contains(&Some(model.name)));
+    found.unwrap_or(&ALL[0])
+}
+
+/// The inputs that came after the first version: the version that added each,
+/// and whether the case uses it.
+///
+/// This names every input. A new one does not compile until it is listed with
+/// its version, because a run stored under a version that does not know all of
+/// its inputs would mislead every older application.
+#[rustfmt::skip]
+fn inputs(case: &Case) -> [(&'static str, bool); 7] {
+    let Case { case_id: _, params, input, step_us: _, duration_us: _, seed: _, method: _, terrain } = case;
+    let Params {
+        design, aero, tire, suspension,
+        a_m: _, b_m: _, track_m: _, cg_height_m: _, sprung_mass_kg: _, unsprung_mass_kg: _,
+        roll_inertia_kg_m2: _, pitch_inertia_kg_m2: _, yaw_inertia_kg_m2: _, wheel_spin_inertia_kg_m2: _,
+        wheel_radius_m: _, spring_n_per_m: _, damper_n_s_per_m: _, tire_n_per_m: _, mu: _,
+        longitudinal_stiffness_per_load: _, front_cornering_stiffness_per_load: _,
+        rear_cornering_stiffness_per_load: _, slip_speed_mps: _,
+    } = params;
+    let Input { speed_kmh: _, road: _, controls } = input;
+    let Controls {
+        program, front_steer_deg: _, rear_steer_deg: _, front_drive_nm: _, rear_drive_nm: _,
+        brake_nm: _, start_s: _, ramp_s: _,
+    } = controls;
+    if let Some(program) = program {
+        // All of them came with the program itself.
+        let Program {
+            steer_wave: _, drive_wave: _, brake_wave: _, rear_brake_ratio: _, pedal: _, grip: _, grip_after: _,
+        } = program;
+    }
+    let variant = design.as_ref().is_some_and(|design| {
+        let Design { variant, kind: _, linkage: _, ride: _, power: _, driven: _ } = design;
+        variant.is_some()
+    });
+    [
+        (EXTENDED, tire.is_some()),
+        (EXTENDED, suspension.is_some()),
+        (EXTENDED, terrain.is_some()),
+        (DRIVING, design.is_some()),
+        (DRIVING, program.is_some()),
+        (AERO, aero.is_some()),
+        (REFERENCE, variant),
+    ]
 }
 
 /// Whether `app` is a version whose runs can be read and that already knew

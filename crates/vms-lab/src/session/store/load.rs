@@ -1,7 +1,7 @@
 //! Reads a run folder and compares a new calculation with it.
 use super::{
-    FIRST_MAPS, FIRST_RUNS, FRAMES, MANIFEST, Manifest, PREFIX, Part, RUN, RUN_STATS, SCHEMA, SEAL,
-    SESSION, SIGNALS, STATS, SUCCEEDED, err, frames, signals,
+    FIRST_RUNS, FRAMES, MANIFEST, Manifest, PREFIX, Part, RUN, RUN_STATS, SCHEMA, SEAL, SESSION,
+    SIGNALS, STATS, SUCCEEDED, err, first_version, frames, signals,
 };
 use crate::experiment::Outcome;
 use crate::session::Session;
@@ -149,7 +149,7 @@ impl Session {
         let model = models::of(&session.case);
         if m.model != model.name
             || !model.readable_from(&m.app_version)
-            || (session.lab.map.is_some() && !models::readable(&m.app_version, FIRST_MAPS))
+            || !models::readable(&m.app_version, first_version(&session.lab))
             || m.plan_hash != session.case.hash_for(&m.app_version)
             || m.samples != session.case.ticks() as usize + 1
             || m.input_hash
