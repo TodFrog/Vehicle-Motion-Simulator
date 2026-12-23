@@ -1,12 +1,15 @@
 use super::Evaluation;
+use super::body::{Loads, accelerations};
+use super::corner;
 use crate::ports::Commands;
-use crate::road::bump;
 use crate::tire::{Contact, Wheel};
 use crate::types::idx::*;
 use crate::{BRAKE_SPIN, Environment, GRAVITY, Input, Observations, Params, State};
 
 const ZERO: [f64; 4] = [0.0; 4];
 
+/// Forces, observations and state rates at one instant. Every part of `env`
+/// that is set replaces its counterpart in `input`.
 pub(crate) fn evaluate(
     params: &Params,
     input: &Input,
@@ -17,16 +20,9 @@ pub(crate) fn evaluate(
     let v = params;
     let c = &input.controls;
     let radius = v.wheel_radius_m;
-    let height = v.cg_height_m;
     // Sprung centre of gravity above the wheel centres.
-    let lever = height - radius;
-    let unsprung = 4.0 * v.unsprung_mass_kg;
-    let mass = v.sprung_mass_kg + unsprung;
-    // First moment of the unsprung masses about the sprung centre of gravity.
-    let offset = 2.0 * v.unsprung_mass_kg * (v.a_m - v.b_m);
-    let half = 0.5 * v.track_m;
-    let xs = [v.a_m, v.a_m, -v.b_m, -v.b_m];
-    let ys = [half, -half, half, -half];
+    let lever = v.cg_height_m - radius;
+    let at = corner::positions(v);
     let (vx, vy, vz) = (s[VX], s[VY], s[VZ]);
     let (p, q, r) = (s[P], s[Q], s[R]);
     let (sin_yaw, cos_yaw) = s[YAW].sin_cos();
@@ -62,14 +58,11 @@ pub(crate) fn evaluate(
     let mut spin_slope = ZERO;
     let (mut spin_deflection, mut deflection_spin) = (ZERO, ZERO);
     let (mut decay_x, mut decay_y) = (ZERO, ZERO);
-    let squeeze: [f64; 4] =
-        std::array::from_fn(|i| s[WHEEL_Z + i] - (s[Z] + ys[i] * s[ROLL] - xs[i] * s[PITCH]));
-    let (mut fx, mut fy, mut lift) = (0.0, 0.0, 0.0);
-    let (mut roll_moment, mut pitch_moment, mut yaw_moment) = (0.0, 0.0, 0.0);
-    let (mut suspension_sum, mut load_sum) = (0.0, 0.0);
+    let squeeze: [f64; 4] = std::array::from_fn(|i| corner::compression(s, i, at[i]));
+    let mut sum = Loads::default();
 
     for i in 0..4 {
-        let (x, y) = (xs[i], ys[i]);
+        let [x, y] = at[i];
         let (sin, cos) = steer[i].sin_cos();
         let spin = s[SPIN + i];
 
@@ -91,11 +84,13 @@ pub(crate) fn evaluate(
         if env.actuator_n[i] != 0.0 {
             d_suspension += env.actuator_n[i];
         }
-        let global_x = s[X] + x * cos_yaw - y * sin_yaw;
+        // Distance along the road from the front axle at time zero.
+        let ahead = s[X] + x * cos_yaw - y * sin_yaw - v.a_m;
+        let left = i % 2 == 0;
         let (road, slope) = match (env.road_m, env.profile) {
             (Some(height), _) => (height[i], 0.0),
-            (None, Some(profile)) => profile.sample(global_x - v.a_m, matches!(i, 0 | 2)),
-            (None, None) => bump(params, input, i, global_x),
+            (None, Some(profile)) => profile.sample(ahead, left),
+            (None, None) => input.road.sample(ahead, left),
         };
         let d_load = (v.tire_n_per_m * (road - s[WHEEL_Z + i])).max(-static_load);
         let load = static_load + d_load;
@@ -143,14 +138,14 @@ pub(crate) fn evaluate(
         let slope_n = -load * slope;
         let hx = along_n * cos - across_n * sin + slope_n * cos_yaw;
         let hy = along_n * sin + across_n * cos - slope_n * sin_yaw;
-        fx += hx;
-        fy += hy;
-        lift += d_suspension;
-        roll_moment += y * d_suspension + lever * hy + radius * across_n * cos + torque * sin;
-        pitch_moment += -x * d_suspension - lever * hx + radius * across_n * sin - torque * cos;
-        yaw_moment += x * hy - y * hx;
-        suspension_sum += static_suspension + d_suspension;
-        load_sum += load;
+        sum.fx += hx;
+        sum.fy += hy;
+        sum.lift += d_suspension;
+        sum.roll += y * d_suspension + lever * hy + radius * across_n * cos + torque * sin;
+        sum.pitch += -x * d_suspension - lever * hx + radius * across_n * sin - torque * cos;
+        sum.yaw += x * hy - y * hx;
+        sum.suspension += static_suspension + d_suspension;
+        sum.contact += load;
 
         rate[WHEEL_Z + i] = s[WHEEL_VZ + i];
         rate[WHEEL_ANGLE + i] = spin;
@@ -167,55 +162,15 @@ pub(crate) fn evaluate(
         o.wheel_torque_nm[i] = torque;
     }
 
-    // Vertical loads act at wheels that shift sideways as the body leans.
-    roll_moment += s[ROLL] * (lever * suspension_sum + radius * load_sum);
-    pitch_moment += s[PITCH] * lever * suspension_sum;
-
-    // Longitudinal and pitch accelerations: symmetric 2x2 system.
-    let unsprung_px = unsprung * (vx - lever * q);
-    let unsprung_py = unsprung * (vy + lever * p) + offset * r;
-    let couple = unsprung * lever;
-    // Applied through the sprung CG, so there is no direct pitch moment.
-    if let Some(aero) = v.aero {
-        fx += aero.drag_force_n(vx);
-    }
-    let bx = fx + r * (v.sprung_mass_kg * vy + unsprung_py);
-    let bq = pitch_moment - lever * r * unsprung_py;
-    let pitch_inertia = v.pitch_inertia_kg_m2 + couple * lever;
-    let det = mass * pitch_inertia - couple * couple;
-    let dvx = (pitch_inertia * bx + couple * bq) / det;
-    let dq = (couple * bx + mass * bq) / det;
-
-    // Lateral, roll and yaw accelerations: symmetric 3x3 system, by
-    // eliminating the lateral acceleration.
-    let by = fy - r * (v.sprung_mass_kg * vx + unsprung_px);
-    let bp = roll_moment - lever * r * unsprung_px;
-    let br = yaw_moment - offset * r * (vx - lever * q);
-    let m22 = v.roll_inertia_kg_m2 + couple * lever - couple * couple / mass;
-    let m23 = offset * lever - couple * offset / mass;
-    let m33 = v.yaw_inertia_kg_m2
-        + v.unsprung_mass_kg * 2.0 * (v.a_m * v.a_m + v.b_m * v.b_m + 2.0 * half * half)
-        - offset * offset / mass;
-    let cp = bp - couple * by / mass;
-    let cr = br - offset * by / mass;
-    let det = m22 * m33 - m23 * m23;
-    let dp = (m33 * cp - m23 * cr) / det;
-    let dr = (m22 * cr - m23 * cp) / det;
-    let dvy = (by - couple * dp - offset * dr) / mass;
-    let dvz = lift / v.sprung_mass_kg;
-
+    let body = accelerations(v, s, sum);
+    let [dvx, dvy, dvz, ..] = body;
     rate[X] = vx * cos_yaw - vy * sin_yaw;
     rate[Y] = vx * sin_yaw + vy * cos_yaw;
     rate[Z] = vz;
     rate[ROLL] = p;
     rate[PITCH] = q;
     rate[YAW] = r;
-    rate[VX] = dvx;
-    rate[VY] = dvy;
-    rate[VZ] = dvz;
-    rate[P] = dp;
-    rate[Q] = dq;
-    rate[R] = dr;
+    rate[VX..=R].copy_from_slice(&body);
     o.body_ax_mps2 = dvx - r * vy;
     o.body_ay_mps2 = dvy + r * vx;
     o.body_az_mps2 = dvz;

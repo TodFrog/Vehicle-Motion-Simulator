@@ -1,5 +1,5 @@
 use crate::serde_util::provided;
-use crate::{Suspension, Tire};
+use crate::{Road, Suspension, Tire};
 use serde::{Deserialize, Serialize};
 
 /// Model state; see [`idx`] for the layout.
@@ -160,39 +160,6 @@ impl Default for Params {
             slip_speed_mps: 1.0,
             tire: None,
             suspension: None,
-        }
-    }
-}
-
-/// Wheels that meet the bump. Assigned by vehicle side, not by global y.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Track {
-    Left,
-    Right,
-    #[default]
-    Both,
-}
-
-/// Flat road with one raised-cosine bump across global x.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Road {
-    pub track: Track,
-    /// From the front axle at time zero to the start of the bump.
-    pub front_distance_m: f64,
-    /// Peak height; negative values describe a dip.
-    pub height_m: f64,
-    pub length_m: f64,
-}
-
-impl Default for Road {
-    fn default() -> Self {
-        Self {
-            track: Track::Both,
-            front_distance_m: 5.0,
-            height_m: 0.05,
-            length_m: 1.0,
         }
     }
 }

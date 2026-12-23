@@ -1,20 +1,58 @@
-use crate::{Input, Params, Track};
+//! The road of the open-loop input: flat with one bump. Longer roads are
+//! tables in `profile`.
+
+use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
-/// Height and slope along global x of the raised-cosine bump under wheel `i`.
-pub(crate) fn bump(params: &Params, input: &Input, i: usize, x: f64) -> (f64, f64) {
-    let bump = &input.road;
-    let hit = match bump.track {
-        Track::Both => true,
-        Track::Left => matches!(i, 0 | 2),
-        Track::Right => matches!(i, 1 | 3),
-    };
-    let along = x - params.a_m - bump.front_distance_m;
-    if !hit || along <= 0.0 || along >= bump.length_m {
-        return (0.0, 0.0);
+/// Wheels that meet the bump. Assigned by vehicle side, not by global y.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Track {
+    Left,
+    Right,
+    #[default]
+    Both,
+}
+
+/// Flat road with one raised-cosine bump across global x.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Road {
+    pub track: Track,
+    /// From the front axle at time zero to the start of the bump.
+    pub front_distance_m: f64,
+    /// Peak height; negative values describe a dip.
+    pub height_m: f64,
+    pub length_m: f64,
+}
+
+impl Default for Road {
+    fn default() -> Self {
+        Self {
+            track: Track::Both,
+            front_distance_m: 5.0,
+            height_m: 0.05,
+            length_m: 1.0,
+        }
     }
-    let wave = 2.0 * PI / bump.length_m;
-    let (sin, cos) = (wave * along).sin_cos();
-    let amplitude = 0.5 * bump.height_m;
-    (amplitude * (1.0 - cos), amplitude * wave * sin)
+}
+
+impl Road {
+    /// Height in m and slope along global x under a left or right wheel.
+    /// `ahead_m` counts from the front axle at time zero.
+    pub(crate) fn sample(&self, ahead_m: f64, left: bool) -> (f64, f64) {
+        let hit = match self.track {
+            Track::Both => true,
+            Track::Left => left,
+            Track::Right => !left,
+        };
+        let along = ahead_m - self.front_distance_m;
+        if !hit || along <= 0.0 || along >= self.length_m {
+            return (0.0, 0.0);
+        }
+        let wave = 2.0 * PI / self.length_m;
+        let (sin, cos) = (wave * along).sin_cos();
+        let amplitude = 0.5 * self.height_m;
+        (amplitude * (1.0 - cos), amplitude * wave * sin)
+    }
 }

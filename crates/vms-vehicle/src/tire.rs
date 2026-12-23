@@ -1,4 +1,4 @@
-//! Tire models. Each one is a file under `tire/` and a variant of [`Model`],
+//! Tire models. Each one is a file under `tire/` and a variant of `Model`,
 //! whose `match` arms list everything the solver asks of a model.
 
 mod brush;

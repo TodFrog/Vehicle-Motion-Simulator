@@ -1,4 +1,6 @@
 //! Equations of motion of the car and the two integrators.
+mod body;
+mod corner;
 mod evaluate;
 mod rk4;
 mod ros2w;
@@ -6,6 +8,7 @@ mod ros2w;
 use crate::types::idx::*;
 use crate::{Environment, Input, Observations, Params, State};
 
+pub(crate) use corner::{compression, positions};
 pub(crate) use evaluate::evaluate;
 pub use rk4::{rk4_substeps, step_rk4, try_step_rk4_with};
 pub(crate) use ros2w::ros2w_from;

@@ -2,6 +2,7 @@
 //! file dependencies. All corner arrays use front-left, front-right,
 //! rear-left, rear-right order.
 
+use crate::model::{compression, positions};
 use crate::{
     Input, Method, Observations, Params, profile::Profile, validate, validate_rk4, wave::Program,
 };
@@ -57,12 +58,10 @@ impl Environment<'_> {
         } else {
             (0., 1.)
         };
-        for i in 0..4 {
-            let x = if i < 2 { params.a_m } else { -params.b_m };
-            let y = (if i % 2 == 0 { 0.5 } else { -0.5 }) * params.track_m;
+        for (i, at) in positions(params).into_iter().enumerate() {
             if let Some(axles) = &params.suspension {
                 let a = &axles[i / 2];
-                let c = state[WHEEL_Z + i] - (state[Z] + y * state[ROLL] - x * state[PITCH]);
+                let c = compression(state, i, at);
                 if a.stop_damping_s_per_m > 0.
                     && ((a.bump_stop_n_per_m > 0. && c > a.bump_gap_m + crate::check::STOP_DEPTH)
                         || (a.rebound_stop_n_per_m > 0.
@@ -74,6 +73,7 @@ impl Environment<'_> {
                 }
             }
             if let Some(profile) = self.profile {
+                let [x, y] = at;
                 let speed = (state[VX] - state[R] * y) * cos - (state[VY] + state[R] * x) * sin;
                 profile
                     .validate_step(speed, dt_s)
