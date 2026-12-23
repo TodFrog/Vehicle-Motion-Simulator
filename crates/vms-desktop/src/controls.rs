@@ -604,11 +604,9 @@ impl Workbench {
                 .layout(Layout::top_down(Align::Min)),
         );
         child.set_clip_rect(content);
-        let muted = self.busy();
-        if muted {
+        if self.busy() {
             child.disable();
         }
-        let mut submit = false;
         // ScrollArea normally applies a scroll_to_rect request on the next
         // frame. Remember the actual, laid-out position even while collapsed,
         // so the header button can put the very first frame at the right row.
@@ -653,7 +651,7 @@ impl Workbench {
                 Section::Experiment => self.experiment(ui),
                 Section::Vehicle => self.vehicle_setup(ui),
                 Section::Controls => self.commands(ui),
-                Section::Batch => submit = self.search(ui),
+                Section::Batch => self.search(ui),
                 Section::World => self.environment_controls(ui),
                 Section::Map => self.map_controls(ui),
                 Section::Computer => self.computer_controls(ui),
@@ -686,9 +684,6 @@ impl Workbench {
             let old = self.rig.checked.take().expect("checked above");
             self.apply_edit(&old);
             self.edited();
-        }
-        if submit && !muted {
-            self.start(&ctx, Request::Sweep(self.config.clone()));
         }
     }
 }

@@ -3,7 +3,7 @@
 use super::*;
 use crate::app::{PRESETS, Section, Tab, preset};
 use crate::exit::Exit;
-use crate::testkit::{App, driver};
+use crate::testkit::{App, Part, driver};
 use crate::work::Request;
 use eframe::egui::{Context, Event, Key};
 use vms_compute::Backend;
@@ -262,6 +262,21 @@ fn bad_capture_input_never_starts_or_records_a_fallback_experiment() {
         assert!(Workbench::new(&cc, &args, Paths::default()).is_err());
         assert!(!args.runs_dir.exists());
     }
+}
+
+#[test]
+fn the_batch_page_starts_its_comparison() {
+    let size = egui::vec2(1500., 1600.);
+    let mut t = App::sized(&["VMS-Desktop", "--fresh"], size, Part::Everything);
+    t.work.section = Section::Batch;
+    t.work.config.options.backend = Backend::Cpu;
+    t.work.config.samples = [2, 2];
+    t.settle();
+    t.click_text("여러 조건 계산하기");
+    assert!(t.work.job.as_ref().is_some_and(|job| job.batch));
+    t.finish();
+    assert_eq!(t.work.current_search().unwrap().order.len(), 4);
+    assert_eq!(t.work.tab, Tab::Batch);
 }
 
 #[test]

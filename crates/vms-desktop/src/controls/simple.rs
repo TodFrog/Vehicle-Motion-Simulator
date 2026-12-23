@@ -646,7 +646,7 @@ impl Workbench {
         }
     }
 
-    pub(super) fn search(&mut self, ui: &mut Ui) -> bool {
+    pub(super) fn search(&mut self, ui: &mut Ui) {
         if self.setup.active() {
             group(ui, "단일 시험 사용 중");
             message(
@@ -656,13 +656,13 @@ impl Workbench {
             if action(ui, "suspend-lab", "실험 설정을 잠시 끄기", true) {
                 self.suspend_lab();
             }
-            return false;
+            return;
         }
         if self.rig.suspended.is_some()
             && action(ui, "resume-lab-batch", "실험 설정 다시 켜기", true)
         {
             self.resume_lab();
-            return false;
+            return;
         }
         group(ui, "비교할 조건");
         let nonlinear = self.draft.params.suspension.is_some();
@@ -771,7 +771,7 @@ impl Workbench {
             if action(ui, "switch-fast", "빠른 계산으로 바꾸기", true) {
                 self.draft.method = Method::Ros2w.id().into();
             }
-            return false;
+            return;
         }
         let ok = s.samples.iter().all(|&v| v >= 2)
             && count <= 65_536
@@ -784,6 +784,9 @@ impl Workbench {
                 "최솟값과 최댓값을 확인하세요. 각 축은 2개 이상, 전체는 65,536개와 5억 계산 단계 이내여야 합니다.",
             );
         }
-        action(ui, "start-sweep", "여러 조건 계산하기", ok)
+        if action(ui, "start-sweep", "여러 조건 계산하기", ok) {
+            let ctx = ui.ctx().clone();
+            self.start(&ctx, Request::Sweep(self.config.clone()));
+        }
     }
 }
