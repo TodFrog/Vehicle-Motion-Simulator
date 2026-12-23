@@ -1,6 +1,10 @@
 //! Linked native playback, wheel measurements and sorted batch results.
 use crate::{
-    app::Workbench, results::MARGIN, signals::SIGNALS, theme::*, ui::names, work::Request,
+    app::Workbench,
+    results::MARGIN,
+    signals::SIGNALS,
+    ui::{icons::*, names, theme::*, widgets::*},
+    work::Request,
 };
 use eframe::egui::*;
 use vms_vehicle::{Method, idx};

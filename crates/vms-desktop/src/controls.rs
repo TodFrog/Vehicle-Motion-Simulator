@@ -3,8 +3,7 @@ use crate::{
     pages::{Extra, PAGES, Section},
     results::Tab,
     studio::{self, Panel},
-    theme::*,
-    ui::names,
+    ui::{icons::*, names, theme::*, widgets::*},
     vehicle_art,
     work::{Request, SweepConfig},
 };

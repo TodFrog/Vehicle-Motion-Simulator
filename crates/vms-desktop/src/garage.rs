@@ -9,8 +9,12 @@ mod store;
 pub use store::tests::write_examples;
 
 use crate::{
-    theme::*,
-    ui::names::{self, IONIQ5},
+    ui::{
+        icons::*,
+        names::{self, IONIQ5},
+        theme::*,
+        widgets::*,
+    },
     vehicle_art,
     work::dialogs,
 };

@@ -1,8 +1,7 @@
 //! Result of an experiment with traffic, sensors, ACC, ECU or a recorded
 //! driver. Every number comes from the recorded frames and statistics.
 use crate::{
-    theme::*,
-    ui::names,
+    ui::{icons::*, names, theme::*, widgets::*},
     work::{ExperimentTrace, Run},
 };
 use eframe::egui::*;

@@ -1,5 +1,5 @@
 //! Local road and obstacle editor. Only a committed edit publishes a new map.
-use crate::{theme::*, ui::names};
+use crate::ui::{names, theme::*, widgets::*};
 use eframe::egui::*;
 use vms_lab::map::{Map, Obstacle, ObstacleKind, Origin, Road, Route};
 

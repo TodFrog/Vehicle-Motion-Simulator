@@ -31,7 +31,7 @@ pub struct Window {
 impl Window {
     pub fn new(size: Vec2) -> Self {
         let ctx = Context::default();
-        theme::install(&ctx);
+        ui::theme::install(&ctx);
         Self {
             ctx,
             size,

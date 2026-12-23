@@ -2,7 +2,7 @@
 use crate::{
     app::Workbench,
     scene::{self, Actor, Sensor},
-    theme::*,
+    ui::{theme::*, widgets::*},
 };
 use eframe::egui::*;
 use vms_lab::world::{Outline, Pose, World};

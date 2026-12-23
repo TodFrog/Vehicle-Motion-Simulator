@@ -28,7 +28,6 @@ mod signals;
 mod studio;
 #[cfg(test)]
 mod testkit;
-mod theme;
 mod ui;
 mod vehicle_art;
 mod wheel;
@@ -119,7 +118,7 @@ fn main() {
 
 fn native(args: Args) -> Result<(), String> {
     let mut viewport = ViewportBuilder::default()
-        .with_icon(theme::app_icon())
+        .with_icon(ui::icons::app_icon())
         .with_inner_size([
             args.width.clamp(1060, 3840) as f32,
             args.height.clamp(680, 2160) as f32,
@@ -148,7 +147,7 @@ fn native(args: Args) -> Result<(), String> {
         "Vehicle Motion Simulator",
         options,
         Box::new(move |cc| {
-            theme::install(&cc.egui_ctx);
+            ui::theme::install(&cc.egui_ctx);
             let paths = Paths::new(paths::user_folder(), &args);
             let workbench = Workbench::new(cc, &args, paths)?;
             Ok(Box::new(Native {

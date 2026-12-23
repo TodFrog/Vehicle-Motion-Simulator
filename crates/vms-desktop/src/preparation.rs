@@ -3,8 +3,7 @@ use crate::{
     app::Workbench,
     map_editor::Action,
     pages::Section,
-    theme::*,
-    ui::names,
+    ui::{names, theme::*, widgets::*},
     work::{Request, Run, Setup, dialogs},
 };
 use eframe::egui::*;

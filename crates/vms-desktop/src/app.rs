@@ -7,8 +7,7 @@ use crate::{
     scene::{Scene, VIEWS, View},
     signals::Signal,
     studio::{self, Panel, Studio},
-    theme::*,
-    ui::names,
+    ui::{icons::*, names, theme::*, widgets::*},
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
     workspace::paths::Paths,
 };

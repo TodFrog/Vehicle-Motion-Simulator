@@ -1,6 +1,6 @@
 //! Editor for the surroundings of the car: traffic, ACC and virtual sensors.
 //! It changes only the `World` it is given, and only on a user action.
-use crate::{theme::*, ui::names};
+use crate::ui::{names, theme::*, widgets::*};
 use eframe::egui::*;
 use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{

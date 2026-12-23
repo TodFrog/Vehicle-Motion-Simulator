@@ -1,6 +1,12 @@
 //! One pinned result against the displayed one. Values come straight from the
 //! recorded samples: nothing is resampled, aligned or extrapolated.
-use crate::{app::Workbench, charts, signals::Signal, theme::*, ui::names, work::Run};
+use crate::{
+    app::Workbench,
+    charts,
+    signals::Signal,
+    ui::{names, theme::*, widgets::*},
+    work::Run,
+};
 use eframe::egui::{
     text::{LayoutJob, TextWrapping},
     *,

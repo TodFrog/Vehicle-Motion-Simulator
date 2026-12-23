@@ -1,6 +1,11 @@
 //! The result area below the picture. The bar, `--tab`, the export button and the drawing of a
 //! result come from its row in `RESULTS`. A new result is a file with its `draw`, a `Tab` and a row.
-use crate::{app::Workbench, pages::Section, theme::*, work::Setup};
+use crate::{
+    app::Workbench,
+    pages::Section,
+    ui::{icons::*, theme::*, widgets::*},
+    work::Setup,
+};
 use eframe::egui::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

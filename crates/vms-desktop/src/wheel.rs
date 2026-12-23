@@ -1,6 +1,6 @@
 //! Steering wheel and pedal panel. It only shows the latest state copied from
 //! the input thread, so a slow driver never holds up a frame.
-use crate::theme::*;
+use crate::ui::theme::*;
 use eframe::egui::{self, *};
 use std::time::Duration;
 use vms_wheel::{
