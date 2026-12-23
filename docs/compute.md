@@ -29,18 +29,25 @@
 
 바퀴의 전역 전진 좌표가 방지턱 시작점을 지난 거리 s에서 높이는 0 ≤ s ≤ L이면 zᵣ = h(1 − cos(2πs/L))/2, 밖에서는 0이다. 예제의 높이 h = 0.05 m, 길이 L = 1 m일 때 s = 0.25 m에서 0.025 m, s = 0.5 m에서 0.05 m다. 조향과 토크는 u = clamp((t − t₀)/τ, 0, 1)일 때 최종 명령에 u²(3 − 2u)를 곱한다. t₀는 명령 시작 시각, τ는 도달 시간이다. 조향계나 브레이크 액추에이터의 별도 동역학은 없다.
 
-다음은 소스 저장소 `crates/vms-vehicle/src/model.rs`의 146~151행이다. 아래에서 `d_load`는 정적 타이어 하중에서의 변화량이다. 음의 수직하중을 막아 접촉 상실을 표현한다.
+다음은 소스 저장소 `crates/vms-vehicle/src/model.rs`의 `evaluate` 함수에서 바퀴 하나를 계산하는 부분이다. 현가 특성을 따로 정하지 않은 차량은 `None` 줄의 선형 스프링과 댐퍼를 쓴다. 아래에서 `d_load`는 정적 타이어 하중에서의 변화량이다. 음의 수직하중을 막아 접촉 상실을 표현한다.
 
 ```rust
-let compression = s[WHEEL_Z + i] - (s[Z] + y * s[ROLL] - x * s[PITCH]);
+let compression = squeeze[i]; // s[WHEEL_Z + i] - (s[Z] + y * s[ROLL] - x * s[PITCH])
 let compression_rate = s[WHEEL_VZ + i] - (vz + y * p - x * q);
-let d_suspension = v.spring_n_per_m * compression + v.damper_n_s_per_m * compression_rate;
-let (road, slope) = road(params, input, i, s[X] + x * cos_yaw - y * sin_yaw);
+let mut d_suspension = match &v.suspension {
+    None => v.spring_n_per_m * compression + v.damper_n_s_per_m * compression_rate,
+    Some(axles) => {
+        let axle = &axles[i / 2];
+        axle.force_n(compression, compression_rate)
+            + axle.anti_roll_n(compression, squeeze[i ^ 1])
+    }
+};
+// ... 외부 액추에이터 힘을 더하고 노면 높이 road를 구한다.
 let d_load = (v.tire_n_per_m * (road - s[WHEEL_Z + i])).max(-static_load);
 let load = static_load + d_load;
 ```
 
-같은 파일의 31~47행은 바퀴 회전만 선형 음해법으로 푸는 2단 ROS2-W다. 50~77행의 CPU RK4는 내부 간격을 50 µs 이하로 나눈다. [GPU 구현](../crates/vms-gpu/README.md)은 WGSL 호출 하나에 독립 궤적 한 개를 배정하고 바퀴 네 개를 벡터로 계산한다. 1/4 차량은 [기존 수직 운동 방정식](validation.md)과 RK4를 사용한다.
+같은 파일의 `integrate` 함수는 바퀴 회전만 선형 음해법으로 푸는 2단 ROS2-W다. `rk4_interval` 함수의 CPU RK4는 내부 간격을 50 µs 이하로 나눈다. [GPU 구현](../crates/vms-gpu/README.md)은 WGSL 호출 하나에 독립 궤적 한 개를 배정하고 바퀴 네 개를 벡터로 계산한다. 1/4 차량은 [기존 수직 운동 방정식](validation.md)과 RK4를 사용한다.
 
 ## 3. 전차량 CPU 시험
 
