@@ -1,14 +1,18 @@
 //! Sensors of a session file, one change at a time. The input file is never
 //! written, and everything but the sensors goes into the new session as it was.
-use super::*;
-use crate::reply::invalid;
+use crate::io;
+use crate::reply::{self, invalid};
 use clap::builder::{PossibleValuesParser, TypedValueParser};
+use clap::{Args, Subcommand};
+use serde_json::{Value, json};
+use std::path::PathBuf;
 use vms_lab::layouts::{self, Change, Layout, Spot};
 use vms_lab::session::Session;
 use vms_lab::world::{MAX_SENSORS, SensorKind, World};
+use vms_runner::{self as vms, Result};
 
 #[derive(Subcommand)]
-pub(super) enum Command {
+pub(crate) enum Command {
     /// List layouts with their sources, mounting spots and sensor kinds.
     List,
     /// Show every sensor of a session.
@@ -67,7 +71,7 @@ pub(super) enum Command {
 }
 
 #[derive(Args)]
-pub(super) struct Out {
+pub(crate) struct Out {
     /// New session file. Without it, or with -, stdout carries the session itself.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -75,7 +79,7 @@ pub(super) struct Out {
 
 #[derive(Args)]
 #[group(required = true, multiple = true)]
-pub(super) struct Values {
+pub(crate) struct Values {
     /// Resets everything except position and direction to the new kind.
     #[arg(long, value_parser = kind())]
     kind: Option<SensorKind>,
@@ -160,7 +164,7 @@ fn describe(s: &Session) -> Value {
         "acc_sensor":world.acc.as_ref().map(|acc| &acc.sensor),"sensors":world.sensors})
 }
 
-pub(super) fn run(command: Command) -> Result<Value> {
+pub(crate) fn run(command: Command) -> Result<Value> {
     let (path, out) = match &command {
         Command::List => return Ok(list()),
         Command::Inspect { session } => {

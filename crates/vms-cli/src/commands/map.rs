@@ -1,16 +1,20 @@
 //! Offline map interchange. Outputs are always new files or JSON on stdout.
-use super::*;
+use crate::{io, reply};
+use clap::{Args, Subcommand};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use vms_lab::map::{MAX_OSM_BYTES, Map, Obstacle, ObstacleKind, Origin, import_osm};
+use vms_runner::{self as vms, Error, Result};
 
 #[derive(Args)]
-pub(super) struct Output {
+pub(crate) struct Output {
     /// New JSON file. With - or without --out, print the map itself.
     #[arg(long)]
     out: Option<PathBuf>,
 }
 
 #[derive(Args)]
-pub(super) struct XY {
+pub(crate) struct XY {
     /// Metres forward.
     #[arg(long, allow_negative_numbers = true)]
     x: f64,
@@ -20,7 +24,7 @@ pub(super) struct XY {
 }
 
 #[derive(Subcommand)]
-pub(super) enum Command {
+pub(crate) enum Command {
     /// Build a synthetic junction with a bend and two obstacles.
     Sample(Output),
     /// Read local OSM XML or Overpass JSON. Default origin follows the first road.
@@ -145,7 +149,7 @@ fn reference(path: &Path) -> Result<Origin> {
         .ok_or_else(|| invalid("Map has no WGS84 origin").at(path.display()))
 }
 
-pub(super) fn run(command: Command) -> Result<Value> {
+pub(crate) fn run(command: Command) -> Result<Value> {
     match command {
         Command::Sample(output) => save(Map::sample(), output),
         Command::Import {

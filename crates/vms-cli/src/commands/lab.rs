@@ -1,13 +1,18 @@
 //! Experiments with traffic, sensors, a controller clock or recorded pedals.
 //! One session file holds every input, so a run needs nothing else.
-use super::*;
-use crate::reply::invalid;
+use super::map;
+use crate::io;
+use crate::reply::{self, invalid};
+use clap::Args;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use vms_lab::experiment::{self, Ecu, Lab as Experiment};
 use vms_lab::session::{self, Session};
 use vms_lab::world::{Acc, Example, MAX_SENSORS, Motion, World, default_sensors};
+use vms_runner::{self as vms, Error, Result};
 
 #[derive(Args)]
-pub(super) struct LabInit {
+pub(crate) struct LabInit {
     /// Full-car case file, or - for one JSON document on stdin.
     case: PathBuf,
     /// Recorded vms-traffic@1 pair, named by its .csv or .json file.
@@ -55,7 +60,7 @@ pub(super) struct LabInit {
 }
 
 #[derive(Args)]
-pub(super) struct Lab {
+pub(crate) struct Lab {
     /// Session file, - for stdin, or with --check the folder of a completed run.
     input: PathBuf,
     /// Check the session or the stored run without computing anything.
@@ -142,7 +147,7 @@ impl LabInit {
             vms_lab::layouts::apply(&mut world, &case.params, case.step_us, layout)
                 .map_err(|e| invalid(e).at("--layout"))?;
         }
-        let mut map = self.map.as_deref().map(maps::read).transpose()?;
+        let mut map = self.map.as_deref().map(map::read).transpose()?;
         let follow_route = if let Some(id) = &self.route {
             let m = map
                 .as_mut()
@@ -206,7 +211,7 @@ fn describe(s: &Session, sha256: &str) -> Value {
         "acc":world.acc.is_some(),"ecu":s.lab.ecu,"driver":s.lab.driver.is_some()})
 }
 
-pub(super) fn init(args: LabInit) -> Result<Value> {
+pub(crate) fn init(args: LabInit) -> Result<Value> {
     let (session, notes) = args.session()?;
     let bytes = encode(&session)?;
     io::hand_over(&session, &bytes, args.out, notes, |file, notes| {
@@ -218,7 +223,7 @@ pub(super) fn init(args: LabInit) -> Result<Value> {
     })
 }
 
-pub(super) fn run(args: Lab, root: &Path) -> Result<Value> {
+pub(crate) fn run(args: Lab, root: &Path) -> Result<Value> {
     if args.input.is_dir() {
         if !args.check {
             return Err(

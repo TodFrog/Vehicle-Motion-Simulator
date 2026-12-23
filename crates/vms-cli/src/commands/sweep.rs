@@ -1,7 +1,12 @@
-use super::*;
+//! Grids of independent cases, for a result or for a benchmark.
+use crate::{io, reply};
+use clap::Args;
+use serde_json::{Value, json};
 use std::io::{Write, stderr};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use vms_compute::{Backend, Budget, Decision, Options, Progress};
+use vms_runner::{self as vms, Error, Result, batch};
 
 #[derive(Args)]
 struct Work {
@@ -86,7 +91,7 @@ fn budget(name: &str) -> Budget {
 }
 
 #[derive(Args)]
-pub(super) struct Sweep {
+pub(crate) struct Sweep {
     #[command(flatten)]
     work: Work,
     /// Explicit GPU returns a hardware error if unavailable. Auto can choose CPU.
@@ -105,7 +110,7 @@ pub(super) struct Sweep {
     grid_hash: Option<String>,
 }
 impl Sweep {
-    pub(super) fn execute(self) -> Result<Value> {
+    pub(crate) fn execute(self) -> Result<Value> {
         let grid = self.work.grid()?;
         if self.top == Some(0) {
             return Err(reply::invalid("--top must be positive"));
@@ -150,7 +155,7 @@ impl Sweep {
 }
 
 #[derive(Args)]
-pub(super) struct Benchmark {
+pub(crate) struct Benchmark {
     #[command(flatten)]
     work: Work,
     /// Timed repeats per backend after the separately timed cold pass.
@@ -160,7 +165,7 @@ pub(super) struct Benchmark {
     budget: String,
 }
 impl Benchmark {
-    pub(super) fn execute(self) -> Result<Value> {
+    pub(crate) fn execute(self) -> Result<Value> {
         let grid = self.work.grid()?;
         self.work.check_out()?;
         let b = vms_compute::benchmark(

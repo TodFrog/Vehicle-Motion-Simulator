@@ -3,17 +3,14 @@
 
 use clap::{Args, Parser, Subcommand, error::ErrorKind};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
-use vms_runner::{self as vms, Error, Import, Result, batch, full};
+use vms_runner::{self as vms, Error, Import, Result, full};
 
-mod driving;
+mod commands;
 mod io;
-mod lab;
-mod maps;
 mod reply;
-mod sensors;
-mod sweep;
+use commands::{catalog, create, lab, map, sensors, sweep};
 
 /// Vehicle Motion Simulator. Offline experiments and hardware-accelerated sweeps.
 #[derive(Parser)]
@@ -38,7 +35,7 @@ enum Cmd {
     /// Build, inspect or edit local road and obstacle maps.
     Map {
         #[command(subcommand)]
-        command: maps::Command,
+        command: map::Command,
     },
     /// Print the program and contract version.
     Version,
@@ -52,7 +49,7 @@ enum Cmd {
     /// List vehicles, equipment and driving scenarios with recommended values.
     Catalog,
     /// Create a full-car case from catalog choices, on stdout or in a new file.
-    Create(driving::Create),
+    Create(create::Create),
     /// Prepare a local experiment with traffic, sensors or recorded controls.
     LabInit(lab::LabInit),
     /// Run a CPU experiment, or verify an existing experiment with --check.
@@ -274,10 +271,10 @@ fn execute(cli: Cli) -> Result<Value> {
             revision,
             out,
         } => vms::export_road(case.plan()?.quarter()?.as_ref(), &revision, &out),
-        Cmd::Catalog => Ok(driving::catalog()),
+        Cmd::Catalog => Ok(catalog::catalog()),
         Cmd::Create(c) => c.execute(),
         Cmd::LabInit(c) => lab::init(c),
-        Cmd::Map { command } => maps::run(command),
+        Cmd::Map { command } => map::run(command),
         Cmd::Sensors { command } => sensors::run(command),
         Cmd::Lab(c) => lab::run(c, root),
         Cmd::Sweep(s) => s.execute(),

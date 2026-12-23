@@ -1,6 +1,6 @@
 # 명령줄에서 센서 배치하기
 
-VMS 0.6 | 코드: `crates/vms-cli/src/sensors.rs` | 시험: `crates/vms-cli/tests/sensors.rs` | [배치의 근거와 가정](sensor-layouts.md) / [세션 만들기](lab-cli.md)
+VMS 0.6 | 코드: `crates/vms-cli/src/commands/sensors.rs` | 시험: `crates/vms-cli/tests/sensors.rs` | [배치의 근거와 가정](sensor-layouts.md) / [세션 만들기](lab-cli.md)
 
 `vms sensors`는 `vms lab-init`이 만든 세션 파일의 센서를 하나씩 더하고, 옮기고, 고친다. 앱의 센서 배치 창과 같은 규칙을 쓴다. 입력 파일은 바꾸지 않으며, 차량, 주변 교통, 제어 설정, 운전 기록과 지도는 그대로 새 세션에 옮긴다.
 
