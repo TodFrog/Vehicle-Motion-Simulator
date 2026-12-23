@@ -4,6 +4,7 @@
 //! Axis 0 is along the wheel, axis 1 is to its left. Slip speeds and
 //! deflections are positive when they push the car along the positive axis.
 
+use super::Reaction;
 use serde::{Deserialize, Serialize};
 
 /// Below this fraction of the nominal load, relaxation uses this load. It
@@ -204,6 +205,24 @@ impl Tire {
         let half_pi = std::f64::consts::FRAC_PI_2;
         let end = |c: f64| (c * half_pi).sin().min((c * half_pi.atan()).sin());
         end(self.shape_x).min(end(self.shape_y))
+    }
+
+    /// [`Tire::respond`] with the slopes that the W-method needs.
+    pub(super) fn react(&self, at: &Contact) -> Reaction {
+        let t = self.respond(at);
+        let damping = t.damping_n_s_per_m[0];
+        // The limit scales the force and the slip that feeds the deflection.
+        let arm = t.limit * at.radius_m;
+        Reaction {
+            force_n: t.force_n,
+            rolling_nm: t.rolling_nm,
+            rolling_slope: t.rolling_slope,
+            friction_slope: arm * arm * damping,
+            deflection_slope: -arm * (self.carcass_x_n_per_m - damping * t.decay_per_s[0]),
+            deflection_rate_mps: t.deflection_rate_mps,
+            deflection_spin_m: arm,
+            decay_per_s: t.decay_per_s,
+        }
     }
 
     /// Forces and deflection rates at one instant.

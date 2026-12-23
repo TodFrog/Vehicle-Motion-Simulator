@@ -40,12 +40,14 @@ impl Evaluation {
                 || h*(predicted.spin_slope[i]-self.spin_slope[i]).abs()>split::SLOPE
         })
     }
+
     /// Solves (I - g A) k = `rhs` in place. A couples each wheel spin with its
-    /// longitudinal tire deflection and is diagonal elsewhere.
-    fn solve(&self, params: &Params, g: f64, rhs: &mut State) {
+    /// longitudinal tire deflection, if the tire `deflects`, and is diagonal
+    /// elsewhere.
+    fn solve(&self, deflects: bool, g: f64, rhs: &mut State) {
         for i in 0..4 {
             let m11 = 1.0 - g * self.spin_slope[i];
-            if params.tire.is_none() {
+            if !deflects {
                 rhs[SPIN + i] *= 1.0 / m11;
                 continue;
             }
@@ -137,6 +139,7 @@ fn integrate<const CHECK: bool>(
     state: &mut State,
     env: Environment<'_>,
 ) -> Result<StepReport, String> {
+    let deflects = params.tire_model().deflects();
     let mut at = 0;
     let mut span = MAX_SUBDIVISIONS;
     let mut report = StepReport::default();
@@ -146,10 +149,10 @@ fn integrate<const CHECK: bool>(
         let h = f64::from(span) * slice;
         let g = GAMMA * h;
         let mut k1 = first.rate;
-        first.solve(params, g, &mut k1);
+        first.solve(deflects, g, &mut k1);
         let stage: State = std::array::from_fn(|i| state[i] + h * k1[i]);
         let second = evaluate(params, input, env, t + h, &stage);
-        if params.tire.is_some() && first.needs_split(&second, h) {
+        if deflects && first.needs_split(&second, h) {
             if span > 1 {
                 span /= 2;
                 continue;
@@ -157,7 +160,7 @@ fn integrate<const CHECK: bool>(
             report.limit_reached = true;
         }
         let mut k2: State = std::array::from_fn(|i| second.rate[i] - 2.0 * k1[i]);
-        first.solve(params, g, &mut k2);
+        first.solve(deflects, g, &mut k2);
         for i in 0..state.len() {
             state[i] += h * (1.5 * k1[i] + 0.5 * k2[i]);
         }

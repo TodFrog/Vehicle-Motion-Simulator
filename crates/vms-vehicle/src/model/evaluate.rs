@@ -1,7 +1,7 @@
 use super::Evaluation;
 use crate::ports::Commands;
 use crate::road::bump;
-use crate::tire::Contact;
+use crate::tire::{Contact, Wheel};
 use crate::types::idx::*;
 use crate::{BRAKE_SPIN, Environment, GRAVITY, Input, Observations, Params, State};
 
@@ -41,12 +41,7 @@ pub(crate) fn evaluate(
         .unwrap_or_else(|| c.commands_at(time_s, v, spins));
     // Grip belongs to the road and stays with external commands.
     let friction = c.grip_at(time_s).map(|grip| v.mu * grip);
-    let cornering = [
-        v.front_cornering_stiffness_per_load,
-        v.front_cornering_stiffness_per_load,
-        v.rear_cornering_stiffness_per_load,
-        v.rear_cornering_stiffness_per_load,
-    ];
+    let model = v.tire_model();
 
     let mut o = Observations {
         road_m: ZERO,
@@ -77,7 +72,6 @@ pub(crate) fn evaluate(
         let (x, y) = (xs[i], ys[i]);
         let (sin, cos) = steer[i].sin_cos();
         let spin = s[SPIN + i];
-        let mu = friction[i];
 
         // Vertical forces as changes from static equilibrium.
         let opposite = if i < 2 { v.b_m } else { v.a_m };
@@ -120,51 +114,30 @@ pub(crate) fn evaluate(
         let brake = brakes[i] / relative.hypot(BRAKE_SPIN);
         let torque = drive[i] - brake * relative;
 
-        let (along_n, across_n);
-        if let Some(axles) = &v.tire {
-            let tire = &axles[i / 2];
-            let at = Contact {
+        let tire = model.react(&Wheel {
+            index: i,
+            contact: Contact {
                 load_n: load,
-                friction: mu,
+                friction: friction[i],
                 radius_m: radius,
                 spin_rad_s: spin,
                 along_mps: along,
                 across_mps: across,
                 deflection_m: [s[TIRE_UX + i], s[TIRE_UY + i]],
-            };
-            let t = tire.respond(&at);
-            [along_n, across_n] = t.force_n;
-            rate[TIRE_UX + i] = t.deflection_rate_mps[0];
-            rate[TIRE_UY + i] = t.deflection_rate_mps[1];
-            [decay_x[i], decay_y[i]] = t.decay_per_s;
-            // The road applies the rolling moment to the wheel, not the body.
-            rate[SPIN + i] =
-                (torque + t.rolling_nm - radius * along_n) / v.wheel_spin_inertia_kg_m2;
-            let damping = t.damping_n_s_per_m[0];
-            let arm = t.limit * radius;
-            spin_slope[i] =
-                -(arm * arm * damping + brake + t.rolling_slope) / v.wheel_spin_inertia_kg_m2;
-            spin_deflection[i] = -arm * (tire.carcass_x_n_per_m - damping * t.decay_per_s[0])
-                / v.wheel_spin_inertia_kg_m2;
-            deflection_spin[i] = arm;
-        } else {
-            // Isotropic brush characteristic of the combined normalized slip.
-            let nx = v.longitudinal_stiffness_per_load * slip / mu;
-            let ny = cornering[i] * tan_angle / mu;
-            let demand = nx.hypot(ny);
-            let secant = if demand < 3.0 {
-                1.0 - demand / 3.0 + demand * demand / 27.0
-            } else {
-                1.0 / demand
-            };
-            let grip = mu * load * secant;
-            (along_n, across_n) = (grip * nx, grip * ny);
-            rate[SPIN + i] = (torque - radius * along_n) / v.wheel_spin_inertia_kg_m2;
-            spin_slope[i] = -(load * secant * v.longitudinal_stiffness_per_load * radius * radius
-                / reference
-                + brake)
-                / v.wheel_spin_inertia_kg_m2;
-        }
+            },
+            slip: [slip, tan_angle],
+            reference_mps: reference,
+        });
+        let [along_n, across_n] = tire.force_n;
+        // The road applies the rolling moment to the wheel, not the body.
+        rate[SPIN + i] = (torque + tire.rolling_nm - radius * along_n) / v.wheel_spin_inertia_kg_m2;
+        rate[TIRE_UX + i] = tire.deflection_rate_mps[0];
+        rate[TIRE_UY + i] = tire.deflection_rate_mps[1];
+        spin_slope[i] =
+            -(tire.friction_slope + brake + tire.rolling_slope) / v.wheel_spin_inertia_kg_m2;
+        spin_deflection[i] = tire.deflection_slope / v.wheel_spin_inertia_kg_m2;
+        deflection_spin[i] = tire.deflection_spin_m;
+        [decay_x[i], decay_y[i]] = tire.decay_per_s;
 
         // The contact normal follows the road slope along global x.
         let slope_n = -load * slope;
