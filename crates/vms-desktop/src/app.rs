@@ -520,20 +520,15 @@ impl Workbench {
     ) {
         self.remember_scenario();
         self.save_preferences();
-        let internal = Arc::ptr_eq(&self.setup, &setup);
-        if !internal {
-            self.return_recordings();
-        }
-        self.setup = setup;
-        if internal {
+        if Arc::ptr_eq(&self.setup, &setup) {
+            self.rig.original = setup;
             self.rig.dirty = !self.run.matches_setup(&self.setup);
             self.rig.checked = None;
             self.rig.invalidate();
+            self.map_editor.reset();
         } else {
-            self.rig
-                .reset_for_input(!self.run.matches_setup(&self.setup));
+            self.replace_setup(setup);
         }
-        self.rig.original = Arc::clone(&self.setup);
         self.studio.named_error = None;
         self.initial = if let Some(i) = preset_id {
             match scenarios::apply(&PRESETS[i], &new) {
@@ -556,7 +551,6 @@ impl Workbench {
         } else {
             Section::Experiment
         };
-        self.map_editor.reset();
         self.stage_or_preview(ctx);
     }
     pub fn edited(&mut self) {
@@ -740,26 +734,22 @@ impl Workbench {
                         {
                             self.tab = Tab::Lab;
                         }
-                        if self.studio.loading_record {
-                            self.return_recordings();
-                        }
                         self.from_history = self.studio.loading_record;
-                        if self.from_history {
-                            self.map_editor.reset();
-                        }
                         self.replay_map = Default::default();
                         self.run = *run;
                         self.pose_pending = false;
-                        self.setup = self.run.setup();
-                        self.rig.dirty = false;
-                        self.rig.invalidate();
+                        if self.from_history {
+                            self.replace_setup(self.run.setup());
+                        } else {
+                            self.setup = self.run.setup();
+                            self.rig.dirty = false;
+                            self.rig.invalidate();
+                        }
                         self.scene.prepare(&self.run.case, &self.run.samples);
                         self.scene.set_map(self.setup.lab.map.as_ref());
                         self.draft = self.run.case.clone();
                         if self.studio.loading_record {
                             self.studio.loading_record = false;
-                            self.rig.reset_for_input(false);
-                            self.rig.original = Arc::clone(&self.setup);
                             self.studio.named_error = None;
                             self.selected_preset = None;
                             self.initial = self.run.case.clone();

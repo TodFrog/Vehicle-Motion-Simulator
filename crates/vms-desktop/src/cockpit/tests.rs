@@ -1,5 +1,9 @@
 use super::*;
-use crate::{app::Section, testkit::App};
+use crate::{
+    app::{Section, preset},
+    studio::Panel,
+    testkit::App,
+};
 use vms_lab::{experiment::Ecu, map::Map};
 
 const RESUME: &str = "실험 설정 다시 켜기";
@@ -76,4 +80,35 @@ fn a_map_beside_a_paused_experiment_can_be_removed() {
     app.settle();
     app.click_text(RESUME);
     assert_eq!(app.work.setup.lab, before);
+}
+
+#[test]
+fn a_reset_forgets_the_edits_of_the_previous_map() {
+    for everything in [false, true] {
+        let mut app = app();
+        let window = app.window.ctx.clone();
+        app.work
+            .apply_input(&window, preset(0), None, Default::default());
+        app.finish();
+        turn_to(&mut app, Section::Map);
+        for button in ["빈 지도", "교차로 예제"] {
+            app.click_text(button);
+            app.work.map_editor.hide_editor();
+            app.settle();
+        }
+        assert!(app.work.setup.lab.map.is_some());
+        app.work.studio.panel = Some(Panel::Reset);
+        app.settle();
+        app.click_text(if everything {
+            "모든 시험 설정과 직접 편집한 값 초기화"
+        } else {
+            "처음 열었던 시험 조건으로 복원"
+        });
+        app.finish();
+        assert!(!app.work.setup.active());
+        turn_to(&mut app, Section::Map);
+        app.click_text("실행 취소");
+        app.settle();
+        assert!(!app.work.setup.active(), "{everything}");
+    }
 }

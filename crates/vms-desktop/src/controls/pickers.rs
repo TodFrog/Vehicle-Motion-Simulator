@@ -458,10 +458,7 @@ impl Workbench {
             }
         } else if action(ui, "reset-file", "처음 열었던 시험 조건으로 복원", true) {
             self.draft = self.initial.clone();
-            self.return_recordings();
-            self.setup = self.rig.original.clone();
-            self.rig
-                .reset_for_input(!self.run.matches_setup(&self.setup));
+            self.replace_setup(self.rig.original.clone());
             apply = true;
         }
         if let Some(d) = self.draft.params.design
@@ -491,11 +488,7 @@ impl Workbench {
             true,
         ) {
             self.studio.reset_edits();
-            self.return_recordings();
-            self.setup = Default::default();
-            self.rig.original = self.setup.clone();
-            self.rig
-                .reset_for_input(!self.run.matches_setup(&self.setup));
+            self.replace_setup(Default::default());
             self.rig.details = [false; 3];
             self.selected_preset = None;
             self.studio.panel = None;

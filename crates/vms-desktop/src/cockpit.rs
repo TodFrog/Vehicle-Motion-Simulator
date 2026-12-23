@@ -118,12 +118,23 @@ fn lab_issue(raw: &str) -> &'static str {
 impl Workbench {
     /// Call before replacing a session. The current calibration and any
     /// per-session steering and brake scaling are independent of the input file.
-    pub fn return_recordings(&mut self) {
+    fn return_recordings(&mut self) {
         for lab in std::iter::once(&self.setup.lab).chain(self.rig.suspended.iter()) {
             if let Some(driver) = &lab.driver {
                 self.rig.recordings.put_back(driver.clone(), false);
             }
         }
+    }
+
+    /// The one way to exchange the whole experiment, for a file, a record or a reset. The page of
+    /// resets returns to it later.
+    pub(crate) fn replace_setup(&mut self, setup: Arc<Setup>) {
+        self.return_recordings();
+        self.setup = setup;
+        self.rig.original = Arc::clone(&self.setup);
+        self.rig
+            .reset_for_input(!self.run.matches_setup(&self.setup));
+        self.map_editor.reset();
     }
 
     /// Compare large trajectories once per edit, never per drawing frame.
