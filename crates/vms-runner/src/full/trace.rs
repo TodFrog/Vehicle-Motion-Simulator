@@ -1,5 +1,5 @@
 use super::*;
-use vms_vehicle::{Observations, State, idx};
+use vms_vehicle::{Observations, State, StepReport, idx};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Sample {
@@ -127,17 +127,25 @@ pub(super) struct Refinements {
     intervals_at_limit: u32,
 }
 
+impl Refinements {
+    fn add(&mut self, step: StepReport) {
+        self.accepted_internal_steps += u64::from(step.accepted);
+        self.split_intervals += u32::from(step.accepted > 1);
+        self.max_substeps_per_interval = self.max_substeps_per_interval.max(step.accepted);
+        self.finest_divisor = self.finest_divisor.max(step.finest_divisor);
+        self.intervals_at_limit += u32::from(step.limit_reached);
+    }
+}
+
 pub(super) fn simulate(case: &Case) -> Result<(Vec<Sample>, Refinements)> {
     case.validate()?;
-    let (p, u) = (&case.params, &case.input);
-    let dt = f64::from(case.step_us) * 1e-6;
+    let stepper = case.stepper();
     let env = case.environment();
-    let internal_dt = dt / f64::from(case.substeps());
-    let mut state = vms_vehicle::initial(p, u);
+    let mut state = vms_vehicle::initial(&case.params, &case.input);
     let mut samples = Vec::with_capacity(case.ticks() as usize + 1);
     let mut counters = Refinements::default();
     for tick in 0..=case.ticks() {
-        let time_s = f64::from(tick) * dt;
+        let time_s = stepper.time_s(tick);
         let failure = |detail: String| {
             Error::new(
                 5,
@@ -146,31 +154,19 @@ pub(super) fn simulate(case: &Case) -> Result<(Vec<Sample>, Refinements)> {
                 format!("tick {tick}, t={time_s} s: {detail}"),
             )
         };
-        vms_vehicle::check_state(&state).map_err(failure)?;
-        env.check_step(p, &state, internal_dt).map_err(failure)?;
-        let sample = Sample {
-            time_s,
-            state,
-            obs: vms_vehicle::observe_with(p, u, time_s, &state, env),
-        };
-        if sample.row()[29..].iter().any(|x| !x.is_finite()) {
+        stepper.check(&env, &state).map_err(failure)?;
+        let stage = stepper.evaluate(env, time_s, &state);
+        let obs = *stage.observations();
+        if !obs.is_finite() {
             return Err(failure("nonfinite observation".into()));
         }
-        samples.push(sample);
+        samples.push(Sample { time_s, state, obs });
         if tick < case.ticks() {
-            if case.method == "rk4" {
-                vms_vehicle::try_step_rk4_with(p, u, time_s, dt, &mut state, env)
-                    .map_err(|e| failure(format!("within interval: {e}")))?;
-            } else {
-                let report = vms_vehicle::try_step_with(p, u, time_s, dt, &mut state, env)
-                    .map_err(|e| failure(format!("within interval: {e}")))?;
-                counters.accepted_internal_steps += u64::from(report.accepted);
-                counters.split_intervals += u32::from(report.accepted > 1);
-                counters.max_substeps_per_interval =
-                    counters.max_substeps_per_interval.max(report.accepted);
-                counters.finest_divisor = counters.finest_divisor.max(report.finest_divisor);
-                counters.intervals_at_limit += u32::from(report.limit_reached);
-            }
+            let (next, report) = stage
+                .advance()
+                .map_err(|e| failure(format!("within interval: {e}")))?;
+            counters.add(report);
+            state = next;
         }
     }
     Ok((samples, counters))
@@ -212,7 +208,7 @@ pub(super) fn encode(
         "peak_heave_m":max_abs(idx::Z),"peak_roll_rad":max_abs(idx::ROLL),"peak_pitch_rad":max_abs(idx::PITCH),
         "min_fz_n":min_fz,"max_compression_m":max_compression
     });
-    if case.params.tire.is_some() && case.method == "ros2w" {
+    if case.adaptive() {
         if refinements.intervals_at_limit > 0 {
             summary["warning"] = json!(
                 "integration refinement hit its limit. Compare a smaller step before interpreting contact loads"
@@ -275,23 +271,20 @@ pub fn load_trace_with_warning(root: &Path, id: &str) -> Result<(Case, Vec<Sampl
     if csv.headers().map_err(Error::integrity)? != &csv::StringRecord::from(names) {
         return Err(Error::integrity("unexpected full-car columns"));
     }
-    let dt = f64::from(case.step_us) * 1e-6;
+    let (stepper, env) = (case.stepper(), case.environment());
     let n = case.ticks() as usize + 1;
     let mut samples = Vec::with_capacity(n);
     for item in csv.deserialize::<Vec<f64>>() {
         let row = item.map_err(Error::integrity)?;
         if samples.len() >= n
             || row.len() != width
-            || row[0] != samples.len() as f64 * dt
+            || row[0] != stepper.time_s(samples.len() as u32)
             || row.iter().any(|x| !x.is_finite())
         {
             return Err(Error::integrity("invalid full-car grid or value"));
         }
         let s = Sample::from_row(&row);
-        vms_vehicle::check_state(&s.state).map_err(Error::integrity)?;
-        case.environment()
-            .check_step(&case.params, &s.state, dt / f64::from(case.substeps()))
-            .map_err(Error::integrity)?;
+        stepper.check(&env, &s.state).map_err(Error::integrity)?;
         samples.push(s);
     }
     if samples.len() != n {

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 use vms_vehicle::profile::{Profile, ProfileSpec};
-use vms_vehicle::{Controls, Input, Params, Road};
+use vms_vehicle::{Controls, Input, Method, Params, Road, Stepper};
 
 pub mod scenarios;
 pub mod terrain;
@@ -337,6 +337,18 @@ impl Case {
             ..Default::default()
         }
     }
+    /// Typed form of `method`. `validate` rejects every other name.
+    pub fn solver(&self) -> Method {
+        Method::parse(&self.method).unwrap_or(Method::Ros2w)
+    }
+    /// The solver every driver of this case uses.
+    pub fn stepper(&self) -> Stepper<'_> {
+        Stepper::new(&self.params, &self.input, self.solver(), self.step_us)
+    }
+    /// Only the W-method with the transient tire divides ticks as it runs.
+    fn adaptive(&self) -> bool {
+        self.params.tire.is_some() && self.solver() == Method::Ros2w
+    }
     pub fn validate(&self) -> Result<()> {
         if !self
             .case_id
@@ -351,7 +363,7 @@ impl Case {
         {
             return Err(Error::invalid("/case_id", "use [a-z][a-z0-9-]{0,47}"));
         }
-        if !matches!(self.method.as_str(), "ros2w" | "rk4") {
+        if Method::parse(&self.method).is_none() {
             return Err(Error::invalid("/solver/method", "expected ros2w or rk4"));
         }
         if !(1..=1_000).contains(&self.step_us) {
@@ -382,21 +394,12 @@ impl Case {
                 )
                 .map_err(|e| Error::invalid("/road", &e))?;
         }
-        self.environment()
-            .validate(
-                &self.params,
-                &self.input,
-                self.step_us,
-                self.method == "rk4",
-            )
+        self.stepper()
+            .validate(&self.environment())
             .map_err(|e| Error::invalid(&locate(&self.to_json(), &e), &e))
     }
     pub fn substeps(&self) -> u32 {
-        if self.method == "rk4" {
-            vms_vehicle::rk4_substeps(self.step_us)
-        } else {
-            1
-        }
+        self.solver().substeps(self.step_us)
     }
     pub fn ticks(&self) -> u32 {
         self.duration_us.checked_div(self.step_us).unwrap_or(0)
@@ -466,7 +469,7 @@ impl Case {
             } else {
                 "linear"
             });
-            if self.params.tire.is_some() && self.method == "ros2w" {
+            if self.adaptive() {
                 out["adaptive_max_substeps"] = json!(vms_vehicle::MAX_SUBDIVISIONS);
                 out["substep_policy"] = json!("adaptive_dyadic");
             }
