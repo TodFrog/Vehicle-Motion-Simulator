@@ -102,14 +102,19 @@ impl Item {
         }
     }
 
-    /// Reads the photo unless that was done or tried before.
-    fn load(&mut self, ctx: &Context, root: &Path) {
+    /// Reads the photo unless that was done or tried before. False if the file is no longer the
+    /// listed one, so that the folder has to be read again.
+    fn load(&mut self, ctx: &Context, root: &Path) -> bool {
         if matches!(self.photo, Photo::Waiting) {
-            self.photo = store::load(root, &self.saved)
-                .ok()
-                .and_then(|(v, _)| upload(ctx, &v.photo?))
+            let Ok((vehicle, _)) = store::load(root, &self.saved) else {
+                return false;
+            };
+            self.photo = vehicle
+                .photo
+                .and_then(|photo| upload(ctx, &photo))
                 .map_or(Photo::Damaged, Photo::Ready);
         }
+        true
     }
 
     /// The vehicle in use, apart from the friction of the test.
@@ -129,6 +134,13 @@ fn in_use(name: &str, params: &Params, label: Option<&str>, current: &Params) ->
 
 fn count(items: &Option<Vec<Item>>, kind: VehicleKind) -> usize {
     items.iter().flatten().filter(|i| i.kind() == kind).count()
+}
+
+fn named<'a>(items: &'a mut Option<Vec<Item>>, p: &Params, label: &str) -> Option<&'a mut Item> {
+    items.iter_mut().flatten().find(|i| {
+        let v = &i.saved.vehicle;
+        store::same_name(&v.name, label) && same_body(&v.params, p)
+    })
 }
 
 struct Form {
@@ -221,11 +233,14 @@ impl Garage {
         if self.items.is_none() && self.unread.is_none() {
             self.reload();
         }
-        let item = self.items.as_mut()?.iter_mut().find(|i| {
-            let v = &i.saved.vehicle;
-            store::same_name(&v.name, label) && same_body(&v.params, p)
-        })?;
-        item.load(ctx, self.root.as_deref()?);
+        let item = named(&mut self.items, p, label)?;
+        // Nothing is tried in every frame while the folder cannot be read.
+        if self.unread.is_none() && !item.load(ctx, self.root.as_deref()?) {
+            self.reload();
+            let item = named(&mut self.items, p, label)?;
+            item.load(ctx, self.root.as_deref()?);
+            return item.texture();
+        }
         item.texture()
     }
 
@@ -596,6 +611,7 @@ impl Garage {
         ];
         let below = 62. + 26. * notes.iter().filter(|&&note| note).count() as f32;
         let high = Self::room(ui, below).min(2. * CARD_HIGH + 6.);
+        let mut outdated = false;
         if shown == 0 {
             let r = ui.allocate_space(vec2(ui.available_width(), high)).1;
             outline(ui.painter(), r, BORDER);
@@ -621,7 +637,9 @@ impl Garage {
             label(p, c - vec2(0., 12.), middle, text, bold(15.), WHITE);
             label(p, c + vec2(0., 12.), middle, hint, font(13.), SOFT);
         } else {
-            let (root, label_now) = (self.root.as_deref(), self.label.as_deref());
+            // Nothing is tried in every frame while the folder cannot be read.
+            let root = self.root.as_deref().filter(|_| self.unread.is_none());
+            let label_now = self.label.as_deref();
             let mut cars: Vec<_> = self
                 .items
                 .iter_mut()
@@ -644,9 +662,12 @@ impl Garage {
                         let visible = ui.is_rect_visible(r);
                         for (i, (k, item)) in row.iter_mut().enumerate() {
                             // One photo in a frame keeps scrolling smooth.
-                            if visible && matches!(item.photo, Photo::Waiting) {
-                                if let (false, Some(root)) = (read, root) {
-                                    item.load(ui.ctx(), root);
+                            if let Some(root) = root
+                                && visible
+                                && matches!(item.photo, Photo::Waiting)
+                            {
+                                if !read {
+                                    outdated = !item.load(ui.ctx(), root);
                                     read = true;
                                 }
                                 ui.ctx().request_repaint();
@@ -657,6 +678,10 @@ impl Garage {
                         }
                     }
                 });
+        }
+        // A choice refers to a place in the list, so the list may not change before it is carried out.
+        if outdated && act.is_none() {
+            self.reload();
         }
         if let Some(reason) = &self.unread {
             ui.horizontal_wrapped(|ui| {
@@ -1191,6 +1216,47 @@ mod tests {
         g.perform(&ctx, Act::Kind(VehicleKind::Suv));
         assert!(sees(&mut g, &ctx, "흰 자동차"));
         assert!(sees(&mut g, &ctx, "보관함을 열지 못했습니다"));
+    }
+
+    #[test]
+    fn a_photo_changed_elsewhere_is_read_again_and_not_called_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = context();
+        let photo = |shade: u32| {
+            let png = image::tests::sample(400 + shade, 200, png::ColorType::Rgb);
+            Some(image::import(&png).unwrap())
+        };
+        let suv = |shade| named("내 차", VehicleKind::Suv, photo(shade));
+        let change = |shade| {
+            let seen = store::list(dir.path()).unwrap().saved.remove(0);
+            store::replace(dir.path(), &seen, suv(shade)).unwrap();
+        };
+        store::add(dir.path(), suv(0)).unwrap();
+        let mut g = Garage::new(Some(dir.path().into()));
+        g.open(&params(VehicleKind::Suv), None);
+        change(20);
+        for _ in 0..4 {
+            frame(&mut g, &ctx, vec![]);
+        }
+        assert!(matches!(g.item(0).unwrap().photo, Photo::Ready(_)));
+
+        // The card of the vehicle in use asks for the photo without the window.
+        g.open(&params(VehicleKind::Suv), None);
+        g.items = None;
+        g.reload();
+        change(40);
+        assert!(g.photo(&ctx, &params(VehicleKind::Suv), "내 차").is_some());
+
+        let file = std::fs::read_dir(dir.path()).unwrap().next().unwrap();
+        let path = file.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let start = text.find("iVBOR").unwrap() + 400;
+        let broken = [&text[..start], &"A".repeat(80), &text[start + 80..]].concat();
+        std::fs::write(&path, broken).unwrap();
+        g.open(&params(VehicleKind::Suv), None);
+        frame(&mut g, &ctx, vec![]);
+        frame(&mut g, &ctx, vec![]);
+        assert!(matches!(g.item(0).unwrap().photo, Photo::Damaged));
     }
 
     #[test]
