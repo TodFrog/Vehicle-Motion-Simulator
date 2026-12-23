@@ -1,6 +1,6 @@
 //! Settings for the CPU experiment and for optional vehicle drag.
 use super::*;
-use crate::{lab_panel::Action, wheel::Event};
+use crate::{lab_panel::Action, wheel::Event, work::dialogs};
 use std::sync::Arc;
 use vms_lab::{
     experiment::{Driver, Ecu},
@@ -60,10 +60,7 @@ impl Workbench {
         }
         match event {
             Some(Action::ImportTraffic) if self.load_files => {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("VMS 교통 기록", &["csv", "json"])
-                    .pick_file()
-                {
+                if let Some(path) = dialogs::open_traffic() {
                     match import::load_traffic(&path) {
                         Ok(traffic) => {
                             let n = traffic.len();
@@ -275,9 +272,7 @@ impl Workbench {
             self.record_controls(ui, &driver);
         }
         if action(ui, "load-csv", "CSV 파일 불러오기", self.load_files)
-            && let Some(path) = rfd::FileDialog::new()
-                .add_filter("CSV", &["csv"])
-                .pick_file()
+            && let Some(path) = dialogs::open_driver()
             && let Err(e) = self.rig.recordings.import(&path)
         {
             self.fail(format!("운전 기록의 열, 시간, 범위를 확인하세요.\n{e}"));
@@ -369,7 +364,7 @@ impl Workbench {
             "save-active-driver",
             "적용한 입력을 새 CSV로 저장",
             self.load_files,
-        ) && let Some(path) = new_csv()
+        ) && let Some(path) = dialogs::save_driver()
             && let Some(d) = &self.setup.lab.driver
         {
             let result = session::write_driver(&path, d);
@@ -422,7 +417,7 @@ impl Workbench {
             self.tab = Tab::Lab;
         }
         if action(ui, "export-driver", "새 CSV로 내보내기", self.load_files)
-            && let Some(path) = new_csv()
+            && let Some(path) = dialogs::save_driver()
         {
             let result = self.rig.recordings.export(&path);
             self.report_export(result);
@@ -436,13 +431,6 @@ impl Workbench {
             )),
         }
     }
-}
-
-fn new_csv() -> Option<std::path::PathBuf> {
-    rfd::FileDialog::new()
-        .add_filter("CSV", &["csv"])
-        .set_file_name("driver.csv")
-        .save_file()
 }
 
 #[cfg(test)]

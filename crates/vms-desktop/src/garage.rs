@@ -8,7 +8,7 @@ mod store;
 #[cfg(test)]
 pub use store::tests::write_examples;
 
-use crate::{theme::*, vehicle_art};
+use crate::{theme::*, vehicle_art, work::dialogs};
 use eframe::egui::*;
 use std::path::{Path, PathBuf};
 use store::{MOST, NAME_LIMIT, NOTE_LIMIT, Saved, Source, Vehicle};
@@ -368,7 +368,7 @@ impl Garage {
                 self.finish(done);
             }
             Act::PickPhoto => {
-                if let Some(path) = pick_photo() {
+                if let Some(path) = dialogs::open_photo() {
                     self.take_photo(ctx, &path);
                 }
             }
@@ -962,17 +962,6 @@ fn card(
     if press("garage-remove", 0.75, 1., "삭제", false, true) {
         *act = Some(Act::AskRemove(Some(k)));
     }
-}
-
-#[cfg(windows)]
-fn pick_photo() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .add_filter("PNG 사진", &["png"])
-        .pick_file()
-}
-#[cfg(not(windows))]
-fn pick_photo() -> Option<PathBuf> {
-    None
 }
 
 #[cfg(test)]

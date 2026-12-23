@@ -118,13 +118,8 @@ fn main() {
     let args = Args::parse();
     if let Err(error) = native(args) {
         eprintln!("{error}");
-        #[cfg(windows)]
         if !std::env::args_os().any(|s| s == "--capture") {
-            rfd::MessageDialog::new()
-                .set_title("Vehicle Motion Simulator")
-                .set_description(&error)
-                .set_level(rfd::MessageLevel::Error)
-                .show();
+            work::dialogs::fatal(&error);
         }
         std::process::exit(1);
     }

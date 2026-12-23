@@ -3,7 +3,7 @@ use crate::{
     app::Workbench,
     map_editor::Action,
     theme::*,
-    work::{self, Request, Run, Setup},
+    work::{Request, Run, Setup, dialogs},
 };
 use eframe::egui::*;
 use std::{path::Path, sync::Arc};
@@ -356,7 +356,7 @@ impl Workbench {
     fn map_dialog(&mut self, action: Action) -> Result<(), String> {
         match action {
             Action::Save => {
-                if let Some(path) = work::pick_output("road.vms-map.json", "json") {
+                if let Some(path) = dialogs::save_as("road.vms-map.json", "json") {
                     let map = self.setup.lab.map.as_ref().ok_or("지도가 없습니다.")?;
                     map.validate()?;
                     let data = serde_json::to_vec(map).map_err(|e| e.to_string())?;
@@ -365,16 +365,11 @@ impl Workbench {
                 }
             }
             Action::Load | Action::Import => {
-                #[cfg(windows)]
                 let path = if action == Action::Load {
-                    work::pick_case()
+                    dialogs::open_json()
                 } else {
-                    rfd::FileDialog::new()
-                        .add_filter("OSM XML / Overpass JSON", &["osm", "xml", "json"])
-                        .pick_file()
+                    dialogs::open_osm()
                 };
-                #[cfg(not(windows))]
-                let path = work::pick_case();
                 if let Some(path) = path {
                     self.load_map(&path, action == Action::Import)?;
                 }

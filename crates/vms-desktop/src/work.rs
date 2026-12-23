@@ -13,6 +13,7 @@ use vms_runner::{
     full::{self, Case, Sample},
 };
 
+pub mod dialogs;
 mod lab;
 pub use lab::{ExperimentTrace, Setup, export_signals, read_input, save_input};
 #[cfg(test)]
@@ -388,26 +389,4 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
         })
         .take(12)
         .collect()
-}
-
-#[cfg(windows)]
-pub fn pick_case() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .add_filter("VMS JSON", &["json"])
-        .pick_file()
-}
-#[cfg(windows)]
-pub fn pick_output(name: &str, ext: &str) -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_file_name(name)
-        .add_filter(ext, &[ext])
-        .save_file()
-}
-#[cfg(not(windows))]
-pub fn pick_case() -> Option<PathBuf> {
-    None
-}
-#[cfg(not(windows))]
-pub fn pick_output(_name: &str, _ext: &str) -> Option<PathBuf> {
-    None
 }

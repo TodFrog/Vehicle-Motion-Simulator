@@ -6,7 +6,7 @@ use crate::{
     scene::{Scene, View},
     studio::{self, Panel, Studio},
     theme::*,
-    work::{self, Job, Output, Request, Run, Search, SweepConfig},
+    work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
 };
 use eframe::egui::*;
 use std::{
@@ -569,7 +569,7 @@ impl Workbench {
         if self.busy() || !self.load_files {
             return;
         }
-        if let Some(p) = work::pick_case() {
+        if let Some(p) = dialogs::open_json() {
             match work::read_input(&p) {
                 Ok((c, setup)) => {
                     self.apply_input(ctx, c, None, setup);
@@ -582,7 +582,7 @@ impl Workbench {
         if !self.ready_to_run() {
             return;
         }
-        if let Some(p) = work::pick_output(&format!("{}.vms.json", self.draft.case_id), "json") {
+        if let Some(p) = dialogs::save_as(&format!("{}.vms.json", self.draft.case_id), "json") {
             match work::save_input(&self.draft, &self.setup, &p) {
                 Ok(()) => self.note(format!("입력 저장 완료  {}", p.display())),
                 Err(e) => self.fail(e),
@@ -622,7 +622,7 @@ impl Workbench {
                 self.note("현재 조건의 배치 결과가 없습니다. 실행하거나 이전 조건을 복원하세요.");
                 return;
             };
-            if let Some(p) = work::pick_output("sweep.json", "json") {
+            if let Some(p) = dialogs::save_as("sweep.json", "json") {
                 let saved = result
                     .grid
                     .response(&result.report, None)
@@ -635,7 +635,7 @@ impl Workbench {
         } else if !self.calculated() {
             self.note("입력이 바뀌었습니다. 새 조건으로 시험을 실행한 뒤 CSV를 내보내세요.");
         } else if let Some(id) = self.run.run_id.as_ref() {
-            if let Some(p) = work::pick_output(&format!("{}.csv", self.run.case.case_id), "csv") {
+            if let Some(p) = dialogs::save_as(&format!("{}.csv", self.run.case.case_id), "csv") {
                 match work::export_signals(&self.root, id, &p) {
                     Ok(_) => self.note(format!("원본 신호 저장 완료  {}", p.display())),
                     Err(e) => self.fail(e),
