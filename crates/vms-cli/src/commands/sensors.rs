@@ -1,8 +1,8 @@
 //! Sensors of a session file, one change at a time. The input file is never
 //! written, and everything but the sensors goes into the new session as it was.
+use super::choice;
 use crate::io;
 use crate::reply::{self, invalid};
-use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ enum Command {
     Apply {
         /// Session file, or - for stdin.
         session: PathBuf,
-        #[arg(value_parser = layout())]
+        #[arg(value_parser = choice(&Layout::ALL, Layout::id))]
         layout: Layout,
         #[command(flatten)]
         out: Out,
@@ -41,9 +41,9 @@ enum Command {
     Add {
         /// Session file, or - for stdin.
         session: PathBuf,
-        #[arg(value_parser = kind())]
+        #[arg(value_parser = choice(&SensorKind::ALL, SensorKind::id))]
         kind: SensorKind,
-        #[arg(value_parser = spot())]
+        #[arg(value_parser = choice(&Spot::ALL, Spot::id))]
         spot: Spot,
         #[command(flatten)]
         out: Out,
@@ -53,7 +53,7 @@ enum Command {
         /// Session file, or - for stdin.
         session: PathBuf,
         id: String,
-        #[arg(value_parser = spot())]
+        #[arg(value_parser = choice(&Spot::ALL, Spot::id))]
         spot: Spot,
         #[command(flatten)]
         out: Out,
@@ -89,7 +89,7 @@ struct Out {
 #[group(required = true, multiple = true)]
 struct Values {
     /// Resets everything except position and direction to the new kind.
-    #[arg(long, value_parser = kind())]
+    #[arg(long, value_parser = choice(&SensorKind::ALL, SensorKind::id))]
     kind: Option<SensorKind>,
     /// Metres ahead of the centre of gravity.
     #[arg(long, allow_negative_numbers = true)]
@@ -141,26 +141,6 @@ impl From<Values> for Change {
     }
 }
 
-const KINDS: [(&str, SensorKind); 4] = [
-    ("radar", SensorKind::Radar),
-    ("camera", SensorKind::Camera),
-    ("lidar", SensorKind::Lidar),
-    ("ultrasonic", SensorKind::Ultrasonic),
-];
-
-fn kind() -> impl TypedValueParser<Value = SensorKind> {
-    PossibleValuesParser::new(KINDS.map(|k| k.0)).try_map(|name| {
-        let found = KINDS.iter().find(|k| k.0 == name);
-        found.map(|k| k.1).ok_or("unknown kind")
-    })
-}
-fn layout() -> impl TypedValueParser<Value = Layout> {
-    PossibleValuesParser::new(Layout::ALL.map(Layout::id)).try_map(|name| name.parse::<Layout>())
-}
-fn spot() -> impl TypedValueParser<Value = Spot> {
-    PossibleValuesParser::new(Spot::ALL.map(Spot::id)).try_map(|name| name.parse::<Spot>())
-}
-
 fn list() -> Value {
     let params = Params::default();
     let layouts = Layout::ALL.map(
@@ -170,7 +150,7 @@ fn list() -> Value {
     reply::body(
         "sensors",
         json!({"status":"available","layouts":layouts,"spots":spots,
-            "kinds":KINDS.map(|k| k.0),"max_sensors":MAX_SENSORS}),
+            "kinds":SensorKind::ALL.map(SensorKind::id),"max_sensors":MAX_SENSORS}),
     )
 }
 

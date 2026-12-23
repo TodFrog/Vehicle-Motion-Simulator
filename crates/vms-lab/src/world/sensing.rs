@@ -1,6 +1,6 @@
 //! Geometry and noise of the object sensors.
 
-use super::{Noise, Sensor, SensorKind, traffic::Pose};
+use super::{Noise, Sensor, traffic::Pose};
 use serde::Serialize;
 use std::f64::consts::TAU;
 use vms_vehicle::{Params, State, idx};
@@ -227,19 +227,15 @@ impl Mount {
             let [x, y, z] = [0, 1, 2].map(|i| dot(ray, view[i]));
             let rate = dot(sub(solid.velocity, velocity), ray) / range;
             let (azimuth, elevation) = (y.atan2(x), z.atan2(x.hypot(y)));
-            let (azimuth_rad, elevation_rad, range_rate_mps) = match sensor.kind {
-                SensorKind::Radar => (Some(azimuth), None, Some(rate)),
-                SensorKind::Camera | SensorKind::Lidar => (Some(azimuth), Some(elevation), None),
-                SensorKind::Ultrasonic => (None, None, None),
-            };
+            let measures = sensor.kind.measures();
             out.push(Detection {
                 target,
                 visible: f64::from(seen) / f64::from(total.max(1)),
                 measurement: Measurement {
                     range_m: range,
-                    azimuth_rad,
-                    elevation_rad,
-                    range_rate_mps,
+                    azimuth_rad: measures.azimuth.then_some(azimuth),
+                    elevation_rad: measures.elevation.then_some(elevation),
+                    range_rate_mps: measures.range_rate.then_some(rate),
                 },
             });
         }

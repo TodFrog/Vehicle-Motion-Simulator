@@ -1,5 +1,7 @@
 use vms_lab::layouts::{self, Change, Layout, Spot};
-use vms_lab::world::{Example, MAX_SENSORS, Outline, Rig, SensorKind, World, default_sensors};
+use vms_lab::world::{
+    Example, MAX_SENSORS, Outline, Rig, Sensor, SensorKind, World, default_sensors,
+};
 use vms_vehicle::{Environment, Params, VehicleKind, catalog::Design, idx};
 
 const STEP: u32 = 1000;
@@ -222,6 +224,20 @@ fn the_acc_always_keeps_a_usable_sensor() {
 
     world.acc = None;
     layouts::apply(&mut world, &params, STEP, Layout::HyundaiIoniq5Parking).unwrap();
+}
+
+#[test]
+fn the_acc_prefers_radar_then_lidar_then_camera() {
+    let forward = |kind: SensorKind| Sensor::new(kind.id(), kind, [2., 0., 0.5], 0.);
+    let mut sensors: Vec<_> = SensorKind::ALL.into_iter().rev().map(forward).collect();
+    for wanted in ["radar", "lidar", "camera"] {
+        assert_eq!(layouts::best_for_acc(&sensors).unwrap().id, wanted);
+        sensors.retain(|s| s.id != wanted);
+    }
+    assert_eq!(sensors.len(), 1);
+    assert!(layouts::best_for_acc(&sensors).is_none());
+    let side = Sensor::new("side", SensorKind::Radar, [2., 0., 0.5], 60.);
+    assert!(layouts::best_for_acc(&[side]).is_none());
 }
 
 #[test]

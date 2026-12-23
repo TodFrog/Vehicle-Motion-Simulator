@@ -2,6 +2,7 @@
 mod coordinates;
 mod osm;
 
+use crate::kinds::kinds;
 pub use coordinates::Origin;
 pub use osm::{MAX_OSM_BYTES, import_osm};
 use serde::{Deserialize, Serialize};
@@ -81,33 +82,20 @@ pub struct Obstacle {
     pub size_m: [f64; 3],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ObstacleKind {
-    Box,
-    Cone,
-    Barrier,
-    Car,
-    Pedestrian,
+kinds! {
+    /// The usual length, width and height of each kind.
+    ObstacleKind: [f64; 3] {
+        Box = "box", "상자" => [1., 1., 1.],
+        Cone = "cone", "안전 콘" => [0.4, 0.4, 0.75],
+        Barrier = "barrier", "방호벽" => [0.5, 3., 1.],
+        Car = "car", "정차 차량" => [4.6, 1.85, 1.5],
+        Pedestrian = "pedestrian", "보행자" => [0.45, 0.55, 1.7],
+    }
 }
 
 impl ObstacleKind {
-    pub const ALL: [Self; 5] = [
-        Self::Box,
-        Self::Cone,
-        Self::Barrier,
-        Self::Car,
-        Self::Pedestrian,
-    ];
-
-    pub fn size_m(self) -> [f64; 3] {
-        match self {
-            Self::Box => [1., 1., 1.],
-            Self::Cone => [0.4, 0.4, 0.75],
-            Self::Barrier => [0.5, 3., 1.],
-            Self::Car => [4.6, 1.85, 1.5],
-            Self::Pedestrian => [0.45, 0.55, 1.7],
-        }
+    pub const fn size_m(self) -> [f64; 3] {
+        *self.row()
     }
 }
 

@@ -1,6 +1,7 @@
 //! One file per group of commands. A command is a struct with its arguments
 //! and `run`. The comment on the struct is its help text.
 use clap::Subcommand;
+use clap::builder::{PossibleValuesParser, TypedValueParser};
 use serde_json::Value;
 use std::path::Path;
 use vms_runner::Result;
@@ -18,6 +19,18 @@ mod road;
 mod sensors;
 mod sweep;
 mod tire;
+
+/// Clap parser for a kind of something. It accepts and lists the names of all.
+fn choice<T: Copy + Send + Sync + 'static>(
+    all: &'static [T],
+    id: fn(T) -> &'static str,
+) -> impl TypedValueParser<Value = T> {
+    PossibleValuesParser::new(all.iter().map(move |&x| id(x))).map(move |s| {
+        *all.iter()
+            .find(|&&x| id(x) == s)
+            .expect("listed identifier")
+    })
+}
 
 macro_rules! commands {
     ($($file:ident::$name:ident,)+) => {

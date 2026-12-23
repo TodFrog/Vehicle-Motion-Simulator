@@ -1,4 +1,5 @@
 //! Case creation from the choices shared with the desktop.
+use super::choice;
 use crate::io;
 use crate::reply::{self, internal, invalid};
 use clap::Args;
@@ -7,18 +8,6 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use vms_runner::{self as vms, Error, Result, full};
 use vms_vehicle::catalog::{Design, Driven, Linkage, Power, Ride, Variant, VehicleKind};
-
-/// Clap parser that accepts exactly the stable identifiers of the catalog.
-fn choice<T: Copy + Send + Sync + 'static>(
-    all: &'static [T],
-    id: fn(T) -> &'static str,
-) -> impl TypedValueParser<Value = T> {
-    PossibleValuesParser::new(all.iter().map(move |&x| id(x))).map(move |s| {
-        *all.iter()
-            .find(|&&x| id(x) == s)
-            .expect("listed identifier")
-    })
-}
 
 /// The body classes with their common equipment, then the reference cars.
 fn vehicle() -> impl TypedValueParser<Value = Design> {

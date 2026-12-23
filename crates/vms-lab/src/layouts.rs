@@ -389,7 +389,10 @@ impl Spot {
         let (front, rear) = (car.front_m, car.rear_m);
         let (width, height) = (car.width_m, car.height_m);
         let wheel = params.wheel_radius_m;
-        let camera = kind == Camera;
+        let camera = match kind {
+            Camera => true,
+            Radar | Lidar | Ultrasonic => false,
+        };
         let nose = if camera { 0.48 * height } else { 0.5 };
         let tail = if camera { 0.6 * height } else { 0.5 };
         // Left side; the right one is its mirror image.
@@ -526,9 +529,13 @@ pub fn edit(world: &mut World, step_us: u32, id: &str, change: &Change) -> Resul
     check_step(step_us)?;
     let i = index(world, id)?;
     let followed = world.acc.as_ref().is_some_and(|acc| acc.sensor == id);
-    if followed && change.kind == Some(Ultrasonic) {
+    if followed
+        && let Some(kind) = change.kind
+        && kind.acc_rank().is_none()
+    {
         return Err(format!(
-            "sensor {id:?} is used by the ACC, and an ultrasonic sensor sees only a few metres"
+            "sensor {id:?} is used by the ACC, and an {} sensor sees only a few metres",
+            kind.id()
         ));
     }
     let mut sensors = world.sensors.clone();
@@ -582,7 +589,7 @@ pub fn fresh(
     spot: Spot,
 ) -> Sensor {
     let m = spot.mount(params, kind);
-    let id = free_id(sensors, &format!("{}-{}", spot.id(), kind_id(kind)));
+    let id = free_id(sensors, &format!("{}-{}", spot.id(), kind.id()));
     let mut s = Sensor::new(&id, kind, m.position_m, m.yaw_deg);
     align(&mut s, step_us);
     s
@@ -618,23 +625,20 @@ pub fn with_kind(sensor: &Sensor, kind: SensorKind, step_us: u32) -> Sensor {
 
 /// Forward enough for the ACC, and not limited to a few metres.
 pub fn suits_acc(s: &Sensor) -> bool {
-    s.yaw_deg.abs() <= 45. && s.kind != Ultrasonic
+    s.yaw_deg.abs() <= 45. && s.kind.acc_rank().is_some()
+}
+
+/// The sensor that an ACC would choose.
+pub fn best_for_acc(sensors: &[Sensor]) -> Option<&Sensor> {
+    let suited = sensors.iter().filter(|s| suits_acc(s));
+    suited.min_by_key(|s| s.kind.acc_rank())
 }
 
 /// Keep the sensor of the ACC when it suits, or choose the best one.
 /// Returns false, without a change, when there is none.
 pub fn follow(acc: &mut Acc, sensors: &[Sensor], step_us: u32) -> bool {
     let kept = sensors.iter().find(|s| s.id == acc.sensor && suits_acc(s));
-    let best = || {
-        let order = |s: &&Sensor| match s.kind {
-            Radar => 0,
-            Lidar => 1,
-            Camera => 2,
-            Ultrasonic => 3,
-        };
-        sensors.iter().filter(|s| suits_acc(s)).min_by_key(order)
-    };
-    let Some(sensor) = kept.or_else(best) else {
+    let Some(sensor) = kept.or_else(|| best_for_acc(sensors)) else {
         return false;
     };
     acc.sensor.clone_from(&sensor.id);
@@ -646,15 +650,6 @@ fn extend_timeout(acc: &mut Acc, sensor: &Sensor, step_us: u32) {
     let least = sensor.period_us.saturating_add(sensor.delay_us);
     if acc.timeout_us < least {
         acc.timeout_us = least.checked_next_multiple_of(step_us).unwrap_or(least);
-    }
-}
-
-const fn kind_id(kind: SensorKind) -> &'static str {
-    match kind {
-        Radar => "radar",
-        Camera => "camera",
-        Lidar => "lidar",
-        Ultrasonic => "ultrasonic",
     }
 }
 

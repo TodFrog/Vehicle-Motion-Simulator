@@ -3,6 +3,7 @@
 
 pub mod experiment;
 pub mod import;
+mod kinds;
 pub mod layouts;
 pub mod map;
 pub mod session;

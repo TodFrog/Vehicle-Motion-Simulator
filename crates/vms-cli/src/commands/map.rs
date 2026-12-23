@@ -1,4 +1,5 @@
 //! Offline map interchange. Outputs are always new files or JSON on stdout.
+use super::choice;
 use crate::{io, reply};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
@@ -83,8 +84,8 @@ enum Command {
         map: PathBuf,
         #[arg(long)]
         id: String,
-        #[arg(long,value_parser=["box","cone","barrier","car","pedestrian"])]
-        kind: String,
+        #[arg(long, value_parser = choice(&ObstacleKind::ALL, ObstacleKind::id))]
+        kind: ObstacleKind,
         #[command(flatten)]
         position: XY,
         /// Counterclockwise from +x.
@@ -231,8 +232,6 @@ impl Map {
                 output,
             } => {
                 let mut m = read(&map)?;
-                let kind: ObstacleKind =
-                    serde_json::from_value(Value::String(kind)).map_err(invalid)?;
                 let mut o = Obstacle::new(id, kind, [x, y]);
                 o.yaw_deg = yaw_deg;
                 for (d, v) in o.size_m.iter_mut().zip([length_m, width_m, height_m]) {
