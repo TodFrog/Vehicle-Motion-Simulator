@@ -190,6 +190,12 @@ fn lease() -> Result<File> {
     }
 }
 
+fn reference(batch: &Batch, case: usize) -> Result<Metrics> {
+    batch
+        .reference(case)
+        .map_err(|e| Failure::new("NUMERICAL_FAILURE", format!("case {case}: {e}")))
+}
+
 fn cpu(
     batch: &Batch,
     n: usize,
@@ -212,11 +218,7 @@ fn cpu(
         let part: Result<Vec<_>> = pool.install(|| {
             (start..end)
                 .into_par_iter()
-                .map(|j| {
-                    batch
-                        .reference(j)
-                        .map_err(|e| Failure::new("NUMERICAL_FAILURE", format!("case {j}: {e}")))
-                })
+                .map(|j| reference(batch, j))
                 .collect()
         });
         values.extend(part?);
@@ -353,9 +355,7 @@ fn audit(
     let mut checks = Vec::new();
     for &i in &indices {
         notify_at(notify, "recheck", checks.len() as u64, indices.len() as u64)?;
-        let cpu_f64 = batch
-            .reference(i)
-            .map_err(|e| Failure::new("NUMERICAL_FAILURE", e))?;
+        let cpu_f64 = reference(batch, i)?;
         let delta = Deviation::between(&cpu_f64, &values[i]);
         checks.push(Check {
             index: i,
@@ -887,6 +887,25 @@ mod tests {
         assert!(!prefer_gpu(&mut t, 2048, 8));
         t.device_setup_ms = 0.;
         assert!(prefer_gpu(&mut t, 2048, 8));
+    }
+
+    #[test]
+    fn every_audit_names_the_case_that_fails_on_the_cpu() {
+        // Accepted inputs, but the last car spins its wheels out of range.
+        for steps in [500, 10_001] {
+            let mut batch = full(5, 1000, steps);
+            let crate::Cases::Full(rows) = &mut batch.cases else {
+                unreachable!()
+            };
+            rows[4].1.controls.front_drive_nm = 10_000.;
+            rows[4].1.controls.ramp_s = 0.01;
+            preflight(&batch, Backend::Gpu).unwrap();
+            let values = vec![full(1, 1000, 100).reference(0).unwrap(); 5];
+            let mut go = |_: Progress| Decision::Proceed;
+            let err = audit(&batch, &values, 2, &mut go).unwrap_err();
+            assert_eq!(err.code, "NUMERICAL_FAILURE");
+            assert!(err.message.starts_with("case 4: step "), "{}", err.message);
+        }
     }
 
     #[test]
