@@ -206,8 +206,11 @@ impl Scene {
     /// Call it once after `prepare` and after an edit. An unchanged map costs only a comparison, and
     /// a map that is not valid is not drawn.
     pub fn set_map(&mut self, map: Option<&vms_lab::map::Map>) {
-        let map = map.filter(|m| m.validate().is_ok());
         if self.map.as_ref() == map {
+            return;
+        }
+        let map = map.filter(|m| m.validate().is_ok());
+        if self.map.is_none() && map.is_none() {
             return;
         }
         self.map = map.cloned();
