@@ -680,7 +680,7 @@ fn words(scope: &Scope, kind: Kind, c: &Controls) -> String {
             let drive = drive_of(c);
             let source = match (drive, p.design) {
                 (Drive::Pedal(x), Some(design)) => {
-                    format!("{}, 페달 {:.0}%. ", source_name(design.power), 100. * x)
+                    format!("{}, 페달 {:.0}%. ", names::engine(design.power), 100. * x)
                 }
                 _ => "바퀴를 직접 돌리는 힘. ".into(),
             };
@@ -708,15 +708,6 @@ fn words(scope: &Scope, kind: Kind, c: &Controls) -> String {
                 format!("1초마다 시속 약 {:.0} km씩 느려집니다.", 3.6 * decel)
             }
         }
-    }
-}
-
-fn source_name(power: Power) -> &'static str {
-    match power {
-        Power::Gasoline => "가솔린 엔진",
-        Power::Diesel => "디젤 엔진",
-        Power::Electric => "전기 모터",
-        Power::Hybrid => "하이브리드",
     }
 }
 

@@ -1,22 +1,12 @@
 use super::*;
 
-fn kind_name(k: ObstacleKind) -> &'static str {
-    match k {
-        ObstacleKind::Box => "상자",
-        ObstacleKind::Car => "정차 차량",
-        ObstacleKind::Barrier => "방호벽",
-        ObstacleKind::Cone => "안전 콘",
-        ObstacleKind::Pedestrian => "보행자",
-    }
-}
-
 fn kinds(ui: &mut Ui, k: &mut ObstacleKind) {
     ComboBox::from_id_salt("category")
-        .selected_text(kind_name(*k))
+        .selected_text(names::obstacle(*k))
         .width(106.)
         .show_ui(ui, |ui| {
             for v in ObstacleKind::ALL {
-                ui.selectable_value(k, v, kind_name(v));
+                ui.selectable_value(k, v, names::obstacle(v));
             }
         });
 }
@@ -256,7 +246,7 @@ impl Editor {
                         if ui
                             .selectable_label(
                                 self.selection == Item::Object(i),
-                                format!("{}  {}", kind_name(o.kind), o.id),
+                                format!("{}  {}", names::obstacle(o.kind), o.id),
                             )
                             .clicked()
                         {

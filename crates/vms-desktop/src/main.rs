@@ -26,6 +26,7 @@ mod studio;
 #[cfg(test)]
 mod testkit;
 mod theme;
+mod ui;
 mod vehicle_art;
 mod wheel;
 mod work;

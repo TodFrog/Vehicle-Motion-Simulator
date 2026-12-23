@@ -8,34 +8,27 @@ mod store;
 #[cfg(test)]
 pub use store::tests::write_examples;
 
-use crate::{theme::*, vehicle_art, work::dialogs};
+use crate::{
+    theme::*,
+    ui::names::{self, IONIQ5},
+    vehicle_art,
+    work::dialogs,
+};
 use eframe::egui::*;
 use std::path::{Path, PathBuf};
 use store::{MOST, NAME_LIMIT, NOTE_LIMIT, Saved, Source, Vehicle};
 use vms_vehicle::{Params, VehicleKind};
 
-const RECOMMENDED: &str = "Hyundai IONIQ 5";
 const RECOMMENDED_TRIM: &str = "롱레인지 2WD 19인치, 84 kWh, 후륜, 공차 2,015 kg";
 const RECOMMENDED_BASIS: &str = "공개 제원으로 만든 근사 모델, 보관 대수에 포함되지 않음";
 const CARD_HIGH: f32 = 252.;
 
-fn kind_name(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sedan => "세단",
-        VehicleKind::Suv => "SUV",
-        VehicleKind::Hatchback => "해치백",
-        VehicleKind::Sport => "스포츠 쿠페",
-        VehicleKind::Minivan => "미니밴",
-        VehicleKind::Pickup => "픽업",
-    }
-}
-
 /// The 3D body drawn for these values.
 fn body_text(params: &Params) -> String {
     if params.design.is_some_and(|d| d.variant.is_some()) {
-        return format!("전용 3D 외형: {RECOMMENDED}");
+        return format!("전용 3D 외형: {IONIQ5}");
     }
-    let kind = kind_name(params.vehicle_kind());
+    let kind = names::body(params.vehicle_kind());
     if params.design.is_some() {
         format!("기본 3D 차종: {kind}")
     } else {
@@ -352,7 +345,7 @@ impl Garage {
                 }));
             }
             Act::UseRecommended => {
-                return self.choose(self.recommended, RECOMMENDED.to_owned());
+                return self.choose(self.recommended, IONIQ5.to_owned());
             }
             Act::Use(k) => {
                 let v = &self.item(k)?.saved.vehicle;
@@ -524,7 +517,7 @@ impl Garage {
             let (on, count) = (kind == self.kind, count(&self.items, kind));
             let response = click(ui, ("garage-kind", kind.id()), r);
             response.widget_info(|| {
-                let text = format!("{} {count}/{MOST}대", kind_name(kind));
+                let text = format!("{} {count}/{MOST}대", names::body(kind));
                 WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), on, text)
             });
             let lit = on || response.hovered() || response.has_focus();
@@ -537,7 +530,7 @@ impl Garage {
                 p,
                 pos2(x, r.top() + 14.),
                 middle,
-                kind_name(kind),
+                names::body(kind),
                 bold(13.),
                 color,
             );
@@ -553,7 +546,7 @@ impl Garage {
     fn recommendation(&self, ui: &mut Ui, act: &mut Option<Act>) {
         let r = ui.allocate_space(vec2(ui.available_width(), 74.)).1;
         let used = in_use(
-            RECOMMENDED,
+            IONIQ5,
             &self.recommended,
             self.label.as_deref(),
             &self.current,
@@ -570,7 +563,7 @@ impl Garage {
         }
         let x = art.right() + 12.;
         let wide = at.left() - 10. - x;
-        let title = format!("추천 SUV: {RECOMMENDED}");
+        let title = format!("추천 SUV: {IONIQ5}");
         let color = if used { MINT } else { WHITE };
         short(ui, pos2(x, r.top() + 8.), wide, &title, bold(15.), color);
         let y = r.top() + 31.;
@@ -589,7 +582,7 @@ impl Garage {
             Sense::hover(),
         )
         .on_hover_text(format!(
-            "{RECOMMENDED}\n{RECOMMENDED_TRIM}\n{}\n제조사 공식 모델이 아니며, 공개되지 않은 값은 추정했습니다. 그림과 3D는 제원에 맞춘 자체 외형이며 실제 디자인이 아닙니다.",
+            "{IONIQ5}\n{RECOMMENDED_TRIM}\n{}\n제조사 공식 모델이 아니며, 공개되지 않은 값은 추정했습니다. 그림과 3D는 제원에 맞춘 자체 외형이며 실제 디자인이 아닙니다.",
             size_text(&self.recommended)
         ));
     }
@@ -618,17 +611,17 @@ impl Garage {
             let text = if self.unread.is_some() {
                 "저장한 차를 확인하지 못했습니다.".to_owned()
             } else if saving {
-                format!("{} 보관함이 비어 있습니다.", kind_name(kind))
+                format!("{} 보관함이 비어 있습니다.", names::body(kind))
             } else {
                 "이번 실행에서는 저장할 수 없습니다.".to_owned()
             };
             let hint = if saving && places >= MOST {
                 format!(
                     "현재 차량이 들어갈 {} 보관함은 가득 찼습니다.",
-                    kind_name(own)
+                    names::body(own)
                 )
             } else if saving {
-                format!("현재 차량은 {} 보관함에 저장됩니다.", kind_name(own))
+                format!("현재 차량은 {} 보관함에 저장됩니다.", names::body(own))
             } else {
                 "현재 차량에 이름만 붙여 쓸 수 있습니다.".to_owned()
             };
@@ -703,7 +696,7 @@ impl Garage {
         ui.add_space(4.);
         let r = ui.allocate_space(vec2(ui.available_width(), 34.)).1;
         let title = if saving {
-            format!("현재 차량 저장 ({})", kind_name(own))
+            format!("현재 차량 저장 ({})", names::body(own))
         } else {
             "현재 차량에 이름 붙이기".to_owned()
         };
@@ -715,12 +708,12 @@ impl Garage {
         let text = if saving && places >= MOST {
             format!(
                 "{} 보관함이 가득 찼습니다. 한 대를 지워 주세요.",
-                kind_name(own)
+                names::body(own)
             )
         } else {
             format!(
                 "{} {shown}/{MOST}대, 전체 {all}/{}대",
-                kind_name(kind),
+                names::body(kind),
                 MOST * VehicleKind::ALL.len()
             )
         };
@@ -808,7 +801,7 @@ impl Garage {
                 ui.colored_label(WHITE, body_text(shown));
                 ui.colored_label(SOFT, size_text(shown));
                 if saving {
-                    let name = kind_name(kind);
+                    let name = names::body(kind);
                     let text = if editing && kind != stored {
                         format!("저장하면 {name} 보관함({places}/{MOST}대)으로 옮깁니다.")
                     } else {
@@ -1088,7 +1081,7 @@ mod tests {
             g.open(&now, None);
             frame(&mut g, &ctx, vec![]);
             let (p, name) = g.perform(&ctx, Act::UseRecommended).unwrap();
-            assert_eq!(name, "Hyundai IONIQ 5");
+            assert_eq!(name, IONIQ5);
             assert_eq!((p.mu, p.vehicle_kind()), (0.4, VehicleKind::Suv));
             assert!(p.aero.is_some() && !g.is_open());
             assert!(in_use(&name, &g.recommended, Some(&name), &p));

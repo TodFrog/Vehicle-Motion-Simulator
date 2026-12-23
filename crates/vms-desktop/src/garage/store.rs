@@ -1,6 +1,6 @@
 //! Files of the private garage: one JSON per vehicle, only in the given folder.
 use super::image;
-use crate::workspace::json_file;
+use crate::{ui::names, workspace::json_file};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -230,14 +230,14 @@ impl Listing {
         if let Some(s) = others().find(|s| same_name(&s.vehicle.name, &vehicle.name)) {
             return Err(format!(
                 "{} 보관함에 '{}'(이)라는 차가 이미 있습니다. 다른 이름을 쓰거나 그 차를 수정하세요.",
-                super::kind_name(kind),
+                names::body(kind),
                 s.vehicle.name
             ));
         }
         if others().count() >= MOST {
             return Err(format!(
                 "{} 보관함에는 {MOST}대까지 저장할 수 있습니다. 쓰지 않는 차를 먼저 지워 주세요.",
-                super::kind_name(kind)
+                names::body(kind)
             ));
         }
         Ok(())

@@ -1,6 +1,6 @@
 //! One pinned result against the displayed one. Values come straight from the
 //! recorded samples: nothing is resampled, aligned or extrapolated.
-use crate::{app::Workbench, charts, theme::*, work::Run};
+use crate::{app::Workbench, charts, theme::*, ui::names, work::Run};
 use eframe::egui::{
     text::{LayoutJob, TextWrapping},
     *,
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use vms_lab::{experiment::Lab, world::World};
 use vms_runner::full::{Case, Sample};
 use vms_vehicle::{
-    Controls, Params, VehicleKind,
+    Controls, Params,
     catalog::{self, Design},
     idx,
 };
@@ -256,22 +256,12 @@ impl Comparison {
 }
 
 fn method(c: &Case) -> &'static str {
-    if c.method == "rk4" {
-        "정밀 비교(RK4)"
-    } else {
-        "빠른 계산"
-    }
+    names::method_in_comparison(c.solver())
 }
 fn kind(p: &Params) -> &'static str {
-    match p.design.map(|d| d.kind) {
-        None => "기본 차량",
-        Some(VehicleKind::Sedan) => "세단",
-        Some(VehicleKind::Suv) => "SUV",
-        Some(VehicleKind::Hatchback) => "해치백",
-        Some(VehicleKind::Sport) => "스포츠카",
-        Some(VehicleKind::Minivan) => "미니밴",
-        Some(VehicleKind::Pickup) => "픽업",
-    }
+    p.design.map_or(names::NO_BODY_IN_COMPARISON, |d| {
+        names::body_in_comparison(d.kind)
+    })
 }
 fn summary(c: &Case) -> String {
     format!(
@@ -1067,6 +1057,7 @@ mod tests {
         map::Route,
         world::{Traffic, default_sensors},
     };
+    use vms_vehicle::VehicleKind;
     fn case(ms: u32) -> Case {
         Case {
             duration_us: ms * 1000,

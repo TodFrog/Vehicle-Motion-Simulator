@@ -34,13 +34,6 @@ pub enum Panel {
     Reset,
 }
 
-pub fn method_name(method: &str) -> &'static str {
-    if method == "rk4" {
-        "정밀 비교"
-    } else {
-        "빠른 계산"
-    }
-}
 pub fn base() -> Case {
     Case {
         params: Design::standard(VehicleKind::Sedan).params(),

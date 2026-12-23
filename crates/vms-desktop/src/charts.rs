@@ -1,7 +1,8 @@
 //! Linked native playback, wheel measurements and sorted batch results.
 use crate::{
-    app::{Section, Tab, Workbench, backend_name, phase_name},
+    app::{Section, Tab, Workbench},
     theme::*,
+    ui::names,
     work::Request,
 };
 use eframe::egui::*;
@@ -655,10 +656,7 @@ impl Workbench {
         let (lo, hi) = bounds(&[-max_mm, max_mm]);
         let height = chart.height() / 4.;
         let mut values = Vec::with_capacity(end + 1);
-        for (i, name) in ["왼쪽 앞", "오른쪽 앞", "왼쪽 뒤", "오른쪽 뒤"]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, name) in names::WHEELS.into_iter().enumerate() {
             let mid = chart.top() + (i as f32 + 0.5) * height;
             let ypos = |v: f64| mid - (v / (hi - lo)) as f32 * (height - 14.);
             let color = if i % 2 == 0 { MINT } else { BLUE };
@@ -881,10 +879,7 @@ impl Workbench {
                 SOFT,
             );
         }
-        for (i, name) in ["앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, name) in names::WHEELS_IN_TABLE.into_iter().enumerate() {
             let cy = r.top() + step * (i as f32 + 1.5);
             label(
                 p,
@@ -953,7 +948,7 @@ impl Workbench {
                 &p,
                 r.center() - vec2(0., 43.),
                 Align2::CENTER_CENTER,
-                format!("{}    {:.1}%", phase_name(state.phase), 100. * ratio),
+                format!("{}    {:.1}%", names::phase(state.phase), 100. * ratio),
                 bold(16.),
                 WHITE,
             );
@@ -1035,7 +1030,7 @@ impl Workbench {
         let report = &search.report;
         let info = format!(
             "{}    {}개    {:.1} ms    {}",
-            backend_name(report.backend),
+            names::backend(report.backend),
             report.cases,
             report.timings.elapsed_ms,
             match report.rechecks_passed {

@@ -3,15 +3,6 @@ use super::*;
 use vms_lab::world::{Brake, LaneChange};
 use vms_vehicle::VehicleKind;
 
-const BODIES: [(VehicleKind, &str); 6] = [
-    (VehicleKind::Sedan, "세단"),
-    (VehicleKind::Suv, "SUV"),
-    (VehicleKind::Hatchback, "해치백"),
-    (VehicleKind::Sport, "쿠페"),
-    (VehicleKind::Minivan, "미니밴"),
-    (VehicleKind::Pickup, "픽업"),
-];
-
 fn lane(lateral_m: f64) -> String {
     match lateral_m {
         y if y.abs() < 0.05 => "내 차로".into(),
@@ -92,8 +83,13 @@ impl Panel {
 
 fn vehicle(ui: &mut Ui, t: &mut Traffic) {
     note(ui, &format!("이름: {}", t.id), SOFT);
-    if let Some(kind) = segments(ui, "body", &BODIES, Some(t.kind), 3)
-        && kind != t.kind
+    if let Some(kind) = segments(
+        ui,
+        "body",
+        &names::named(VehicleKind::ALL, names::body_in_traffic),
+        Some(t.kind),
+        3,
+    ) && kind != t.kind
     {
         let size = kind.size();
         t.kind = kind;
@@ -271,7 +267,7 @@ pub fn acc_sensor(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], step_us: u32) 
         sensors.iter().position(|s| s.id == acc.sensor),
         |i| kind_color(sensors[i].kind),
         |i| layouts::suits_acc(&sensors[i]),
-        |i| kind_name(sensors[i].kind).into(),
+        |i| names::sensor(sensors[i].kind).into(),
     ) {
         acc.sensor = sensors[i].id.clone();
         align_acc(acc, sensors, step_us);

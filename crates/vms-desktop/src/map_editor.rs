@@ -1,5 +1,5 @@
 //! Local road and obstacle editor. Only a committed edit publishes a new map.
-use crate::theme::*;
+use crate::{theme::*, ui::names};
 use eframe::egui::*;
 use vms_lab::map::{Map, Obstacle, ObstacleKind, Origin, Road, Route};
 
@@ -508,7 +508,7 @@ fn summary(ui: &mut Ui, m: &Map) {
         ));
     }
     if let Some(s) = &m.osm {
-        ui.small("© OpenStreetMap contributors (ODbL)");
+        ui.small(names::OSM);
         ui.collapsing("가져오기 내역",|ui|{
             ui.label(format!("전체 way {}개\n도로 유형 외 {}개\n좌표 누락 {}개\n길이 부족 {}개\n폭 추정 {}개\n차로 수 추정 {}개",s.ways_seen,s.skipped_non_road,s.skipped_incomplete,s.skipped_degenerate,s.inferred_width,s.inferred_lanes));
             ui.small(&s.attribution);

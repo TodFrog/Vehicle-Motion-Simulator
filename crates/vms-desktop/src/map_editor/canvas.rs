@@ -452,7 +452,7 @@ impl Editor {
             painter.text(
                 rect.left_bottom() + vec2(9., -6.),
                 Align2::LEFT_BOTTOM,
-                "© OpenStreetMap contributors (ODbL)",
+                names::OSM,
                 font(11.),
                 SOFT,
             );

@@ -2,11 +2,12 @@
 //! driver. Every number comes from the recorded frames and statistics.
 use crate::{
     theme::*,
+    ui::names,
     work::{ExperimentTrace, Run},
 };
 use eframe::egui::*;
 use std::sync::Arc;
-use vms_lab::{experiment::Frame, world::SensorKind};
+use vms_lab::experiment::Frame;
 use vms_vehicle::idx;
 
 mod data;
@@ -293,15 +294,6 @@ fn summary(ui: &mut Ui, r: Rect, trace: &ExperimentTrace, data: &Data) -> Option
         }
     }
     jump
-}
-
-fn kind_name(kind: SensorKind) -> &'static str {
-    match kind {
-        SensorKind::Radar => "레이더",
-        SensorKind::Camera => "카메라",
-        SensorKind::Lidar => "라이다",
-        SensorKind::Ultrasonic => "초음파",
-    }
 }
 
 /// Speed at which the bumper gap shrinks, m/s. The record holds the speed of

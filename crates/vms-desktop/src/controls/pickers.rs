@@ -61,10 +61,10 @@ impl Workbench {
             .unwrap_or(0);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("기본 6종은 합성 차량입니다.     공개 제원 차량").color(SOFT));
-            if ui.selectable_label(old.is_some_and(|d|d.variant.is_some()),RichText::new("SUV   Hyundai IONIQ 5   →").color(MINT).strong())
+            if ui.selectable_label(old.is_some_and(|d|d.variant.is_some()),RichText::new(format!("SUV   {}   →", names::IONIQ5)).color(MINT).strong())
                 .on_hover_text("롱레인지 2WD 19인치 근사 모델로 차량 제원을 교체합니다. 노면 마찰은 유지합니다.")
                 .clicked() {
-                self.use_vehicle(vms_vehicle::ioniq5(),"Hyundai IONIQ 5".into());
+                self.use_vehicle(vms_vehicle::ioniq5(),names::IONIQ5.into());
             }
         });
         ui.add_space(5.);
@@ -78,13 +78,13 @@ impl Workbench {
                 let chosen = old.is_some_and(|d| d.kind == kind && d.variant.is_none());
                 let params = design.params();
                 let card = rect(r.left() + i as f32 * (w + 12.), r.top(), w, h);
-                let hit = card_button(ui, ("kind", kind.id()), card, body_name(kind), chosen);
+                let hit = card_button(ui, ("kind", kind.id()), card, names::body(kind), chosen);
                 let p = ui.painter_at(card);
                 label(
                     &p,
                     card.left_top() + vec2(14., 21.),
                     Align2::LEFT_CENTER,
-                    body_name(kind),
+                    names::body(kind),
                     bold(16.),
                     if chosen { MINT } else { WHITE },
                 );
@@ -101,7 +101,7 @@ impl Workbench {
                         &p,
                         card.right_top() + vec2(-14., 21.),
                         Align2::RIGHT_CENTER,
-                        body_trait(kind),
+                        names::body_trait(kind),
                         font(12.),
                         SOFT,
                     );
@@ -115,8 +115,8 @@ impl Workbench {
                     Align2::CENTER_CENTER,
                     format!(
                         "{}    /    {}",
-                        power_name(design.power),
-                        driven_name(design.driven)
+                        names::power(design.power),
+                        names::driven(design.driven)
                     ),
                     bold(13.),
                     WHITE,
@@ -135,9 +135,9 @@ impl Workbench {
                 if hit
                     .on_hover_text(format!(
                         "앞 {} / 뒤 {}\n{}",
-                        link_name(design.linkage[0]),
-                        link_name(design.linkage[1]),
-                        body_trait(kind)
+                        names::linkage(design.linkage[0]),
+                        names::linkage(design.linkage[1]),
+                        names::body_trait(kind)
                     ))
                     .clicked()
                 {
@@ -359,25 +359,22 @@ impl Workbench {
         let steps = vms_vehicle::rk4_substeps(self.draft.step_us.max(1));
         let descriptions = [
             (
-                "ros2w",
-                "빠른 계산",
+                Method::Ros2w,
                 "평소 시험과 여러 조건을 한꺼번에 비교할 때",
-                "ROS2-W",
                 "한 단계에 힘을 두 번 계산합니다. 타이어 접촉이 급변하면 더 작게 나눕니다.".into(),
             ),
             (
-                "rk4",
-                "정밀 비교",
+                Method::Rk4,
                 "시간이 더 걸려도 계산 차이를 확인하고 싶을 때",
-                "RK4",
                 format!(
                     "현재 간격을 {steps}개로 나눠 각각 힘을 네 번 계산합니다. 한 번에 한 조건만 계산합니다."
                 ),
             ),
         ];
-        for (method, name, when, alg, how) in descriptions {
+        for (method, when, how) in descriptions {
+            let name = names::method(method);
             let r = ui.allocate_space(vec2(ui.available_width(), 107.)).1;
-            let hit = card_button(ui, method, r, name, self.draft.method == method);
+            let hit = card_button(ui, method.id(), r, name, self.draft.solver() == method);
             let p = ui.painter_at(r);
             let start = r.left_top() + vec2(14., 19.);
             label(&p, start, Align2::LEFT_CENTER, name, bold(16.), MINT);
@@ -385,7 +382,7 @@ impl Workbench {
                 &p,
                 r.right_top() + vec2(-15., 19.),
                 Align2::RIGHT_CENTER,
-                alg,
+                names::algorithm(method),
                 mono(13.),
                 SOFT,
             );
@@ -400,7 +397,7 @@ impl Workbench {
             let g = p.layout(how, font(13.), SOFT, r.width() - 30.);
             p.galley(start + vec2(0., 42.), g, SOFT);
             if hit.clicked() {
-                self.draft.method = method.into();
+                self.draft.method = method.id().into();
                 self.studio.panel = None;
                 self.edited();
             }

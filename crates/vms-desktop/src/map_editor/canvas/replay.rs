@@ -209,7 +209,7 @@ impl Replay {
                 &p,
                 footer.right_center() - vec2(6., 0.),
                 Align2::RIGHT_CENTER,
-                "© OpenStreetMap contributors (ODbL)",
+                names::OSM,
                 font(11.),
                 WHITE,
             );

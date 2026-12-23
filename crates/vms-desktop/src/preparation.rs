@@ -3,6 +3,7 @@ use crate::{
     app::Workbench,
     map_editor::Action,
     theme::*,
+    ui::names,
     work::{Request, Run, Setup, dialogs},
 };
 use eframe::egui::*;
@@ -165,11 +166,7 @@ impl Workbench {
         let duration = case.duration_us as f64 / 1e6;
         let lab = &self.setup.lab;
         let point = r.left_top() + vec2(12., 20.);
-        let solver = if case.method == "rk4" {
-            "정밀 비교"
-        } else {
-            "빠른 계산"
-        };
+        let solver = names::method(case.solver());
         label(
             &p,
             point,
@@ -535,7 +532,7 @@ fn overview(p: &Painter, r: Rect, map: &Map) {
             &p,
             r.right_bottom(),
             Align2::RIGHT_BOTTOM,
-            "© OpenStreetMap contributors",
+            names::OSM_IN_PICTURE,
             font(11.),
             WHITE,
         );

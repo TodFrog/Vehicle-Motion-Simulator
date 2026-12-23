@@ -1,7 +1,8 @@
 use crate::{
-    app::{Section, Tab, Workbench, backend_name},
+    app::{Section, Tab, Workbench},
     studio::{self, Panel},
     theme::*,
+    ui::names,
     vehicle_art,
     work::{Request, SweepConfig},
 };
@@ -10,7 +11,7 @@ use vms_compute::{Backend, Budget};
 use vms_runner::full::Case;
 use vms_runner::full::scenarios::ALL;
 use vms_vehicle::{
-    Track, VehicleKind,
+    Method, VehicleKind,
     catalog::{Design, Driven, Linkage, Power, Ride},
 };
 mod commands;
@@ -469,7 +470,7 @@ impl Workbench {
         let proc = if self.job.as_ref().is_some_and(|j| j.batch) {
             "실행 중"
         } else {
-            backend_name(self.config.options.backend)
+            names::backend(self.config.options.backend)
         };
         for (i, (a, b)) in [("단일 시험", "CPU  f64"), ("배치 시험", proc)]
             .into_iter()
@@ -865,11 +866,7 @@ fn bump_rows(ui: &mut Ui, c: &mut Case) {
     choice(
         ui,
         "road-track",
-        &[
-            (Track::Both, "양쪽"),
-            (Track::Left, "왼쪽"),
-            (Track::Right, "오른쪽"),
-        ],
+        &names::named(names::TRACKS, names::track),
         &mut c.input.road.track,
     );
     let road = &mut c.input.road;

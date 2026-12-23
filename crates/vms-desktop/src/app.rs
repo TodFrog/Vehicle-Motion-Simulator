@@ -6,6 +6,7 @@ use crate::{
     scene::{Scene, View},
     studio::{self, Panel, Studio},
     theme::*,
+    ui::names,
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
     workspace::paths::Paths,
 };
@@ -97,28 +98,6 @@ fn view_name(v: View) -> &'static str {
         View::Side => "측면",
         View::Top => "위쪽",
         View::Chase => "추적",
-    }
-}
-pub fn backend_name(v: Backend) -> &'static str {
-    match v {
-        Backend::Cpu => "CPU  f64",
-        Backend::Gpu => "GPU  f32",
-        Backend::Auto => "자동",
-    }
-}
-pub fn phase_name(p: &str) -> &str {
-    match p {
-        "grid" => "입력 조합 검사",
-        "pilot_gpu" => "GPU 예비 측정",
-        "pilot_cpu" => "CPU 예비 측정",
-        "cpu" => "CPU 병렬 계산",
-        "gpu" => "GPU 병렬 계산",
-        "adapter" => "GPU 준비",
-        "recheck" => "CPU 재검산",
-        "save" => "실행 및 기록",
-        "preview" => "미리 계산",
-        "load" => "기록 불러오기",
-        _ => p,
     }
 }
 impl Workbench {
@@ -794,7 +773,7 @@ impl Workbench {
                         let report = &result.report;
                         self.note(format!(
                             "{}    {}개 조건    {:.1} ms    {}",
-                            backend_name(report.backend),
+                            names::backend(report.backend),
                             report.cases,
                             report.timings.elapsed_ms,
                             report.reason
@@ -1138,7 +1117,7 @@ impl Workbench {
                 &p,
                 by.center(),
                 Align2::CENTER_CENTER,
-                "© OpenStreetMap contributors",
+                names::OSM_IN_PICTURE,
                 font(11.5),
                 WHITE,
             );
@@ -1172,11 +1151,7 @@ impl Workbench {
         let name = if road.height_m == 0. {
             "평탄로"
         } else {
-            match road.track {
-                Track::Both => "양쪽",
-                Track::Left => "왼쪽",
-                Track::Right => "오른쪽",
-            }
+            names::track(road.track)
         };
         let detail = if profile {
             format!(
@@ -1191,9 +1166,9 @@ impl Workbench {
                 "{} {}    |    {:.0} mm",
                 name,
                 if road.height_m > 0. {
-                    "방지턱"
+                    names::BUMP
                 } else {
-                    "오목한 노면"
+                    names::DIP_IN_PICTURE
                 },
                 road.height_m * 1000.
             )
@@ -1268,7 +1243,7 @@ impl Workbench {
         {
             format!(
                 "{}    {:.0}%",
-                phase_name(a.phase),
+                names::phase(a.phase),
                 a.done as f64 * 100. / a.total.max(1) as f64
             )
         } else {
@@ -1285,7 +1260,7 @@ impl Workbench {
         );
         let detail = format!(
             "{}    /    {:.3} ms    /    {} steps      |      VMS {}",
-            studio::method_name(&self.draft.method),
+            names::method(self.draft.solver()),
             self.draft.step_us as f64 / 1000.,
             self.draft.ticks(),
             runner::APP_VERSION

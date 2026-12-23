@@ -1,6 +1,6 @@
 //! Editor for the surroundings of the car: traffic, ACC and virtual sensors.
 //! It changes only the `World` it is given, and only on a user action.
-use crate::theme::*;
+use crate::{theme::*, ui::names};
 use eframe::egui::*;
 use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{
@@ -636,7 +636,8 @@ impl Panel {
                 MINT,
             );
         }
-        let kinds = if used { &KINDS[..3] } else { &KINDS[..] };
+        let kinds = names::named(names::SENSORS, names::sensor);
+        let kinds = if used { &kinds[..3] } else { &kinds[..] };
         if let Some(kind) = segments(ui, "kind", kinds, Some(s.kind), 4)
             && kind != s.kind
         {
@@ -720,15 +721,6 @@ impl Panel {
     }
 }
 
-const KINDS: [(SensorKind, &str); 4] = [
-    (SensorKind::Radar, "레이더"),
-    (SensorKind::Camera, "카메라"),
-    (SensorKind::Lidar, "라이다"),
-    (SensorKind::Ultrasonic, "초음파"),
-];
-fn kind_name(kind: SensorKind) -> &'static str {
-    KINDS.iter().find(|k| k.0 == kind).map_or("", |k| k.1)
-}
 fn kind_color(kind: SensorKind) -> Color32 {
     match kind {
         SensorKind::Radar => MINT,
@@ -756,7 +748,7 @@ fn place(s: &Sensor, car: &Outline) -> String {
     } else {
         ""
     };
-    format!("{along}{side} {}", kind_name(s.kind))
+    format!("{along}{side} {}", names::sensor(s.kind))
 }
 fn heading_name(yaw_deg: f64) -> String {
     match yaw_deg {
@@ -768,7 +760,7 @@ fn heading_name(yaw_deg: f64) -> String {
 }
 fn legend(ui: &mut Ui, sensors: &[Sensor]) {
     ui.horizontal_wrapped(|ui| {
-        for (kind, name) in KINDS {
+        for (kind, name) in names::named(names::SENSORS, names::sensor) {
             let n = sensors.iter().filter(|s| s.kind == kind).count();
             if n > 0 {
                 ui.label(

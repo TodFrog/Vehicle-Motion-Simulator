@@ -1,50 +1,6 @@
 //! Beginner controls are views on the very same numeric case as the CLI.
 use super::*;
 use pickers::card_button;
-pub(super) fn body_name(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sedan => "세단",
-        VehicleKind::Suv => "SUV",
-        VehicleKind::Hatchback => "해치백",
-        VehicleKind::Sport => "스포츠 쿠페",
-        VehicleKind::Minivan => "미니밴",
-        VehicleKind::Pickup => "픽업",
-    }
-}
-pub(super) fn body_trait(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sedan => "일상 주행",
-        VehicleKind::Suv => "높은 차체",
-        VehicleKind::Hatchback => "짧은 차체",
-        VehicleKind::Sport => "낮은 무게중심",
-        VehicleKind::Minivan => "넓은 실내",
-        VehicleKind::Pickup => "긴 축거",
-    }
-}
-pub(super) fn link_name(kind: Linkage) -> &'static str {
-    match kind {
-        Linkage::MacPherson => "맥퍼슨 스트럿",
-        Linkage::DoubleWishbone => "더블 위시본",
-        Linkage::MultiLink => "멀티링크",
-        Linkage::TorsionBeam => "토션빔",
-        Linkage::LeafAxle => "판스프링 일체축",
-    }
-}
-pub(super) fn power_name(kind: Power) -> &'static str {
-    match kind {
-        Power::Electric => "전기",
-        Power::Hybrid => "하이브리드",
-        Power::Gasoline => "가솔린",
-        Power::Diesel => "디젤",
-    }
-}
-pub(super) fn driven_name(kind: Driven) -> &'static str {
-    match kind {
-        Driven::Front => "전륜구동",
-        Driven::Rear => "후륜구동",
-        Driven::All => "사륜구동",
-    }
-}
 pub(super) fn action(ui: &mut Ui, id: &str, title: &str, enabled: bool) -> bool {
     let r = ui.allocate_space(vec2(ui.available_width(), 32.)).1;
     button(ui, id, r, title, false, enabled).clicked()
@@ -122,6 +78,15 @@ fn dropdown<T: Copy + PartialEq>(
                 });
         });
     });
+}
+
+/// Name of a bump of this height.
+fn shape(height_m: f64) -> &'static str {
+    if height_m < 0. {
+        names::DIP
+    } else {
+        names::BUMP
+    }
 }
 
 impl Workbench {
@@ -207,7 +172,9 @@ impl Workbench {
             );
         }
         let left = r.left() + width + 7.;
-        let text = params.design.map_or("파일 차량", |d| body_name(d.kind));
+        let text = params
+            .design
+            .map_or(names::NO_BODY, |d| names::body(d.kind));
         label(
             &p,
             pos2(left, r.top() + 22.),
@@ -225,12 +192,8 @@ impl Workbench {
                 |d| {
                     format!(
                         "{}  {}",
-                        power_name(d.power),
-                        match d.driven {
-                            Driven::Front => "전륜",
-                            Driven::Rear => "후륜",
-                            Driven::All => "사륜",
-                        }
+                        names::power(d.power),
+                        names::driven_short(d.driven)
                     )
                 },
             ),
@@ -252,12 +215,12 @@ impl Workbench {
         {
             self.studio.panel = Some(Panel::Vehicles);
         }
-        if let Some(name) = self.setup.vehicle_label.as_deref().or_else(|| {
-            params
-                .design
-                .and_then(|d| d.variant)
-                .map(|_| "Hyundai IONIQ 5")
-        }) {
+        if let Some(name) = self
+            .setup
+            .vehicle_label
+            .as_deref()
+            .or_else(|| params.design.and_then(|d| d.variant).map(|_| names::IONIQ5))
+        {
             ui.label(RichText::new(name).font(bold(14.)).color(MINT));
         }
     }
@@ -270,11 +233,7 @@ impl Workbench {
         choice(
             ui,
             "comfort",
-            &[
-                (Ride::Soft, "부드럽게"),
-                (Ride::Balanced, "균형"),
-                (Ride::Firm, "탄탄하게"),
-            ],
+            &names::named(Ride::ALL, names::ride),
             &mut design.ride,
         );
         if current != design.ride {
@@ -382,22 +341,11 @@ impl Workbench {
             );
         } else if self.draft.input.road.height_m != 0. || self.initial.input.road.height_m != 0. {
             let road = &mut self.draft.input.road;
-            group(
-                ui,
-                if road.height_m < 0. {
-                    "구덩이 설정"
-                } else {
-                    "방지턱 설정"
-                },
-            );
+            group(ui, &format!("{} 설정", shape(road.height_m)));
             choice(
                 ui,
                 "sides",
-                &[
-                    (Track::Both, "양쪽"),
-                    (Track::Left, "왼쪽"),
-                    (Track::Right, "오른쪽"),
-                ],
+                &names::named(names::TRACKS, names::track),
                 &mut road.track,
             );
             let mut height = road.height_m.abs();
@@ -457,23 +405,22 @@ impl Workbench {
             "마찰에 따라 그림이 달라집니다. 강수량과 수막 두께는 계산하지 않습니다.",
         );
         group(ui, "계산 방법");
-        let mut mode = usize::from(self.draft.method == "rk4");
-        let before = mode;
+        let before = self.draft.solver();
+        let mut mode = before;
         choice(
             ui,
             "solver",
-            &[(0, "빠른 계산"), (1, "정밀 비교")],
+            &names::named(Method::ALL, names::method),
             &mut mode,
         );
         if before != mode {
-            self.draft.method = if mode == 0 { "ros2w" } else { "rk4" }.into();
+            self.draft.method = mode.id().into();
         }
         note(
             ui,
-            if mode == 0 {
-                "평소 시험과 여러 조건을 비교할 때 사용합니다."
-            } else {
-                "같은 식을 더 잘게 나눠 풉니다. 시간이 더 걸립니다."
+            match mode {
+                Method::Ros2w => "평소 시험과 여러 조건을 비교할 때 사용합니다.",
+                Method::Rk4 => "같은 식을 더 잘게 나눠 풉니다. 시간이 더 걸립니다.",
             },
         );
         if ui
@@ -486,14 +433,8 @@ impl Workbench {
         if details(ui, &mut self.studio.detail[0]) {
             self.solver_details(ui);
             if self.draft.profile().is_none() {
-                group(
-                    ui,
-                    if self.draft.input.road.height_m < 0. {
-                        "구덩이 세부 설정"
-                    } else {
-                        "방지턱 세부 설정"
-                    },
-                );
+                let shape = shape(self.draft.input.road.height_m);
+                group(ui, &format!("{shape} 세부 설정"));
                 bump(ui, &mut self.draft);
             }
         }
@@ -557,15 +498,11 @@ impl Workbench {
             self.comfort(ui);
             d.ride = self.draft.params.design.unwrap().ride;
             group(ui, "동력과 구동");
-            dropdown(ui, "동력원", &mut d.power, &Power::ALL, power_name);
+            dropdown(ui, "동력원", &mut d.power, &Power::ALL, names::power);
             choice(
                 ui,
                 "driven",
-                &[
-                    (Driven::Front, "전륜"),
-                    (Driven::Rear, "후륜"),
-                    (Driven::All, "사륜"),
-                ],
+                &names::named(Driven::ALL, names::driven_short),
                 &mut d.driven,
             );
             note(
@@ -601,9 +538,15 @@ impl Workbench {
                     Linkage::DoubleWishbone,
                     Linkage::MultiLink,
                 ],
-                link_name,
+                names::linkage,
             );
-            dropdown(ui, "뒷바퀴", &mut d.linkage[1], &Linkage::ALL, link_name);
+            dropdown(
+                ui,
+                "뒷바퀴",
+                &mut d.linkage[1],
+                &Linkage::ALL,
+                names::linkage,
+            );
             note(
                 ui,
                 "형식별 질량과 스프링, 감쇠, 좌우 연결 효과를 바퀴 기준으로 근사합니다. 링크의 실제 궤적은 계산하지 않습니다.",

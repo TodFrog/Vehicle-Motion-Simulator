@@ -3,13 +3,6 @@ use super::*;
 use diagram::{Act, Picture};
 
 const SIDE: f32 = 272.;
-/// Unlike the buttons that change the chosen sensor.
-const NEW: [(SensorKind, &str); 4] = [
-    (SensorKind::Radar, "+ 레이더"),
-    (SensorKind::Camera, "+ 카메라"),
-    (SensorKind::Lidar, "+ 라이다"),
-    (SensorKind::Ultrasonic, "+ 초음파"),
-];
 
 pub(super) struct Editor {
     /// The next click in the picture adds a sensor of this kind.
@@ -145,8 +138,11 @@ impl Panel {
         sub(ui, "센서 추가");
         let room = world.sensors.len() < MAX_SENSORS;
         let adding = self.editor.as_ref().and_then(|e| e.adding);
+        // The plus sign tells them from the buttons that change the chosen sensor.
+        let kinds = names::SENSORS.map(|kind| (kind, format!("+ {}", names::sensor(kind))));
+        let kinds = kinds.each_ref().map(|(kind, name)| (*kind, name.as_str()));
         let picked = ui
-            .add_enabled_ui(room, |ui| segments(ui, "add", &NEW, adding, 4))
+            .add_enabled_ui(room, |ui| segments(ui, "add", &kinds, adding, 4))
             .inner;
         if let Some(editor) = &mut self.editor {
             if let Some(kind) = picked {
