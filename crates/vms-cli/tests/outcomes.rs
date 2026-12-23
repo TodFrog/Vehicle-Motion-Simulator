@@ -254,3 +254,42 @@ fn progress_lines_go_to_stderr() {
     assert_eq!(parse(lines[0]), first);
     assert_eq!(parse(lines[lines.len() - 1]), last);
 }
+
+#[test]
+fn broken_json_is_named_as_such_for_every_model() {
+    let s = Sandbox::new();
+    for source in ["quarter/bump.json", "full/bump.json"] {
+        s.case("good.json", source, &[]);
+        let good = fs::read_to_string(s.0.path().join("good.json")).unwrap();
+        let open = good.strip_suffix('}').unwrap();
+        let space = " ".repeat(1024 * 1024);
+        for (text, message) in [
+            (format!("{open},}}"), "trailing comma at line 1 column"),
+            (
+                format!("{good}{{}}"),
+                "trailing characters at line 1 column",
+            ),
+            (
+                format!("{open}{space},}}"),
+                "trailing comma at line 1 column",
+            ),
+        ] {
+            s.write("broken.json", text);
+            for args in [
+                "plan broken.json",
+                "sweep broken.json --axis /speed_kmh=20,30",
+            ] {
+                let body = s.fail(args, 2, "INVALID_INPUT");
+                assert_eq!(body["status"], "rejected");
+                let found = body["error"]["message"].as_str().unwrap();
+                assert!(found.starts_with(message), "{source}: {found}");
+            }
+        }
+    }
+    let quarter = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/quarter/bump.json"
+    ));
+    s.write("large.json", quarter.unwrap() + &" ".repeat(1024 * 1024));
+    s.fail("plan large.json", 2, "INPUT_TOO_LARGE");
+}

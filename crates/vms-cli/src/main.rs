@@ -202,7 +202,9 @@ fn input_bytes(path: &Path) -> Result<Vec<u8>> {
     } else {
         vms::read_file(path, full::CASE_LIMIT)
     }?;
-    if data.len() as u64 > vms::INPUT_LIMIT && !batch::is_full(&data) {
+    // Only a full-car case may be larger. A blank file has no model to name.
+    let large = data.len() as u64 > vms::INPUT_LIMIT;
+    if large && (data.trim_ascii().is_empty() || !vms::is_full(&data)?) {
         return Err(Error::new(
             2,
             "INPUT_TOO_LARGE",
@@ -238,7 +240,7 @@ impl Resolved {
 impl Case {
     fn plan(self) -> Result<Resolved> {
         let bytes = input_bytes(&self.input)?;
-        if batch::is_full(&bytes) {
+        if vms::is_full(&bytes)? {
             if self.source.is_some() || self.map.is_some() {
                 return Err(Error::new(
                     2,

@@ -1,5 +1,5 @@
 //! Single full vehicle runs resolve to the reference CPU/f64 solver.
-use crate::{APP_VERSION, Error, Result, digest, store};
+use crate::{APP_VERSION, Error, Result, digest, request, store};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -157,15 +157,7 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if bytes.len() as u64 > CASE_LIMIT {
         return Err(Error::invalid("/", "case too large"));
     }
-    let bytes = bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes);
-    let mut de = serde_json::Deserializer::from_slice(bytes);
-    let r: Request = serde_path_to_error::deserialize(&mut de).map_err(|e| {
-        let parent = e.path().to_string();
-        Error::new(2, "INVALID_INPUT", "validate", e.inner())
-            .at(format!("/{}", parent.trim_matches('.').replace('.', "/")))
-    })?;
-    de.end()
-        .map_err(|e| Error::new(2, "INVALID_INPUT", "validate", e))?;
+    let r: Request = request::decode(bytes)?;
     if r.schema_version != "1.0" {
         return Err(Error::invalid("/schema_version", "expected 1.0"));
     }
@@ -197,8 +189,7 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
         struct Fields {
             vehicle: Value,
         }
-        let fields: Fields = serde_json::from_slice(bytes)
-            .map_err(|e| Error::invalid("/vehicle", &e.to_string()))?;
+        let fields: Fields = request::decode(bytes)?;
         // Serde structs may also accept positional arrays. The public aero
         // contract uses named values only, even with the sparse sedan preset.
         if r.vehicle.params.aero.is_some() && !fields.vehicle["aero"].is_object() {

@@ -104,16 +104,7 @@ fn parse(bytes: &[u8]) -> Result<Case> {
     if bytes.len() as u64 > INPUT_LIMIT {
         return Err(Error::invalid("/", "case too large"));
     }
-    let mut de =
-        serde_json::Deserializer::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes));
-    let case: Case = serde_path_to_error::deserialize(&mut de).map_err(|e| {
-        let parent = e.path().to_string();
-        let path = format!("/{}", parent.trim_matches('.').replace('.', "/"));
-        Error::new(2, "INVALID_INPUT", "validate", e.inner()).at(path)
-    })?;
-    de.end()
-        .map_err(|e| Error::new(2, "INVALID_INPUT", "validate", e))?;
-    Ok(case)
+    request::decode(bytes)
 }
 
 pub fn plan(bytes: &[u8], import: Option<&Import>) -> Result<Plan> {

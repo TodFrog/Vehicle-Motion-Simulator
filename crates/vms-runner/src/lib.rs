@@ -5,7 +5,9 @@
 pub mod batch;
 mod contract;
 pub mod full;
+mod request;
 mod road;
+pub use request::is_full;
 pub use road::export_road;
 mod simulate;
 mod store;

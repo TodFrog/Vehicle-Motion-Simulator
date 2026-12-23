@@ -1,6 +1,6 @@
 //! The CLI and the desktop share axis expansion, input validation and ranking.
 //! Only independent, open-loop trajectories enter the GPU path.
-use crate::{APP_VERSION, Error, Result, contract, digest, full, plan};
+use crate::{APP_VERSION, Error, Result, contract, digest, full, is_full, plan};
 use serde::Serialize;
 use serde_json::{Value, json};
 use vms_compute::{Batch, Cases, Failure, Report, quarter};
@@ -72,10 +72,6 @@ pub struct Grid {
     pub input: Value,
     pub grid_hash: String,
     profile: Option<Value>,
-}
-pub fn is_full(bytes: &[u8]) -> bool {
-    let input = bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes);
-    serde_json::from_slice::<Value>(input).is_ok_and(|v| v["model"]["id"] == "full-car-14")
 }
 fn position(axes: &[Axis], index: usize) -> Vec<f64> {
     let mut remaining = index;
@@ -181,7 +177,7 @@ impl Grid {
         max_cases: usize,
         notify: &mut dyn FnMut(vms_compute::Progress) -> vms_compute::Decision,
     ) -> Result<Self> {
-        let full = is_full(bytes);
+        let full = is_full(bytes)?;
         let mut full_base = None;
         let (input, model, step_us, steps) = if full {
             let c = full::parse(bytes)?;
