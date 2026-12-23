@@ -157,9 +157,10 @@ impl Shelf {
             },
             kind,
         );
-        self.selected = Some(self.entries.len() - 1);
+        let last = self.entries.len() - 1;
+        self.selected = Some(last);
         if keep {
-            self.save_selected()?;
+            self.save(last)?;
             return Ok("운전 기록을 이 PC에 보관했습니다.");
         }
         Ok("운전 기록을 목록에 추가했습니다.")
@@ -219,14 +220,11 @@ impl Shelf {
     }
 
     pub fn keep_all(&mut self) -> Result<(), String> {
-        let selected = self.selected;
         for i in 0..self.entries.len() {
             if !self.entries[i].saved {
-                self.selected = Some(i);
-                self.save_selected()?;
+                self.save(i)?;
             }
         }
-        self.selected = selected;
         Ok(())
     }
 
@@ -260,7 +258,8 @@ impl Shelf {
         if pick != self.selected {
             self.select(pick);
         }
-        let entry = &self.entries[self.selected?];
+        let selected = self.selected?;
+        let entry = &self.entries[selected];
         if let Some(problem) = &entry.problem {
             note(ui, "이 기록 파일을 읽지 못했습니다.", BAD);
             note(ui, problem, SOFT);
@@ -274,7 +273,7 @@ impl Shelf {
         }
         note(ui, "아직 저장하지 않았습니다. 앱을 끄면 사라집니다.", BAD);
         if self.is_local() && wide(ui, "이 PC에 보관", true) {
-            return self.save_selected().err();
+            return self.save(selected).err();
         }
         None
     }
@@ -307,11 +306,8 @@ impl Shelf {
         });
     }
 
-    fn save_selected(&mut self) -> Result<(), String> {
+    fn save(&mut self, i: usize) -> Result<(), String> {
         let folder = self.folder()?.join("recordings");
-        let Some(i) = self.selected else {
-            return Ok(());
-        };
         let entry = &self.entries[i];
         let Some(driver) = entry.driver.clone() else {
             return Ok(());
@@ -562,6 +558,22 @@ mod tests {
         assert_eq!(shelf.unsaved(), 0);
         assert_eq!(shelf.selected().unwrap().samples[0].steering, 0.2);
         assert_eq!(names(&root.join("recordings")).len(), 3);
+    }
+
+    #[test]
+    fn a_failed_save_at_exit_keeps_the_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file where the folder of the recordings has to be.
+        fs::write(dir.path().join("recordings"), "").unwrap();
+        let mut shelf = Shelf::new(Some(dir.path().into()));
+        for steering in [0.1, 0.2, 0.3] {
+            let made = shelf.record(recording(steering, End::Stopped), false);
+            made.unwrap();
+        }
+        shelf.select(Some(1));
+        shelf.keep_all().unwrap_err();
+        assert_eq!(shelf.unsaved(), 3);
+        assert_eq!(shelf.selected().unwrap().samples[0].steering, 0.2);
     }
 
     #[test]
