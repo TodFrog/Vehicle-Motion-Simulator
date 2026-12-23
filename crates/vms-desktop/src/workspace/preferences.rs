@@ -1,10 +1,10 @@
-//! The built-in tests share a vehicle and a clock. Only local road and command
-//! edits follow a scenario. No selection is merged into a file or a replay.
+//! What the application remembers between two starts, in one settings file, and the choices that
+//! belong to no single test. No selection is merged into a file or a replay.
 use crate::{
     pages::{Open, Section},
     signals::Signal,
     work::SweepConfig,
-    workspace::json_file,
+    workspace::{json_file, scenario_edits::Edits},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,10 +19,7 @@ use vms_runner::{
         scenarios::{self, ALL},
     },
 };
-use vms_vehicle::{
-    Controls, Params, Road, VehicleKind,
-    catalog::{self, Design},
-};
+use vms_vehicle::Params;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
@@ -30,24 +27,6 @@ pub enum Panel {
     Scenarios,
     Solver,
     Reset,
-}
-
-pub fn base() -> Case {
-    Case {
-        params: Design::standard(VehicleKind::Sedan).params(),
-        duration_us: 6_000_000,
-        ..Case::default()
-    }
-}
-/// The kernel stores this multiplier with the tire data. For a driver, grip
-/// belongs to the road, so choosing a vehicle must not reset or flag it.
-pub fn vehicle_edits(design: Design, current: &Params) -> Vec<&'static str> {
-    let mut base = design.params();
-    base.mu = current.mu;
-    if current.aero.is_some() {
-        base.aero = Some(design.aero());
-    }
-    catalog::edited_fields(&base, current)
 }
 
 /// The settings file has two fields for the pages with open details, in this order. The details of
@@ -59,13 +38,6 @@ pub const TEST_PAGES: [Section; 4] = [
     Section::Batch,
 ];
 pub const EQUIPMENT_PAGES: [Section; 3] = [Section::World, Section::Computer, Section::Wheel];
-
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Edits {
-    road: Option<Road>,
-    controls: Option<Controls>,
-}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,14 +58,14 @@ struct Preferences {
     #[serde(default)]
     keep_edits: Option<bool>,
     #[serde(default)]
-    equipment: crate::cockpit::Saved,
+    equipment: super::equipment::Saved,
     #[serde(default)]
     auto_preview: bool,
 }
 
 #[derive(Default)]
 pub struct Studio {
-    pub preferences: crate::cockpit::Saved,
+    pub preferences: super::equipment::Saved,
     pub panel: Option<Panel>,
     pub channels: [Option<Signal>; 2],
     /// Of the pages in `TEST_PAGES` and `EQUIPMENT_PAGES` the settings file keeps this as well.
@@ -108,7 +80,7 @@ pub struct Studio {
     pub last_custom: Option<usize>,
     pub profile_plot: bool,
     pub auto_preview: bool,
-    edits: BTreeMap<String, Edits>,
+    pub edits: BTreeMap<String, Edits>,
     pub path: Option<PathBuf>,
 }
 
@@ -131,37 +103,6 @@ impl Studio {
         }
     }
 
-    pub fn remember(&mut self, selected: Option<usize>, draft: &Case, initial: &Case) {
-        let Some(i) = selected else { return };
-        let e = Edits {
-            road: (draft.terrain.is_none() && draft.input.road != initial.input.road)
-                .then_some(draft.input.road),
-            controls: (draft.input.controls != initial.input.controls)
-                .then_some(draft.input.controls),
-        };
-        if e == Edits::default() {
-            self.edits.remove(ALL[i].id);
-        } else {
-            self.edits.insert(ALL[i].id.to_owned(), e);
-        }
-    }
-
-    /// Returns both the current scenario's untouched baseline and the edited case.
-    pub fn resolve(&self, i: usize, common: &Case) -> runner::Result<(Case, Case)> {
-        let initial = scenarios::apply(&ALL[i], common)?;
-        let mut next = initial.clone();
-        if let Some(e) = self.edits.get(ALL[i].id) {
-            if next.terrain.is_none()
-                && let Some(r) = e.road
-            {
-                next.input.road = r;
-            }
-            if let Some(c) = e.controls {
-                next.input.controls = c;
-            }
-        }
-        Ok((initial, next))
-    }
     /// An unsupported or damaged file is preserved before a fresh workspace
     /// can replace it. Never truncate an earlier backup or a user file.
     pub fn discard_invalid(&mut self) {
@@ -270,45 +211,11 @@ impl Studio {
     }
 }
 
-pub fn issue(c: &Case, e: &runner::Error) -> String {
-    if !(1..=1000).contains(&c.step_us) {
-        return "계산 간격은 1~1,000 µs로 지정하세요.".into();
-    }
-    if !c.duration_us.is_multiple_of(c.step_us) || !(1..=40_000).contains(&c.ticks()) {
-        return format!(
-            "시험 시간은 간격의 정수 배로, 최대 {:.3}초까지 가능합니다.",
-            c.step_us as f64 * 0.04
-        );
-    }
-    if !(0.0..=250.0).contains(&c.input.speed_kmh) {
-        return "진입 속도는 0~250 km/h로 지정하세요.".into();
-    }
-    let msg = e.message.to_lowercase();
-    if msg.contains("rk4") || msg.contains("reference") {
-        return "정밀 비교의 안정 범위를 벗어납니다. 속도를 낮추거나 빠른 계산을 선택하세요."
-            .into();
-    }
-    if msg.contains("grip") {
-        return "마찰이 너무 작습니다. 접지력 또는 좌우 마찰 배율을 확인하세요.".into();
-    }
-    if msg.contains("step") || msg.contains("stabil") {
-        return "이 조건은 계산 간격을 더 잘게 하거나 속도를 낮춰야 합니다.".into();
-    }
-    if msg.contains("brake") {
-        return "제동 세기 또는 제동 파형과 시간을 확인하세요.".into();
-    }
-    match e.path.as_deref().unwrap_or("").split('/').nth(1) {
-        Some("controls") => "조향 또는 가감속 값이 사용 범위를 벗어납니다.",
-        Some("road") => "노면의 높이, 길이와 계산 간격을 확인하세요.",
-        Some("vehicle") => "차량 제원이 사용 범위를 벗어납니다. 세부 설정에서 확인하세요.",
-        _ => "현재 입력을 계산하기 어렵습니다. 세부 설정에서 범위를 확인하세요.",
-    }
-    .into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::scenario_edits::base;
+    use vms_vehicle::{VehicleKind, catalog::Design};
 
     #[test]
     fn save_twice_reload_and_revisit_edited_tests() {

@@ -1,7 +1,7 @@
 //! Every change of the input as a whole: another test, vehicle, file or experiment. The pages edit
 //! single values of the draft and the setup and then call `edited` or `lab_changed`.
 use super::*;
-use crate::{cockpit::lab_issue, studio::issue};
+use crate::workspace::messages::{issue, lab_issue};
 use vms_runner::full::scenarios::Scenario;
 use vms_vehicle::{
     Controls, Road,

@@ -291,7 +291,7 @@ impl Workbench {
         if let Err(e) = other.validate() {
             self.fail(format!(
                 "이 조건에서는 두 계산 방법을 비교할 수 없습니다. {}\n{}",
-                studio::issue(&other, &e),
+                messages::issue(&other, &e),
                 e
             ));
             return;

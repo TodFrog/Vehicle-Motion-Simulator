@@ -12,8 +12,8 @@ use crate::{
     app::Exit,
     pages::{PAGES, Section},
     results::{Needs, RESULTS, Tab},
-    studio::Panel,
     work::Request,
+    workspace::preferences::Panel,
 };
 use vms_compute::Backend;
 

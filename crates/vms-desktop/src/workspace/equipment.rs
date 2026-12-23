@@ -75,25 +75,3 @@ impl Cockpit {
         self.fresh = false;
     }
 }
-
-pub fn lab_issue(raw: &str) -> &'static str {
-    if raw.starts_with("follow_route and") {
-        "운전 기록과 도로 따라가기 중 한 가지 조향만 사용하세요."
-    } else if raw.starts_with("follow_route") || raw.starts_with("map/") {
-        "지도와 장애물에서 도로, 출발점과 진행 방향을 확인하세요."
-    } else if raw.starts_with("ecu/") {
-        "차량 컴퓨터에서 주기와 지연을 계산 간격의 배수로 맞추세요. 마감 시간은 주기 이하여야 합니다."
-    } else if raw.starts_with("driver and") {
-        "ACC와 운전 기록 중 하나만 켜세요. 두 입력 모두 가속과 제동을 제어합니다."
-    } else if raw.contains("ends before") {
-        "시험 시간이 운전 기록보다 깁니다. 핸들과 페달에서 기록 길이에 맞출 수 있습니다."
-    } else if raw.contains("vehicle/design") {
-        "운전 기록을 쓰려면 차량 그림을 눌러 동력원이 있는 차종을 선택하세요."
-    } else if raw.starts_with("driver") {
-        "운전 기록의 시간, 조향과 제동 범위를 확인하세요."
-    } else if raw.contains("memory") || raw.contains("bytes") {
-        "기록이 너무 큽니다. 센서 수나 시험 시간을 줄여 주세요."
-    } else {
-        "주행 환경에서 센서와 주변 차량 설정을 확인하세요."
-    }
-}

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{app::preset, pages::Section, studio::Panel, testkit::App};
+use crate::{app::preset, pages::Section, testkit::App, workspace::preferences::Panel};
 use vms_lab::{
     experiment::{Ecu, Lab},
     map::Map,

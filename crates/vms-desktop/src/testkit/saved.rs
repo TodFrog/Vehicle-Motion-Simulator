@@ -6,8 +6,8 @@
 use super::*;
 use crate::{
     signals::Signal,
-    studio::{EQUIPMENT_PAGES, TEST_PAGES},
     work::{self, Request, Setup},
+    workspace::preferences::{EQUIPMENT_PAGES, TEST_PAGES},
 };
 use std::{collections::BTreeMap, sync::Arc};
 use vms_vehicle::catalog::Design;

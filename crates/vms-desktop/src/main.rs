@@ -6,7 +6,6 @@
 mod app;
 mod args;
 mod charts;
-mod cockpit;
 mod compare;
 mod controls;
 #[cfg(test)]
@@ -24,7 +23,6 @@ mod preparation;
 mod results;
 mod scene;
 mod signals;
-mod studio;
 #[cfg(test)]
 mod testkit;
 mod ui;

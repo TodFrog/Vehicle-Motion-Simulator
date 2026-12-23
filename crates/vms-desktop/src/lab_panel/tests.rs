@@ -445,7 +445,7 @@ fn every_known_error_has_advice() {
     for (edit, text) in edits {
         let mut w = world.clone();
         edit(&mut w);
-        let advice = issue(&w.validate(1000).unwrap_err());
+        let advice = world_issue(&w.validate(1000).unwrap_err());
         assert!(advice.contains(text), "{advice}");
     }
 }

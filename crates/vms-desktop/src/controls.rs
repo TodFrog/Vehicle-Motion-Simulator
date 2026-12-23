@@ -2,10 +2,10 @@ use crate::{
     app::Workbench,
     pages::Section,
     results::Tab,
-    studio::{self, Panel},
     ui::{form::*, icons::*, names, theme::*, widgets::*},
     vehicle_art,
     work::{Request, SweepConfig},
+    workspace::{preferences::Panel, scenario_edits},
 };
 use eframe::egui::*;
 use vms_compute::{Backend, Budget};

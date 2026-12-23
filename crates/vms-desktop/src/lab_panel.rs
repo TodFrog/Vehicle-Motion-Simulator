@@ -1,6 +1,9 @@
 //! Editor for the surroundings of the car: traffic, ACC and virtual sensors.
 //! It changes only the `World` it is given, and only on a user action.
-use crate::ui::{names, theme::*, widgets::*};
+use crate::{
+    ui::{names, theme::*, widgets::*},
+    workspace::messages::world_issue,
+};
 use eframe::egui::*;
 use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{
@@ -163,35 +166,6 @@ fn example_traffic(example: Example, case: &Case) -> Vec<Traffic> {
         .traffic
 }
 
-/// Korean advice for an error of `World::validate`.
-fn issue(error: &str) -> String {
-    let mut path = error.split(['/', ' ']);
-    let (part, index) = (path.next().unwrap_or(""), path.next().unwrap_or(""));
-    let number = index.parse::<usize>().map_or(0, |i| i + 1);
-    let grid = error.contains("must be a multiple");
-    match part {
-        "sensors" if grid => {
-            format!("{number}번 센서의 주기나 지연이 계산 간격의 배수가 아닙니다.")
-        }
-        "sensors" if number > 0 => format!("{number}번 센서에 쓸 수 없는 값이 있습니다."),
-        "traffic" if error.contains("too quick") => format!(
-            "{number}번 차량의 차로 변경이 너무 급합니다. 변경 시간이나 차량 속도를 늘리세요."
-        ),
-        "traffic" if number > 0 => format!("{number}번 차량에 쓸 수 없는 값이 있습니다."),
-        "acc" if grid => "ACC의 시간 값이 계산 간격의 배수가 아닙니다.".into(),
-        "acc" if error.contains("is not in sensors") => {
-            "ACC가 쓰던 센서가 없습니다. 아래에서 다른 센서를 고르세요.".into()
-        }
-        "acc" if error.contains("point forward") => {
-            "ACC에 쓰는 센서는 앞에서 45도 안쪽을 향해야 합니다.".into()
-        }
-        "acc" if error.contains("is shorter") => {
-            "ACC의 신호 유효 시간이 센서 주기와 지연의 합보다 짧습니다.".into()
-        }
-        _ => "주행 환경에 쓸 수 없는 값이 있습니다.".into(),
-    }
-}
-
 impl Panel {
     /// Fits a column of 211 to 297 points. Call inside a vertical scroll area.
     pub fn show(
@@ -213,7 +187,7 @@ impl Panel {
         let mut action = None;
         ui.push_id("lab", |ui| {
             if let Err(e) = before.validate(case.step_us) {
-                note(ui, &issue(&e), BAD).on_hover_text(&e);
+                note(ui, &world_issue(&e), BAD).on_hover_text(&e);
                 if (e.contains("must be a multiple") || e.contains("is shorter"))
                     && wide(ui, "align", "시간 값 자동으로 맞추기", true)
                 {

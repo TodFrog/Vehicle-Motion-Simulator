@@ -5,10 +5,13 @@ use crate::{
     args::Args,
     pages::Section,
     results::Tab,
-    studio::{self, EQUIPMENT_PAGES, TEST_PAGES},
     testkit::{App, Part, driver},
     work::{self, Request},
-    workspace::paths::Paths,
+    workspace::{
+        paths::Paths,
+        preferences::{EQUIPMENT_PAGES, TEST_PAGES},
+        scenario_edits,
+    },
 };
 use clap::Parser;
 use eframe::egui::{self, Context, Event, Key};
@@ -436,7 +439,7 @@ fn grip_is_a_shared_road_condition_even_when_resetting_vehicle_edits() {
     let mut t = preview();
     t.work.draft.params.mu = 0.6;
     let sedan = t.work.draft.params.design.unwrap();
-    assert!(studio::vehicle_edits(sedan, &t.work.draft.params).is_empty());
+    assert!(scenario_edits::vehicle_edits(sedan, &t.work.draft.params).is_empty());
     let mut electric = Design::standard(VehicleKind::Suv);
     electric.power = Power::Electric;
     t.work.draft.params.sprung_mass_kg += 55.;
@@ -445,7 +448,7 @@ fn grip_is_a_shared_road_condition_even_when_resetting_vehicle_edits() {
     assert_eq!(t.work.draft.params.sprung_mass_kg, original);
     assert_eq!(t.work.draft.params.mu, 0.6);
     assert_eq!(
-        studio::vehicle_edits(electric, &t.work.draft.params),
+        scenario_edits::vehicle_edits(electric, &t.work.draft.params),
         vec!["sprung_mass_kg"]
     );
     t.work.choose_design(electric, false);
@@ -457,7 +460,7 @@ fn grip_is_a_shared_road_condition_even_when_resetting_vehicle_edits() {
     t.work.select_scenario(&t.window.ctx, 1);
     t.finish();
     assert_eq!(t.work.draft.params.mu, 0.6);
-    assert!(studio::vehicle_edits(electric, &t.work.draft.params).is_empty());
+    assert!(scenario_edits::vehicle_edits(electric, &t.work.draft.params).is_empty());
 }
 
 #[test]
@@ -538,7 +541,10 @@ fn real_vehicle_picker_and_compare_solver_bind_to_the_displayed_run() {
     t.click((1280., 162.));
     t.frame(vec![]);
     t.frame(vec![]);
-    assert_eq!(t.work.studio.panel, Some(crate::studio::Panel::Vehicles));
+    assert_eq!(
+        t.work.studio.panel,
+        Some(crate::workspace::preferences::Panel::Vehicles)
+    );
     t.click((746., 350.));
     t.finish();
     assert_eq!(
@@ -575,7 +581,10 @@ fn scenario_browser_filters_and_selects_a_test_without_replacing_the_clock() {
     t.work.studio.query = "이중 차로".into();
     t.frame(vec![]);
     t.frame(vec![]);
-    assert_eq!(t.work.studio.panel, Some(crate::studio::Panel::Scenarios));
+    assert_eq!(
+        t.work.studio.panel,
+        Some(crate::workspace::preferences::Panel::Scenarios)
+    );
     t.click((480., 311.));
     t.finish();
     assert_eq!(t.work.draft.case_id, "lane-double");

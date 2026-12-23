@@ -1,6 +1,6 @@
 //! Everything the user opens, saves or copies out of the workbench.
 use super::*;
-use crate::{map_editor::Action, studio::EQUIPMENT_PAGES};
+use crate::{map_editor::Action, workspace::preferences::EQUIPMENT_PAGES};
 use std::path::Path;
 use vms_lab::map::{MAX_OSM_BYTES, Map, import_osm};
 

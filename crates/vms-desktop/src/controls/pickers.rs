@@ -57,7 +57,7 @@ impl Workbench {
     fn vehicles(&mut self, ui: &mut Ui) {
         let old = self.draft.params.design;
         let edited = old
-            .map(|d| studio::vehicle_edits(d, &self.draft.params).len())
+            .map(|d| scenario_edits::vehicle_edits(d, &self.draft.params).len())
             .unwrap_or(0);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("기본 6종은 합성 차량입니다.     공개 제원 차량").color(SOFT));
@@ -488,7 +488,7 @@ impl Workbench {
             self.replace_setup(Default::default());
             self.selected_preset = None;
             self.studio.panel = None;
-            self.draft = studio::base();
+            self.draft = scenario_edits::base();
             self.config = SweepConfig::default();
             self.section = Section::Experiment;
             self.tab = Tab::Signals;

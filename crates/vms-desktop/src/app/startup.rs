@@ -34,7 +34,7 @@ fn first_view(name: &str, lab: &Lab) -> View {
 }
 
 fn first_test(args: &Args) -> runner::Result<(Case, usize)> {
-    let mut c = studio::base();
+    let mut c = scenario_edits::base();
     let invalid = |msg| runner::Error::new(2, "INVALID_INPUT", "selection", msg);
     if args.vehicle.as_deref() == Some("ioniq5") {
         c.params = vms_vehicle::ioniq5();
@@ -149,7 +149,7 @@ impl Workbench {
             setup,
             from_history: run.run_id.is_some(),
             map_editor: Default::default(),
-            rig: crate::cockpit::Cockpit::new(&studio.preferences, paths.wheel),
+            rig: crate::workspace::equipment::Cockpit::new(&studio.preferences, paths.wheel),
             garage: crate::garage::Garage::new(paths.garage),
             replay_map: Default::default(),
             movie: crate::movie::Movie::new(args.movie, args.view == "auto"),

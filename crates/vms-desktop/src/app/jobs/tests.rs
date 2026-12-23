@@ -1,9 +1,9 @@
 use crate::{
     app::{Exit, Workbench},
     pages::Section,
-    studio::Panel,
     testkit::App,
     work::{Output, Run},
+    workspace::preferences::Panel,
 };
 use eframe::egui::Key;
 use std::{

@@ -109,7 +109,7 @@ impl Workbench {
         if current != design.ride {
             self.choose_design(design, true);
         }
-        let edited = studio::vehicle_edits(design, &self.draft.params);
+        let edited = scenario_edits::vehicle_edits(design, &self.draft.params);
         if edited.iter().any(|s| s.starts_with("suspension")) {
             note(
                 ui,
@@ -422,7 +422,7 @@ impl Workbench {
             if Some(d) != self.draft.params.design {
                 self.choose_design(d, true);
             }
-            let changes = studio::vehicle_edits(d, &self.draft.params);
+            let changes = scenario_edits::vehicle_edits(d, &self.draft.params);
             if !changes.is_empty() {
                 message(
                     ui,

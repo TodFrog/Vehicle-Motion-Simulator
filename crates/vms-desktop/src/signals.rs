@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn recommendations_cover_the_library_and_follow_the_driven_axle() {
         use vms_vehicle::catalog::Driven;
-        let mut case = crate::studio::base();
+        let mut case = crate::workspace::scenario_edits::base();
         for test in crate::app::PRESETS {
             case.case_id = test.id.into();
             let [a, b] = Signal::for_scenario(&case).expect(test.id);

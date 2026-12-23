@@ -4,9 +4,13 @@ use crate::{
     results::Tab,
     scene::{Scene, View},
     signals::Signal,
-    studio::{self, Panel, Studio},
     ui::{icons::*, names, theme::*, widgets::*},
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
+    workspace::{
+        messages,
+        preferences::{Panel, Studio},
+        scenario_edits,
+    },
 };
 use eframe::egui::*;
 use std::{
@@ -38,7 +42,7 @@ pub(crate) use exit::Exit;
 pub use startup::views;
 
 pub struct Workbench {
-    pub rig: crate::cockpit::Cockpit,
+    pub rig: crate::workspace::equipment::Cockpit,
     pub map_editor: crate::map_editor::Editor,
     pub from_history: bool,
     pub garage: crate::garage::Garage,
@@ -80,7 +84,7 @@ pub struct Workbench {
 
 #[cfg(test)]
 pub fn preset(i: usize) -> Case {
-    scenarios::apply(&PRESETS[i], &studio::base()).expect("verified built-in test")
+    scenarios::apply(&PRESETS[i], &scenario_edits::base()).expect("verified built-in test")
 }
 impl Workbench {
     pub(crate) fn has_trace(&self) -> bool {

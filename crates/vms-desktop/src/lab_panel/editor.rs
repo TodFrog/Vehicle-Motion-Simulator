@@ -363,7 +363,7 @@ impl Panel {
             );
         }
         if let Some(e) = &self.refused {
-            note(ui, &issue(e), BAD).on_hover_text(e);
+            note(ui, &world_issue(e), BAD).on_hover_text(e);
         }
         if let Some(layout) = current {
             let info = layout.info();

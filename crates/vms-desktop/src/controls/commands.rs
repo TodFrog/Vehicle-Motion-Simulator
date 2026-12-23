@@ -1319,7 +1319,7 @@ mod tests {
     fn base(kind: VehicleKind) -> Case {
         Case {
             params: Design::standard(kind).params(),
-            ..studio::base()
+            ..scenario_edits::base()
         }
     }
     fn test_case(id: &str) -> Case {
@@ -1472,7 +1472,7 @@ mod tests {
         // An original car without a powertrain and a vehicle of the catalog.
         let old = Case {
             params: Params::default(),
-            ..studio::base()
+            ..scenario_edits::base()
         };
         for common in [old, base(VehicleKind::Pickup)] {
             for s in ALL {
