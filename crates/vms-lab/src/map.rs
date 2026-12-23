@@ -19,6 +19,8 @@ pub struct Route {
 pub const MAX_POINTS: usize = 50_000;
 pub const MAX_OBSTACLES: usize = 128;
 pub const MAX_COORD_M: f64 = 20_000.;
+/// Characters in the name of a road.
+const MAX_NAME: usize = 512;
 pub const OSM_ATTRIBUTION: &str =
     "© OpenStreetMap contributors (ODbL) https://www.openstreetmap.org/copyright";
 
@@ -189,9 +191,9 @@ impl Map {
         let mut ids = HashSet::new();
         for r in &self.roads {
             check_id(&mut ids, &r.id)?;
-            if r.name.chars().count() > 512 || r.name.chars().any(char::is_control) {
+            if r.name.chars().count() > MAX_NAME || r.name.chars().any(char::is_control) {
                 return Err(format!(
-                    "Road {} needs a printable name (max 512 characters)",
+                    "Road {} needs a printable name (max {MAX_NAME} characters)",
                     r.id
                 ));
             }

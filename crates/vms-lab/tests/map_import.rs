@@ -170,3 +170,25 @@ fn malformed_or_partial_exports_fail() {
         assert!(import_osm(s.as_bytes(), None).is_err(), "{s}");
     }
 }
+
+/// Names come from many editors. One of them must not reject the whole area.
+#[test]
+fn a_road_name_is_made_printable() {
+    let long = "길".repeat(600);
+    for (name, expected) in [
+        ("A&#10;B", "A B"),
+        ("&#9; A&#9;B &#10;", "A B"),
+        (long.as_str(), &long[..512 * "길".len()]),
+    ] {
+        let xml = XML.replace("길 &amp; 도로", name);
+        let map = import_osm(xml.as_bytes(), None).unwrap();
+        assert_eq!(map.roads[0].name, expected);
+        let name = name.replace("&#10;", "\\n").replace("&#9;", "\\t");
+        let json = format!(
+            r#"{{"elements":[{{"type":"way","id":4,"geometry":[{{"lat":0,"lon":0}},{{"lat":0,"lon":0.001}}],
+            "tags":{{"highway":"residential","name":"{name}"}}}}]}}"#
+        );
+        let map = import_osm(json.as_bytes(), None).unwrap();
+        assert_eq!(map.roads[0].name, expected);
+    }
+}

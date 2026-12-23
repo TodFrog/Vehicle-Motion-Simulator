@@ -1,5 +1,6 @@
 use super::{
-    MAX_POINTS, MAX_ROADS, Map, OSM_ATTRIBUTION, Origin, OsmMetadata, Road, coordinates::valid_geo,
+    MAX_NAME, MAX_POINTS, MAX_ROADS, Map, OSM_ATTRIBUTION, Origin, OsmMetadata, Road,
+    coordinates::valid_geo,
 };
 use quick_xml::{
     Reader,
@@ -83,6 +84,12 @@ impl Element {
             self.nodes.iter().map(|id| nodes.get(id).copied()).collect()
         }
     }
+}
+
+/// A name as `Map::validate` accepts it.
+fn printable(name: &str) -> String {
+    let name = name.replace(char::is_control, " ");
+    name.trim().chars().take(MAX_NAME).collect()
 }
 
 impl Dataset {
@@ -200,7 +207,7 @@ impl Dataset {
                 });
             roads.push(Road {
                 id: format!("osm-{}", w.id),
-                name: w.tag("name").into(),
+                name: printable(w.tag("name")),
                 centerline,
                 width_m,
                 lanes,
