@@ -9,6 +9,8 @@ use crate::{
 use eframe::egui::*;
 
 mod batch_table;
+mod compare;
+mod experiment;
 mod log;
 mod planned;
 pub mod signals;
@@ -264,7 +266,7 @@ impl Workbench {
     }
     fn lab_result(&mut self, ui: &mut Ui, r: Rect) {
         let (tick, selected) = (self.tick(), self.equipment.panel.selected);
-        if let Some(tick) = crate::lab_results::show(ui, r, &self.run, tick, selected) {
+        if let Some(tick) = experiment::show(ui, r, &self.run, tick, selected) {
             self.playing = false;
             self.time = (tick as f64 * self.run.case.step_us as f64 * 1e-6).min(self.duration());
         }

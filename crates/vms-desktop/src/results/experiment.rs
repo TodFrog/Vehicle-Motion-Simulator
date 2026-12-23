@@ -18,7 +18,7 @@ use data::{Data, Key};
 
 /// Paints into `r`. `selected` is an index in `World::sensors`. Without a
 /// valid one the sensor of the ACC is shown. Returns the tick the user chose.
-pub fn show(
+pub(super) fn show(
     ui: &mut Ui,
     r: Rect,
     run: &Run,

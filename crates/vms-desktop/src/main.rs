@@ -5,14 +5,12 @@
 
 mod app;
 mod args;
-mod compare;
 #[cfg(test)]
 mod form_perf;
 mod garage;
 #[cfg(test)]
 mod interaction;
 mod lab_panel;
-mod lab_results;
 mod map_editor;
 mod movie;
 mod native;

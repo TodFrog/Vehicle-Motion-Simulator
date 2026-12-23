@@ -5,7 +5,7 @@ use vms_vehicle::idx;
 
 pub struct Row {
     pub id: Signal,
-    /// Open question where the comparison uses another name, see `METRICS` in `results/compare.rs`.
+    /// Open question where the comparison uses another name, see `METRICS` in `compare/data.rs`.
     pub name: &'static str,
     pub unit: &'static str,
     pub at: fn(&Sample) -> f64,
