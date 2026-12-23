@@ -268,6 +268,91 @@ fn rejects_unknown_choices_and_impossible_conditions_without_a_file() {
 }
 
 #[test]
+fn drag_is_explicit_and_uses_the_selected_vehicle() {
+    let s = Sandbox::new();
+    let catalog = s.ok(&["catalog"]);
+    assert_eq!(catalog["aero"]["model"], "full-car-14@1.3.0");
+    assert_eq!(catalog["create"]["defaults"]["aero"], "off");
+    for vehicle in rows(&catalog["vehicles"]) {
+        let args = [
+            "create",
+            "--scenario",
+            "bump-both",
+            "--vehicle",
+            text(&vehicle["id"]),
+        ];
+        let old = s.ok(&args);
+        assert_eq!(old, s.ok(&[&args[..], &["--aero", "off"]].concat()));
+        assert!(old["vehicle"].get("aero").is_none());
+        let case = s.ok(&[&args[..], &["--aero", "on"]].concat());
+        assert_eq!(case["model"]["version"], "1.3.0");
+        assert_eq!(case["vehicle"]["aero"], vehicle["aero"]);
+        let plan = s.invoke(&["plan", "-"], &case.to_string(), 0);
+        assert_eq!(plan["input"], case);
+        assert_eq!(plan["model"], catalog["aero"]["model"]);
+    }
+}
+
+#[test]
+fn drag_overrides_preserve_other_defaults_and_round_trip_to_disk() {
+    let s = Sandbox::new();
+    let mut args = vec![
+        "create",
+        "--scenario",
+        "lane-single",
+        "--vehicle",
+        "suv",
+        "--aero",
+        "on",
+        "--cd",
+        "0",
+    ];
+    let mut expected = json!({"cd":0.0,"front_area_m2":2.65,"density_kg_m3":1.225});
+    assert_eq!(s.ok(&args)["vehicle"]["aero"], expected);
+    args.extend([
+        "--front-area-m2",
+        "2.4",
+        "--density-kg-m3",
+        "1.1",
+        "--out",
+        "drag.json",
+    ]);
+    expected["front_area_m2"] = json!(2.4);
+    expected["density_kg_m3"] = json!(1.1);
+    let receipt = s.ok(&args);
+    assert_eq!(receipt["summary"]["aero"], expected);
+    let plan = s.ok(&["plan", "drag.json"]);
+    assert_eq!(plan["input"]["vehicle"]["aero"], expected);
+    assert_eq!(plan["plan_hash"], receipt["plan_hash"]);
+    assert_eq!(plan["aero"]["factor_kg_per_m"], 0.);
+}
+
+#[test]
+fn drag_overrides_cannot_be_ignored_or_silently_clamped() {
+    let s = Sandbox::new();
+    let base = ["create", "--scenario", "bump-both", "--out", "bad.json"];
+    s.fail(
+        &[&base[..], &["--aero", "auto"]].concat(),
+        "INVALID_ARGUMENT",
+    );
+    for (flag, bad) in [
+        ("--cd", "2.001"),
+        ("--front-area-m2", "0"),
+        ("--density-kg-m3", "NaN"),
+    ] {
+        for mode in [&[][..], &["--aero", "off"]] {
+            let result = s.fail(&[&base[..], mode, &[flag, "1"]].concat(), "INVALID_INPUT");
+            assert_eq!(result["error"]["path"], flag);
+        }
+        s.fail(
+            &[&base[..], &["--aero", "on", flag, bad]].concat(),
+            "INVALID_INPUT",
+        );
+    }
+    assert!(!s.0.path().join("bad.json").exists());
+}
+
+#[test]
 fn driving_schema_and_model_are_discoverable() {
     let s = Sandbox::new();
     let model = s.ok(&["catalog"])["model"].clone();

@@ -55,6 +55,12 @@ pub(super) fn message(ui: &mut Ui, text: &str) {
 pub(super) fn details(ui: &mut Ui, open: &mut bool) -> bool {
     ui.add_space(4.);
     let r = ui.allocate_space(vec2(ui.available_width(), 33.)).1;
+    let spacing = ui.spacing().item_spacing.y;
+    ui.ctx().data_mut(|d| {
+        if let Some((anchor, origin)) = d.get_temp::<(Id, f32)>(Id::new("detail-origin")) {
+            d.insert_temp(anchor, (r.top() - origin - spacing).max(0.));
+        }
+    });
     let title = if *open {
         "세부 설정 접기"
     } else {
@@ -65,6 +71,7 @@ pub(super) fn details(ui: &mut Ui, open: &mut bool) -> bool {
         if *open {
             ui.scroll_to_rect(r, Some(Align::Min));
         }
+        ui.ctx().request_discard("show the new details viewport");
     }
     if *open
         && ui
@@ -177,13 +184,31 @@ impl Workbench {
         let p = ui.painter_at(r);
         let color = vehicle_art::color(kind);
         let width = (r.width() * 0.56).min(175.);
-        vehicle_art::paint(
-            &p,
-            rect(r.left() + 6., r.top() + 6., width - 9., r.height() - 12.),
-            kind,
-            color,
-            true,
-        );
+        if let Some(id) = self
+            .setup
+            .vehicle_label
+            .as_deref()
+            .and_then(|n| self.garage.photo(ui.ctx(), params, n))
+        {
+            let w = (width - 9.).min(2. * (r.height() - 12.));
+            p.image(
+                id,
+                Rect::from_center_size(
+                    pos2(r.left() + width * 0.5, r.center().y),
+                    vec2(w, w * 0.5),
+                ),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                WHITE,
+            );
+        } else {
+            vehicle_art::paint(
+                &p,
+                rect(r.left() + 6., r.top() + 6., width - 9., r.height() - 12.),
+                kind,
+                color,
+                true,
+            );
+        }
         let left = r.left() + width + 7.;
         let text = params.design.map_or("파일 차량", |d| body_name(d.kind));
         label(
@@ -229,6 +254,9 @@ impl Workbench {
             .clicked()
         {
             self.studio.panel = Some(Panel::Vehicles);
+        }
+        if let Some(name) = self.setup.vehicle_label.as_deref() {
+            ui.label(RichText::new(name).font(bold(14.)).color(MINT));
         }
     }
     fn comfort(&mut self, ui: &mut Ui) {
@@ -339,8 +367,8 @@ impl Workbench {
         self.car_card(ui);
         self.comfort(ui);
         self.travel(ui);
-        group(ui, "노면");
         if let Some(profile) = self.draft.profile() {
+            group(ui, "노면 높이");
             pair(
                 ui,
                 "좌우 노면 길이",
@@ -352,6 +380,14 @@ impl Workbench {
             );
         } else if self.draft.input.road.height_m != 0. || self.initial.input.road.height_m != 0. {
             let road = &mut self.draft.input.road;
+            group(
+                ui,
+                if road.height_m < 0. {
+                    "구덩이 설정"
+                } else {
+                    "방지턱 설정"
+                },
+            );
             choice(
                 ui,
                 "sides",
@@ -363,7 +399,13 @@ impl Workbench {
                 &mut road.track,
             );
             let mut height = road.height_m.abs();
-            let sign = road.height_m.signum();
+            let sign = if road.height_m < 0.
+                || (road.height_m == 0. && self.initial.input.road.height_m < 0.)
+            {
+                -1.
+            } else {
+                1.
+            };
             choice(
                 ui,
                 "bump-feel",
@@ -374,6 +416,7 @@ impl Workbench {
                 road.height_m = height * sign;
             }
         } else {
+            group(ui, "도로 형태");
             let g = self.draft.input.controls.program.unwrap_or_default();
             if g.grip_after.is_some() {
                 note(ui, "주행 중 좌우 마찰이 바뀌는 평탄로입니다.");
@@ -385,11 +428,17 @@ impl Workbench {
                 note(ui, "평탄로입니다. 세부 설정에서 요철을 추가할 수 있습니다.");
             }
         }
+        group(ui, "노면 상태");
         let mu = &mut self.draft.params.mu;
         choice(
             ui,
             "mu",
-            &[(0.95, "마른 길"), (0.6, "젖은 길"), (0.3, "눈길")],
+            &[
+                (0.95, "마른 길"),
+                (0.6, "젖은 길"),
+                (0.3, "눈길"),
+                (0.15, "빙판"),
+            ],
             mu,
         );
         if self
@@ -401,6 +450,10 @@ impl Workbench {
         {
             note(ui, "선택한 조건에 시나리오별 마찰 배율이 더 적용됩니다.");
         }
+        note(
+            ui,
+            "마찰에 따라 그림이 달라집니다. 강수량과 수막 두께는 계산하지 않습니다.",
+        );
         group(ui, "계산 방법");
         let mut mode = usize::from(self.draft.method == "rk4");
         let before = mode;
@@ -430,7 +483,14 @@ impl Workbench {
         if details(ui, &mut self.studio.detail[0]) {
             self.solver_details(ui);
             if self.draft.profile().is_none() {
-                group(ui, "요철 설정");
+                group(
+                    ui,
+                    if self.draft.input.road.height_m < 0. {
+                        "구덩이 세부 설정"
+                    } else {
+                        "방지턱 세부 설정"
+                    },
+                );
                 bump(ui, &mut self.draft);
             }
         }
@@ -481,6 +541,15 @@ impl Workbench {
     }
     pub(super) fn vehicle_setup(&mut self, ui: &mut Ui) {
         self.car_card(ui);
+        if action(ui, "personal-garage", "내 차량 보관함", !self.busy()) {
+            self.open_garage();
+        }
+        if self.setup.vehicle_label.is_some() {
+            note(
+                ui,
+                "사진은 카드에만 표시합니다. 3D는 선택한 차종의 기본 외형입니다.",
+            );
+        }
         if let Some(mut d) = self.draft.params.design {
             self.comfort(ui);
             d.ride = self.draft.params.design.unwrap().ride;
@@ -562,6 +631,7 @@ impl Workbench {
                 "직접 지정한 차량입니다. 차종을 고르면 해당 차종의 현가와 동력 구성을 쓸 수 있습니다.",
             );
         }
+        self.aero_choice(ui);
         let p = &self.draft.params;
         pair(
             ui,
@@ -574,6 +644,7 @@ impl Workbench {
                 ui.ctx()
                     .data_mut(|d| d.insert_temp(Id::new("focus-tire"), true));
             }
+            self.aero_fields(ui);
             vehicle(ui, &mut self.draft);
             if let Some(axles) = &mut self.draft.params.suspension {
                 for (i, x) in axles.iter_mut().enumerate() {
@@ -583,7 +654,7 @@ impl Workbench {
                         "뒤축 현가"
                     };
                     group(ui, title);
-                    ui.push_id(title, |ui| {
+                    steady(ui, title, |ui| {
                         field(ui, "스프링 강성", &mut x.spring_n_per_m, 100., "N/m", 1);
                         field(ui, "롤 강성 계수", &mut x.anti_roll_n_per_m, 100., "N/m", 1);
                         for (side, lo, hi, knee) in [
@@ -631,6 +702,23 @@ impl Workbench {
     }
 
     pub(super) fn search(&mut self, ui: &mut Ui) -> bool {
+        if self.setup.active() {
+            group(ui, "단일 시험 사용 중");
+            message(
+                ui,
+                "주변 차량, 센서, 차량 컴퓨터와 운전 기록은 단일 CPU 시험에서만 계산합니다. 배치로 바꾸려면 먼저 이 조건을 꺼 주세요.",
+            );
+            if action(ui, "suspend-lab", "실험 설정을 잠시 끄기", true) {
+                self.suspend_lab();
+            }
+            return false;
+        }
+        if self.rig.suspended.is_some()
+            && action(ui, "resume-lab-batch", "실험 설정 다시 켜기", true)
+        {
+            self.resume_lab();
+            return false;
+        }
         group(ui, "비교할 조건");
         let nonlinear = self.draft.params.suspension.is_some();
         message(

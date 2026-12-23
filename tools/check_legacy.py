@@ -1,4 +1,4 @@
-"""Check real 0.2/0.3 full-car artifacts against a 0.4 release, entirely offline.
+"""Check real 0.2 through 0.4 full-car artifacts against a 0.5 release, entirely offline.
 
 Run python -B tools/check_legacy.py. Use --skip-desktop for headless CI.
 Each producer writes to a disposable directory under target. Original kits
@@ -57,7 +57,8 @@ def check(cwd, version, producer, cli, desktop, example, width):
     rid = receipt["run_id"]
     run = cwd / "runs" / rid
     manifest = json.loads((run / "manifest.json").read_bytes())
-    model = "full-car-14@1.1.0" if width == 80 else "full-car-14@1.0.0"
+    spec = json.loads(source.read_bytes())
+    model = "full-car-14@" + spec["model"]["version"]
     require(manifest["app_version"] == version and manifest["model"] == model, "Wrong producer/model")
     old = json.loads(invoke(cwd, producer, "result", rid))
     new = json.loads(invoke(cwd, cli, "result", rid))
@@ -85,7 +86,7 @@ def check(cwd, version, producer, cli, desktop, example, width):
     require((fresh / "signals.csv").read_bytes() == data, "Fresh calculation changed the CSV")
     require(replay["summary"] == new["summary"], "Fresh calculation changed the summary")
     artifacts = [signals]
-    if width == 80:
+    if spec["road"]["kind"] != "raised_cosine":
         profile = run / "profile.vmsroad"
         require(profile.read_bytes() == (fresh / profile.name).read_bytes(), "Profile changed")
         artifacts.append(profile)
@@ -115,6 +116,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--v02", type=Path, default=ROOT / "dist/VMS-0.2.0-win64/vms.exe")
     parser.add_argument("--v03", type=Path, default=ROOT / "dist/VMS-0.3.0-win64/vms.exe")
+    parser.add_argument("--v04", type=Path, default=ROOT / "dist/VMS-0.4.0-win64/vms.exe")
     parser.add_argument("--cli", type=Path, default=ROOT / "target/release/vms.exe")
     parser.add_argument("--desktop", type=Path, default=ROOT / "target/release/VMS-Desktop.exe")
     parser.add_argument("--skip-desktop", action="store_true")
@@ -124,7 +126,7 @@ def main():
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="legacy-") as temp:
         root = Path(temp)
-        for binary, version in [(cli, "0.4.0"), (desktop, "0.4.0"),
+        for binary, version in [(cli, "0.5.0"), (desktop, "0.5.0"), (args.v04.resolve(), "0.4.0"),
                                 (args.v02.resolve(), "0.2.0"), (args.v03.resolve(), "0.3.0")]:
             if binary:
                 require(invoke(root, binary, "--version").decode().split()[-1] == version,
@@ -133,6 +135,9 @@ def main():
             ("0.2.0", args.v02, "bump", 72),
             ("0.3.0", args.v03, "bump", 72),
             ("0.3.0", args.v03, "advanced", 80),
+            ("0.4.0", args.v04, "bump", 72),
+            ("0.4.0", args.v04, "advanced", 80),
+            ("0.4.0", args.v04, "driving", 80),
         ]:
             report = check(root / f"{version}-{example}", version, producer.resolve(),
                            cli, desktop, example, width)

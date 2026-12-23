@@ -8,6 +8,11 @@ heave, roll, pitch, body vertical acceleration and suspension compression by
 absolute maximum, plus minimum normal load. These include the initial state
 and every completed integration step. Intermediate stages are excluded.
 
+The last component of the packet's `enabled` vector stores the optional
+still-air drag factor ρ Cd A / 2 in kg/m. It is zero for legacy inputs.
+At each integration stage the shader subtracts this factor times vx |vx|
+from the longitudinal force at the sprung CG, including in reverse.
+
 Each case selects its front/rear tires and suspensions independently.
 The transient tire adds eight contact deflections (m), all zero for the
 brush model. Its W-method solves one 2×2 system per wheel for spin and

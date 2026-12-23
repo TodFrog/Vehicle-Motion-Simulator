@@ -3,6 +3,7 @@ use super::{
     body::{Body, LOOK},
     mesh::{Car, Library, Mesh, STRIDE},
     road::{Road, Row},
+    surface::{Divide, Trail},
 };
 use glam::{Mat4, Vec3, Vec4};
 use std::ops::Range;
@@ -35,10 +36,28 @@ pub struct Frame {
     pub look: [[f32; 4]; LOOK],
     pub area: Vec4,
     pub road: Vec4,
+    /// Overcast, rain, snowfall, time.
+    pub weather: Vec4,
+    /// Left and right: weights of water, snow and ice.
+    pub cover: [Vec4; 2],
+    pub divide: Vec4,
+    pub middle: [f32; Divide::LEN],
+    pub paint: Vec4,
+    /// Boxes around the car: rear, front, half width, height.
+    pub lower: Vec4,
+    pub upper: Vec4,
+    pub other: [Vec4; ACTORS],
+    pub extent: [Vec4; ACTORS],
+    /// Origin and range, then yaw, half angle and height of the drawn area.
+    pub sensor: Vec4,
+    pub sweep: Vec4,
 }
 
+/// Vehicles besides the simulated one.
+pub const ACTORS: usize = 4;
+
 impl Frame {
-    const LEN: usize = 16 * (3 + MODELS) + 4 * (11 + LOOK);
+    const LEN: usize = 16 * (3 + MODELS) + 4 * (11 + LOOK) + 4 * (9 + 2 * ACTORS) + Divide::LEN;
     fn floats(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(Self::LEN);
         out.extend(self.view_proj.to_cols_array());
@@ -57,6 +76,14 @@ impl Frame {
         out.extend(self.look.as_flattened());
         out.extend(self.area.to_array());
         out.extend(self.road.to_array());
+        let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));
+        add(&[self.weather, self.cover[0], self.cover[1], self.divide]);
+        out.extend(self.middle);
+        let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));
+        add(&[self.paint, self.lower, self.upper]);
+        add(&self.other);
+        add(&self.extent);
+        add(&[self.sensor, self.sweep]);
         out
     }
 }
@@ -107,6 +134,18 @@ struct Vehicle {
     fittings: Range<u32>,
 }
 
+impl Vehicle {
+    fn new(device: &wgpu::Device, kind: VehicleKind, paint: [f32; 3]) -> Self {
+        let car = Car::new(Body::of(kind), paint);
+        Self {
+            kind,
+            buffers: Buffers::new(device, "scene body", &car.mesh),
+            shell: car.shell,
+            fittings: car.fittings,
+        }
+    }
+}
+
 /// Uneven road. Each instance is the piece between two neighbouring rows, so the same buffer is
 /// bound twice, one row apart, and nothing is rebuilt between frames.
 struct Surface {
@@ -114,12 +153,35 @@ struct Surface {
     coarse: wgpu::Buffer,
 }
 
+/// Another vehicle has its own globals, so the shader places it like the simulated one.
+struct Slot {
+    globals: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+/// What changes between frames besides the globals.
+pub struct Moving<'a> {
+    pub road: Option<&'a Road>,
+    pub trail: [Range<u32>; 4],
+    pub actors: &'a [(VehicleKind, Frame)],
+}
+
+/// Triangles of the sensor area and its origin, as in `vs_sensor`.
+const SENSOR_VERTICES: u32 = 64 * 3 + 6;
+
 /// Quads across the road, as in `vs_road`.
 const ROAD_VERTICES: u32 = 17 * 6;
 
 pub struct Renderer {
     surface: Option<Surface>,
     uneven: wgpu::RenderPipeline,
+    trail: Option<wgpu::Buffer>,
+    track: wgpu::RenderPipeline,
+    fall: wgpu::RenderPipeline,
+    sensor: wgpu::RenderPipeline,
+    /// Bodies of the other vehicles, one per kind in use.
+    bodies: Vec<Vehicle>,
+    others: [Slot; ACTORS],
     library: Library,
     common: Buffers,
     car: Option<Vehicle>,
@@ -145,12 +207,6 @@ impl Renderer {
             label: Some("scene slots"),
             contents: bytemuck::cast_slice(&std::array::from_fn::<u32, MODELS, _>(|k| k as u32)),
             usage: wgpu::BufferUsages::VERTEX,
-        });
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene globals"),
-            size: (Frame::LEN * 4) as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
         });
         let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene globals"),
@@ -210,14 +266,25 @@ impl Renderer {
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..Default::default()
         });
-        let globals_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scene globals"),
-            layout: &globals_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
-        });
+        let slot = || {
+            let globals = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("scene globals"),
+                size: (Frame::LEN * 4) as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("scene globals"),
+                layout: &globals_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: globals.as_entire_binding(),
+                }],
+            });
+            Slot { globals, group }
+        };
+        let own = slot();
+        let others = std::array::from_fn(|_| slot());
         let shadow_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene shadows"),
             layout: &shadow_layout,
@@ -274,10 +341,18 @@ impl Renderer {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes,
         });
+        let rut = (Trail::LEN * 4) as u64;
+        let from = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x2];
+        let to = wgpu::vertex_attr_array![3 => Float32x4, 4 => Float32x4, 5 => Float32x2];
+        let ruts = [&from, &to].map(|attributes| wgpu::VertexBufferLayout {
+            array_stride: rut,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes,
+        });
         let pipeline = |vertex: &str, fragment: &str, pass: Pass| {
             let color = [Some(wgpu::ColorTargetState {
                 format: COLOR,
-                blend: (pass == Pass::Glass)
+                blend: matches!(pass, Pass::Glass | Pass::Track | Pass::Fall)
                     .then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 // Alpha only drives coverage; the output stays opaque for the interface.
                 write_mask: wgpu::ColorWrites::COLOR,
@@ -291,7 +366,8 @@ impl Renderer {
                     entry_point: Some(vertex),
                     compilation_options: Default::default(),
                     buffers: match pass {
-                        Pass::Sky => &[],
+                        Pass::Sky | Pass::Fall => &[],
+                        Pass::Track => &ruts,
                         Pass::Road => &rows,
                         _ => &geometry,
                     },
@@ -310,6 +386,7 @@ impl Renderer {
                     depth_compare: match pass {
                         Pass::Shadow => wgpu::CompareFunction::Less,
                         Pass::Sky => wgpu::CompareFunction::Equal,
+                        Pass::Fall if vertex == "vs_sky" => wgpu::CompareFunction::Always,
                         _ => wgpu::CompareFunction::Greater,
                     },
                     stencil: Default::default(),
@@ -337,6 +414,12 @@ impl Renderer {
                 .map(|entry| pipeline(entry, "fs_shadow", Pass::Shadow)),
             sky: pipeline("vs_sky", "fs_sky", Pass::Sky),
             surface: None,
+            trail: None,
+            track: pipeline("vs_track", "fs_track", Pass::Track),
+            fall: pipeline("vs_sky", "fs_fall", Pass::Fall),
+            sensor: pipeline("vs_sensor", "fs_sensor", Pass::Fall),
+            bodies: Vec::new(),
+            others,
             uneven: pipeline("vs_road", "fs_main", Pass::Road),
             opaque: pipeline("vs_main", "fs_main", Pass::Opaque),
             glass: pipeline("vs_main", "fs_glass", Pass::Glass),
@@ -344,8 +427,8 @@ impl Renderer {
             common,
             car: None,
             slots,
-            globals,
-            globals_group,
+            globals: own.globals,
+            globals_group: own.group,
             shadow_group,
             shadow_layers,
             target: None,
@@ -357,12 +440,27 @@ impl Renderer {
         if self.car.as_ref().is_some_and(|c| c.kind == kind) {
             return;
         }
-        let car = Car::new(Body::of(kind), paint);
-        self.car = Some(Vehicle {
-            kind,
-            buffers: Buffers::new(device, "scene body", &car.mesh),
-            shell: car.shell,
-            fittings: car.fittings,
+        self.car = Some(Vehicle::new(device, kind, paint));
+    }
+
+    /// Builds the bodies of the other vehicles and drops the ones no longer used.
+    pub fn set_others(&mut self, device: &wgpu::Device, kinds: &[VehicleKind], paint: [f32; 3]) {
+        self.bodies.retain(|b| kinds.contains(&b.kind));
+        for &kind in kinds {
+            if !self.bodies.iter().any(|b| b.kind == kind) {
+                self.bodies.push(Vehicle::new(device, kind, paint));
+            }
+        }
+    }
+
+    /// Uploads the wheel tracks once per run.
+    pub fn set_trail(&mut self, device: &wgpu::Device, trail: &Trail) {
+        self.trail = (!trail.rows.is_empty()).then(|| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("scene wheel tracks"),
+                contents: bytemuck::cast_slice(&trail.rows),
+                usage: wgpu::BufferUsages::VERTEX,
+            })
         });
     }
 
@@ -433,10 +531,13 @@ impl Renderer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         frame: &Frame,
-        road: Option<&Road>,
+        moving: &Moving<'_>,
     ) {
         let Some(target) = &self.target else { return };
         queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&frame.floats()));
+        for (slot, (_, frame)) in self.others.iter().zip(moving.actors) {
+            queue.write_buffer(&slot.globals, 0, bytemuck::cast_slice(&frame.floats()));
+        }
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("scene"),
         });
@@ -456,7 +557,7 @@ impl Renderer {
                 occlusion_query_set: None,
             });
             self.bind(&mut pass, &self.shadow[layer]);
-            self.vehicle(&mut pass);
+            self.vehicles(&mut pass, moving.actors);
             if layer == 1 && !open {
                 pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
             }
@@ -483,7 +584,7 @@ impl Renderer {
             pass.set_bind_group(1, &self.shadow_group, &[]);
             self.bind(&mut pass, &self.opaque);
             // Near objects first, so the costly road and scenery shading is rejected behind them.
-            self.vehicle(&mut pass);
+            self.vehicles(&mut pass, moving.actors);
             if frame.bump.z > 0.0 {
                 pass.draw_indexed(l.bump.clone(), 0, 0..1);
             }
@@ -491,7 +592,7 @@ impl Renderer {
                 pass.draw_indexed(l.chunk.clone(), 0, CHUNKS);
             }
             pass.draw_indexed(l.ground.clone(), 0, 0..1);
-            if let (Some(surface), Some(road)) = (&self.surface, road) {
+            if let (Some(surface), Some(road)) = (&self.surface, moving.road) {
                 pass.set_pipeline(&self.uneven);
                 let [behind, near, ahead] = road.parts(frame.eye.x);
                 for (rows, part) in [
@@ -506,13 +607,39 @@ impl Renderer {
                 // The glass pass reads the slots again.
                 pass.set_vertex_buffer(1, self.slots.slice(..));
             }
+            if let (Some(ruts), true) = (&self.trail, frame.cover.iter().any(|c| *c != Vec4::ZERO))
+            {
+                pass.set_pipeline(&self.track);
+                pass.set_vertex_buffer(0, ruts.slice(..));
+                pass.set_vertex_buffer(1, ruts.slice((Trail::LEN * 4) as u64..));
+                for part in moving.trail.iter().filter(|part| !part.is_empty()) {
+                    pass.draw(0..6, part.clone());
+                }
+                pass.set_vertex_buffer(1, self.slots.slice(..));
+            }
             // The sky sits at the cleared far depth, so it only shades uncovered samples.
             pass.set_pipeline(&self.sky);
             pass.draw(0..3, 0..1);
+            if frame.sensor.w > 0.0 {
+                pass.set_pipeline(&self.sensor);
+                pass.draw(0..SENSOR_VERTICES, 0..1);
+            }
             pass.set_pipeline(&self.glass);
+            for (slot, (kind, _)) in self.others.iter().zip(moving.actors) {
+                if let Some(car) = self.bodies.iter().find(|b| b.kind == *kind) {
+                    pass.set_bind_group(0, &slot.group, &[]);
+                    car.buffers.bind(&mut pass);
+                    pass.draw_indexed(car.shell.clone(), 0, 1..2);
+                }
+            }
+            pass.set_bind_group(0, &self.globals_group, &[]);
             if let Some(car) = &self.car {
                 car.buffers.bind(&mut pass);
                 pass.draw_indexed(car.shell.clone(), 0, 1..2);
+            }
+            if frame.weather.y > 0.0 || frame.weather.z > 0.0 {
+                pass.set_pipeline(&self.fall);
+                pass.draw(0..3, 0..1);
             }
         }
         queue.submit([encoder.finish()]);
@@ -525,9 +652,19 @@ impl Renderer {
         self.common.bind(pass);
     }
 
-    fn vehicle(&self, pass: &mut wgpu::RenderPass<'_>) {
+    /// The simulated vehicle and the others. Leaves the globals of the simulated one bound.
+    fn vehicles(&self, pass: &mut wgpu::RenderPass<'_>, actors: &[(VehicleKind, Frame)]) {
+        self.vehicle(pass, self.car.as_ref());
+        for (slot, (kind, _)) in self.others.iter().zip(actors) {
+            pass.set_bind_group(0, &slot.group, &[]);
+            self.vehicle(pass, self.bodies.iter().find(|b| b.kind == *kind));
+        }
+        pass.set_bind_group(0, &self.globals_group, &[]);
+    }
+
+    fn vehicle(&self, pass: &mut wgpu::RenderPass<'_>, car: Option<&Vehicle>) {
         let l = &self.library;
-        if let Some(car) = &self.car {
+        if let Some(car) = car {
             car.buffers.bind(pass);
             pass.draw_indexed(car.shell.clone(), 0, 1..2);
             pass.draw_indexed(car.fittings.clone(), 0, 1..2);
@@ -545,6 +682,8 @@ enum Pass {
     Sky,
     Opaque,
     Glass,
+    Track,
+    Fall,
 }
 
 fn depth_attachment(

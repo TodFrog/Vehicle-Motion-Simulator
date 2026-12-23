@@ -83,9 +83,9 @@ fn rendered_inputs_start_replay_and_share_cli_artifacts() {
     t.click(100., 200.);
     t.finish();
     assert_eq!(t.work.run.case.input.road.track, Track::Left);
-    t.click(380., 605.);
+    t.click(380., 492.);
     assert_eq!(t.work.tab, Tab::Wheels);
-    t.click(710., 561.);
+    t.click(710., 447.);
     assert!((t.work.time - 3.04).abs() < 0.14);
     t.key(Key::Home);
     t.key(Key::ArrowRight);
@@ -132,7 +132,7 @@ fn batch_ranking_drills_into_a_real_cpu_trace() {
     assert_eq!(results.report.results.len(), 6);
     let best = results.case(results.order[0]).unwrap();
     let peak = results.report.results[results.order[0]].peak_az_mps2;
-    t.click(1110., 704.);
+    t.click(1110., 604.);
     t.finish();
     assert_eq!(t.work.tab, Tab::Signals);
     assert_eq!(t.work.run.case, best);
@@ -493,7 +493,7 @@ fn road_display_toggles_keep_the_original_run_and_playhead() {
     let time = t.work.time;
     assert!(case.profile().is_some());
     t.frame(vec![]);
-    t.click(1060., 86.);
+    t.click(949., 86.);
     assert!(t.work.studio.profile_plot);
     t.frame(vec![]);
     t.click(1060., 80.);
@@ -523,4 +523,145 @@ fn explicit_files_do_not_inherit_ui_edits_or_change_persistent_settings() {
     }
     t.work.save_preferences();
     assert_eq!(work::read_case(&file).unwrap(), original);
+}
+
+fn configured_driver() -> vms_lab::experiment::Driver {
+    use vms_lab::experiment::{Driver, Pedals};
+    Driver {
+        samples: vec![
+            Pedals::default(),
+            Pedals {
+                time_s: 15.,
+                steering: 0.001,
+                ..Default::default()
+            },
+        ],
+        steer_scale_deg: 17.,
+        max_brake_nm: 1700.,
+        ..Driver::default()
+    }
+}
+
+#[test]
+fn movies_and_lab_screens_keep_the_same_trace() {
+    let mut t = Harness::new();
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lab/follow.json");
+    let args = Args::parse_from(["VMS-Desktop", "--case", path.to_str().unwrap()]);
+    t.work = Workbench::new(&eframe::CreationContext::_new_kittest(t.ctx.clone()), &args).unwrap();
+    assert!(t.work.setup.active());
+    assert_eq!(t.work.tab, Tab::Lab);
+    let before = t.work.setup.clone();
+    let samples = t.work.run.samples.as_ptr();
+    for section in [Section::World, Section::Computer, Section::Wheel] {
+        t.work.section = section;
+        t.work.rig.details = [true; 3];
+        t.frame(vec![]);
+    }
+    t.key(Key::F11);
+    assert!(t.work.movie.expanded);
+    t.key(Key::Escape);
+    assert!(!t.work.movie.expanded);
+    assert_eq!(before, t.work.setup);
+    assert_eq!(samples, t.work.run.samples.as_ptr());
+    assert!(!t.work.busy());
+}
+
+#[test]
+fn the_first_presented_frame_reaches_the_detail_row_and_returns_to_the_top() {
+    let mut t = Harness::new();
+    let original = t.work.draft.clone();
+    for section in [
+        Section::Vehicle,
+        Section::Experiment,
+        Section::Controls,
+        Section::Batch,
+    ] {
+        t.work.section = section;
+        t.frame(vec![]);
+        for open in [true, false, true, false] {
+            let result = t.click(1411., 82.);
+            let (drawn, target) = t
+                .ctx
+                .data(|d| d.get_temp::<(f32, f32)>(egui::Id::new("inspector-drawn")))
+                .unwrap();
+            assert_eq!(t.work.studio.detail[section as usize], open);
+            assert!(
+                (drawn - target).abs() <= 1.,
+                "{section:?} rendered {drawn}, next {target}, {open}"
+            );
+            if !open {
+                assert!(drawn <= 1.);
+            }
+            if open && section == Section::Vehicle {
+                assert!(drawn > 100.);
+            }
+            assert!(result.platform_output.num_completed_passes <= 2);
+            assert_eq!(t.work.draft, original);
+            assert!(!t.work.busy());
+        }
+    }
+}
+
+#[test]
+fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
+    let mut t = Harness::new();
+    let lab = &mut std::sync::Arc::make_mut(&mut t.work.setup).lab;
+    lab.driver = Some(configured_driver());
+    lab.ecu = Some(Default::default());
+    let original = lab.clone();
+    t.work.lab_changed();
+    assert!(
+        t.work
+            .rig
+            .snapshot(&t.work.setup)
+            .setup
+            .lab
+            .driver
+            .is_none()
+    );
+    t.work.suspend_lab();
+    let saved = t.work.rig.snapshot(&t.work.setup).suspended.unwrap();
+    assert!(saved.driver.is_none() && saved.ecu.is_some());
+    t.work.config.options.backend = Backend::Cpu;
+    t.work.config.samples = [3, 2];
+    t.work.start(&t.ctx, Request::Sweep(t.work.config.clone()));
+    t.finish();
+    let row = t.work.results.as_ref().unwrap().case(0).unwrap();
+    t.work.set_draft(&t.ctx, row, None);
+    t.finish();
+    assert_eq!(t.work.rig.suspended.as_ref(), Some(&original));
+    t.work.restore_search(&t.ctx);
+    t.finish();
+    t.work.resume_lab();
+    assert_eq!(t.work.setup.lab, original);
+    assert!(t.work.selected_preset.is_some());
+}
+
+#[test]
+fn new_files_and_history_return_the_previous_driver_and_protect_unsaved_recordings() {
+    let mut t = Harness::new();
+    t.work.start(&t.ctx, Request::Persist);
+    t.finish();
+    let id = t.work.run.run_id.clone().unwrap();
+    t.work.rig.recordings.put_back(configured_driver(), true);
+    let mut changed = configured_driver();
+    changed.steer_scale_deg = 30.;
+    std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
+    t.work.suspend_lab();
+    t.work.start(&t.ctx, Request::Load(id));
+    t.finish();
+    assert_eq!(t.work.rig.recordings.selected().as_deref(), Some(&changed));
+    assert!(t.work.rig.suspended.is_none());
+    changed.max_brake_nm = 765.;
+    std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
+    t.work
+        .apply_input(&t.ctx, preset(0), None, Default::default());
+    t.finish();
+    assert_eq!(t.work.rig.recordings.selected().as_deref(), Some(&changed));
+    t.work.poll_wheel(&t.ctx, true);
+    assert!(t.work.rig.confirm_close && !t.work.rig.exit_confirmed);
+    t.key(Key::Escape);
+    assert!(!t.work.rig.confirm_close);
+    assert_eq!(t.work.rig.recordings.unsaved(), 1);
 }

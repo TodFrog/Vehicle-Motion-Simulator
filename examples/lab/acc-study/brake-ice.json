@@ -1,0 +1,274 @@
+{
+  "case": {
+    "case_id": "brake-ice",
+    "compute": {
+      "backend": "cpu",
+      "precision": "f64"
+    },
+    "controls": {
+      "brake_nm": 0.0,
+      "front_drive_nm": 0.0,
+      "front_steer_deg": 0.0,
+      "ramp_s": 0.5,
+      "rear_drive_nm": 0.0,
+      "rear_steer_deg": 0.0,
+      "start_s": 0.0
+    },
+    "model": {
+      "id": "full-car-14",
+      "version": "1.2.0"
+    },
+    "road": {
+      "front_distance_m": 5.0,
+      "height_m": 0.0,
+      "kind": "raised_cosine",
+      "length_m": 1.0,
+      "track": "both"
+    },
+    "schema_version": "1.0",
+    "seed": 42,
+    "solver": {
+      "duration_us": 25000000,
+      "method": "ros2w",
+      "step_us": 1000
+    },
+    "speed_kmh": 50.0,
+    "vehicle": {
+      "a_m": 1.18,
+      "b_m": 1.62,
+      "cg_height_m": 0.55,
+      "damper_n_s_per_m": 1930.0,
+      "design": {
+        "driven": "front",
+        "kind": "sedan",
+        "linkage": [
+          "mac_pherson",
+          "multi_link"
+        ],
+        "power": "gasoline",
+        "ride": "balanced"
+      },
+      "front_cornering_stiffness_per_load": 14.0,
+      "longitudinal_stiffness_per_load": 20.0,
+      "mu": 0.15,
+      "pitch_inertia_kg_m2": 2320.0,
+      "preset": "garage@1.0.0",
+      "rear_cornering_stiffness_per_load": 16.0,
+      "roll_inertia_kg_m2": 554.0,
+      "slip_speed_mps": 1.0,
+      "spring_n_per_m": 24900.0,
+      "sprung_mass_kg": 1460.0,
+      "suspension": [
+        {
+          "anti_roll_n_per_m": 14200.0,
+          "bump_gap_m": 0.075,
+          "bump_stop_n_per_m": 200000.0,
+          "compression_high_n_s_per_m": 809.0,
+          "compression_knee_mps": 0.126,
+          "compression_low_n_s_per_m": 1640.0,
+          "rebound_gap_m": 0.085,
+          "rebound_high_n_s_per_m": 1380.0,
+          "rebound_knee_mps": 0.126,
+          "rebound_low_n_s_per_m": 2620.0,
+          "rebound_stop_n_per_m": 200000.0,
+          "spring_n_per_m": 26100.0,
+          "stop_blend_m": 0.02,
+          "stop_damping_s_per_m": 0.3
+        },
+        {
+          "anti_roll_n_per_m": 6610.0,
+          "bump_gap_m": 0.08,
+          "bump_stop_n_per_m": 200000.0,
+          "compression_high_n_s_per_m": 656.0,
+          "compression_knee_mps": 0.141,
+          "compression_low_n_s_per_m": 1330.0,
+          "rebound_gap_m": 0.095,
+          "rebound_high_n_s_per_m": 1120.0,
+          "rebound_knee_mps": 0.141,
+          "rebound_low_n_s_per_m": 2120.0,
+          "rebound_stop_n_per_m": 200000.0,
+          "spring_n_per_m": 23700.0,
+          "stop_blend_m": 0.02,
+          "stop_damping_s_per_m": 0.3
+        }
+      ],
+      "tire": [
+        {
+          "carcass_x_n_per_m": 300000.0,
+          "carcass_y_n_per_m": 150000.0,
+          "curvature_x": 0.0,
+          "curvature_y": -0.5,
+          "damping_x_n_s_per_m": 1000.0,
+          "damping_y_n_s_per_m": 1500.0,
+          "low_speed_mps": 0.01,
+          "nominal_load_n": 4570.0,
+          "peak_load_x": 0.1,
+          "peak_load_y": 0.18,
+          "peak_x": 1.1,
+          "peak_y": 1.05,
+          "relaxation_cap_mps": 20.0,
+          "relaxation_speed_y_s_per_m": 0.0,
+          "rolling_constant": 0.01,
+          "rolling_linear_s_per_m": 0.0,
+          "rolling_quartic_s4_per_m4": 1e-09,
+          "shape_x": 1.6,
+          "shape_y": 1.35,
+          "stiffness_load_x": 0.05,
+          "stiffness_load_y": 0.5,
+          "stiffness_x": 22.0,
+          "stiffness_y": 16.0
+        },
+        {
+          "carcass_x_n_per_m": 300000.0,
+          "carcass_y_n_per_m": 150000.0,
+          "curvature_x": 0.0,
+          "curvature_y": -0.5,
+          "damping_x_n_s_per_m": 1000.0,
+          "damping_y_n_s_per_m": 1500.0,
+          "low_speed_mps": 0.01,
+          "nominal_load_n": 3430.0,
+          "peak_load_x": 0.1,
+          "peak_load_y": 0.18,
+          "peak_x": 1.1,
+          "peak_y": 1.05,
+          "relaxation_cap_mps": 20.0,
+          "relaxation_speed_y_s_per_m": 0.0,
+          "rolling_constant": 0.01,
+          "rolling_linear_s_per_m": 0.0,
+          "rolling_quartic_s4_per_m4": 1e-09,
+          "shape_x": 1.6,
+          "shape_y": 1.35,
+          "stiffness_load_x": 0.05,
+          "stiffness_load_y": 0.5,
+          "stiffness_x": 22.0,
+          "stiffness_y": 18.0
+        }
+      ],
+      "tire_n_per_m": 215000.0,
+      "track_m": 1.6,
+      "unsprung_mass_kg": 43.0,
+      "wheel_radius_m": 0.32,
+      "wheel_spin_inertia_kg_m2": 1.2,
+      "yaw_inertia_kg_m2": 2530.0
+    }
+  },
+  "kind": "vms-lab",
+  "lab": {
+    "ecu": {
+      "deadline_us": 20000,
+      "delay_us": 2000,
+      "period_us": 20000
+    },
+    "world": {
+      "acc": {
+        "gap_gain": 0.2,
+        "max_accel_mps2": 1.5,
+        "max_decel_mps2": 4.0,
+        "max_jerk_mps3": 8.0,
+        "period_us": 20000,
+        "rate_gain": 0.8,
+        "sensor": "front-radar",
+        "set_speed_kmh": 50.0,
+        "speed_gain": 0.4,
+        "standstill_m": 4.0,
+        "time_gap_s": 1.8,
+        "timeout_us": 400000
+      },
+      "seed": 42,
+      "sensors": [
+        {
+          "delay_us": 60000,
+          "horizontal_fov_deg": 60.0,
+          "id": "front-radar",
+          "kind": "radar",
+          "noise": {
+            "angle_deg": 0.3,
+            "miss_probability": 0.0,
+            "range_m": 0.15,
+            "range_rate_mps": 0.1,
+            "range_ratio": 0.0
+          },
+          "period_us": 50000,
+          "pitch_deg": 0.0,
+          "position_m": [
+            2.1,
+            0.0,
+            0.5
+          ],
+          "range_m": 160.0,
+          "vertical_fov_deg": 16.0,
+          "yaw_deg": 0.0
+        },
+        {
+          "delay_us": 80000,
+          "horizontal_fov_deg": 60.0,
+          "id": "front-camera",
+          "kind": "camera",
+          "noise": {
+            "angle_deg": 0.1,
+            "miss_probability": 0.0,
+            "range_m": 0.1,
+            "range_rate_mps": 0.0,
+            "range_ratio": 0.04
+          },
+          "period_us": 40000,
+          "pitch_deg": 0.0,
+          "position_m": [
+            0.472,
+            0.0,
+            1.305
+          ],
+          "range_m": 100.0,
+          "vertical_fov_deg": 36.0,
+          "yaw_deg": 0.0
+        },
+        {
+          "delay_us": 50000,
+          "horizontal_fov_deg": 360.0,
+          "id": "roof-lidar",
+          "kind": "lidar",
+          "noise": {
+            "angle_deg": 0.1,
+            "miss_probability": 0.0,
+            "range_m": 0.03,
+            "range_rate_mps": 0.0,
+            "range_ratio": 0.0
+          },
+          "period_us": 100000,
+          "pitch_deg": 0.0,
+          "position_m": [
+            0.0,
+            0.0,
+            1.55
+          ],
+          "range_m": 100.0,
+          "vertical_fov_deg": 40.0,
+          "yaw_deg": 0.0
+        }
+      ],
+      "traffic": [
+        {
+          "id": "lead",
+          "kind": "sedan",
+          "motion": {
+            "brake": {
+              "decel_mps2": 5.0,
+              "final_speed_kmh": 0.0,
+              "start_s": 3.0
+            },
+            "gap_m": 29.0,
+            "kind": "drive",
+            "lateral_m": 0.0,
+            "speed_kmh": 50.0
+          },
+          "size_m": [
+            4.75,
+            1.84,
+            1.45
+          ]
+        }
+      ]
+    }
+  },
+  "schema_version": "1.0"
+}

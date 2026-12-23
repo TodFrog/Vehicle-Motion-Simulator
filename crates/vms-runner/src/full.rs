@@ -20,6 +20,8 @@ pub use trace::{
 pub const MODEL: &str = "full-car-14@1.0.0";
 pub const EXTENDED: &str = "full-car-14@1.1.0";
 pub const DRIVING: &str = "full-car-14@1.2.0";
+pub const AERO: &str = "full-car-14@1.3.0";
+pub const AERO_SCHEMA: &str = include_str!("../../../examples/full/aero.schema.json");
 pub const DRIVING_SCHEMA: &str = include_str!("../../../examples/full/driving.schema.json");
 const GARAGE: &str = "garage@1.0.0";
 /// Up to 65,536 pairs of SI heights, including round-trip decimals.
@@ -166,13 +168,16 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
         return Err(Error::invalid("/schema_version", "expected 1.0"));
     }
     if r.model.id != "full-car-14"
-        || !matches!(r.model.version.as_str(), "1.0.0" | "1.1.0" | "1.2.0")
+        || !matches!(
+            r.model.version.as_str(),
+            "1.0.0" | "1.1.0" | "1.2.0" | "1.3.0"
+        )
     {
         return Err(Error::new(
             2,
             "UNSUPPORTED_MODEL",
             "validate",
-            format!("supported: {MODEL}, {EXTENDED}, {DRIVING}"),
+            format!("supported: {MODEL}, {EXTENDED}, {DRIVING}, {AERO}"),
         )
         .at("/model"));
     }
@@ -184,7 +189,7 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
     if r.vehicle.preset != preset {
         return Err(Error::invalid("/vehicle/preset", preset));
     }
-    if preset == GARAGE {
+    if preset == GARAGE || r.vehicle.params.aero.is_some() {
         // Skip potentially large profile arrays on this second pass.
         #[derive(Deserialize)]
         struct Fields {
@@ -192,7 +197,14 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
         }
         let fields: Fields = serde_json::from_slice(bytes)
             .map_err(|e| Error::invalid("/vehicle", &e.to_string()))?;
-        require_expanded(&fields.vehicle, &json!(r.vehicle.params), "/vehicle")?;
+        // Serde structs may also accept positional arrays. The public aero
+        // contract uses named values only, even with the sparse sedan preset.
+        if r.vehicle.params.aero.is_some() && !fields.vehicle["aero"].is_object() {
+            return Err(Error::invalid("/vehicle/aero", "expected an object"));
+        }
+        if preset == GARAGE {
+            require_expanded(&fields.vehicle, &json!(r.vehicle.params), "/vehicle")?;
+        }
     }
     match (r.compute.backend.as_str(), r.compute.precision.as_str()) {
         ("cpu", "f64") | ("auto", "auto") => {}
@@ -265,7 +277,9 @@ impl Case {
         self.terrain.as_ref().map(|t| t.table.as_ref())
     }
     pub fn model(&self) -> &'static str {
-        if self.params.design.is_some() || self.input.controls.program.is_some() {
+        if self.params.aero.is_some() {
+            AERO
+        } else if self.params.design.is_some() || self.input.controls.program.is_some() {
             DRIVING
         } else if self.terrain.is_some()
             || self.params.tire.is_some()
@@ -389,6 +403,14 @@ impl Case {
         }
         digest(payload.to_string().as_bytes())
     }
+    fn aero_description(&self) -> Option<Value> {
+        self.params.aero.map(|aero| {
+            json!({
+                "model":"longitudinal_still_air",
+                "factor_kg_per_m":aero.factor_kg_per_m(),
+            })
+        })
+    }
     pub fn describe(&self) -> Value {
         let mut out = json!({"schema_version":"1.0","kind":"plan","status":"planned","case_id":self.case_id,
             "observation":"at_grid_time","model":self.model(),"plan_hash":self.hash(),"input":self.to_json(),"source":null,
@@ -396,6 +418,9 @@ impl Case {
             "backend":"cpu","precision":"f64","reason":"single_run_cpu_reference"});
         if let Some(t) = &self.terrain {
             out["profile"] = t.describe();
+        }
+        if let Some(info) = self.aero_description() {
+            out["aero"] = info;
         }
         if self.model() != MODEL {
             out["tire_model"] = json!(if self.params.tire.is_some() {

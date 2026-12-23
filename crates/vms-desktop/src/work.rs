@@ -13,6 +13,13 @@ use vms_runner::{
     full::{self, Case, Sample},
 };
 
+mod lab;
+pub use lab::{ExperimentTrace, Setup, export_signals, read_input, save_input};
+#[cfg(test)]
+mod tests;
+
+// Kept as a strict single-case API for callers that cannot accept a lab.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn read_case(path: &Path) -> runner::Result<Case> {
     full::parse(&runner::read_file(path, full::CASE_LIMIT)?)
 }
@@ -85,6 +92,7 @@ impl SweepConfig {
 
 #[derive(Clone)]
 pub struct Run {
+    pub experiment: Option<Arc<ExperimentTrace>>,
     pub case: Case,
     pub samples: Vec<Sample>,
     pub run_id: Option<String>,
@@ -94,6 +102,7 @@ impl Run {
     pub fn preview(case: Case) -> runner::Result<Self> {
         let (samples, refinement_limited) = full::preview_with_warning(&case)?;
         Ok(Self {
+            experiment: None,
             case,
             samples,
             run_id: None,
@@ -101,8 +110,12 @@ impl Run {
         })
     }
     pub fn load(root: &Path, id: &str) -> runner::Result<Self> {
+        if id.starts_with("lab-") {
+            return lab::restore(root, id, &mut |_| Decision::Proceed);
+        }
         let (case, samples, refinement_limited) = full::load_trace_with_warning(root, id)?;
         Ok(Self {
+            experiment: None,
             case,
             samples,
             run_id: Some(id.to_owned()),
@@ -147,12 +160,16 @@ impl Job {
         ctx: &egui::Context,
         root: &Path,
         case: Case,
+        setup: Arc<Setup>,
         job: Request,
     ) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let pressure = Arc::new(AtomicBool::new(false));
         let batch = matches!(job, Request::Sweep(_));
+        if batch && setup.active() {
+            return Err("실험 설정을 사용 중에는 여러 조건을 비교할 수 없습니다. 단일 시험을 실행하거나 실험 설정을 초기화하세요.".into());
+        }
         let phase = match &job {
             Request::Preview => "preview",
             Request::Persist => "save",
@@ -176,7 +193,7 @@ impl Job {
         std::thread::Builder::new()
             .name("vms-experiment".into())
             .spawn(move || {
-                let result = run(root, case, job, &mut |p| {
+                let result = run(root, case, setup, job, &mut |p| {
                     if let Ok(mut guard) = progress.lock() {
                         *guard = p;
                     }
@@ -215,15 +232,19 @@ impl Drop for Job {
 fn run(
     root: PathBuf,
     case: Case,
+    setup: Arc<Setup>,
     job: Request,
     notify: &mut dyn FnMut(Progress) -> Decision,
 ) -> runner::Result<Output> {
     let result = match job {
+        Request::Preview if setup.is_session() => lab::simulate(case, setup, None, notify)?,
+        Request::Persist if setup.is_session() => lab::simulate(case, setup, Some(&root), notify)?,
         Request::Preview => Run::preview(case)?,
         Request::Persist => {
             let (receipt, samples) = full::run_with_trace(&root, &case)?;
             let run_id = receipt["run_id"].as_str().map(str::to_owned);
             Run {
+                experiment: None,
                 case,
                 samples,
                 run_id,
@@ -233,6 +254,7 @@ fn run(
                     > 0,
             }
         }
+        Request::Load(id) if id.starts_with("lab-") => lab::restore(&root, &id, notify)?,
         Request::Load(id) => Run::load(&root, &id)?,
         Request::Sweep(spec) => {
             let axes = spec
@@ -278,7 +300,7 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
                 return None;
             }
             let id = d.file_name().into_string().ok()?;
-            if !id.starts_with("run-") && !id.starts_with("req-") {
+            if !id.starts_with("run-") && !id.starts_with("req-") && !id.starts_with("lab-") {
                 return None;
             }
             let path = d.path().join("manifest.json");
@@ -290,16 +312,41 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
         .into_iter()
         .take(100)
         .filter_map(|(_, id, path)| {
-            let doc: serde_json::Value =
-                serde_json::from_slice(&runner::read_file(&path, 24 * 1024 * 1024).ok()?).ok()?;
+            #[derive(serde::Deserialize)]
+            struct Header {
+                model: String,
+                status: String,
+                run_id: String,
+                case_id: Option<String>,
+                kind: Option<String>,
+            }
+            let bytes = runner::read_file(
+                &path,
+                if id.starts_with("lab-") {
+                    1024 * 1024
+                } else {
+                    24 * 1024 * 1024
+                },
+            )
+            .ok()?;
+            let doc: Header = serde_json::from_slice(&bytes).ok()?;
             if !matches!(
-                doc["model"].as_str(),
-                Some(full::MODEL | full::EXTENDED | full::DRIVING)
-            ) || doc["status"] != "succeeded"
+                doc.model.as_str(),
+                full::MODEL | full::EXTENDED | full::DRIVING | full::AERO
+            ) || doc.status != "succeeded"
+                || doc.run_id != id
             {
                 return None;
             }
-            Some((id, doc["case_id"].as_str()?.to_owned()))
+            let title = if id.starts_with("lab-") {
+                if doc.kind.as_deref() != Some("vms-lab-run") {
+                    return None;
+                }
+                lab::recent_title(path.parent()?, &bytes)?
+            } else {
+                doc.case_id?
+            };
+            Some((id, title))
         })
         .take(12)
         .collect()

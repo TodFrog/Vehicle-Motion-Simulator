@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic traffic. The VMS origin is SUMO x=100, y=-4.8, the right lane.
+     departPos is the front bumper: 112.35 = 100 + 10 + 4.7 / 2. -->
+<routes>
+    <vType id="lead_car" length="4.7" width="1.85" height="1.45" maxSpeed="8.333333" sigma="0" speedDev="0" lcStrategic="-1" lcSpeedGain="0" lcKeepRight="0"/>
+    <vType id="tall_car" length="4.7" width="1.9" height="1.7" maxSpeed="14" sigma="0" speedDev="0" lcSpeedGain="0" lcKeepRight="100"/>
+    <vType id="work_truck" length="5.4" width="1.95" height="1.85" maxSpeed="13" sigma="0" speedDev="0"/>
+    <vehicle id="lead" type="lead_car" depart="0" departPos="112.35" departLane="0" departSpeed="max">
+        <route edges="forward"/>
+    </vehicle>
+    <vehicle id="passing" type="tall_car" depart="0" departPos="90" departLane="1" departSpeed="12">
+        <route edges="forward"/>
+    </vehicle>
+    <vehicle id="oncoming" type="work_truck" depart="0" departPos="380" departLane="0" departSpeed="13">
+        <route edges="back"/>
+    </vehicle>
+    <vehicle id="late" type="lead_car" depart="2" departPos="60" departLane="0" departSpeed="8">
+        <route edges="forward"/>
+    </vehicle>
+</routes>

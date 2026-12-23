@@ -15,13 +15,24 @@ struct Globals {
     style: array<vec4<f32>, 12>,  // S_* below, from body.rs
     area: vec4<f32>,    // uneven road: first x, last x, right edge, left edge
     road: vec4<f32>,    // half width between its sides (0 without one), skirt, lip
+    weather: vec4<f32>, // overcast, rain, snowfall, time
+    cover: array<vec4<f32>, 2>,   // left, right: weights of water, snow and ice
+    divide: vec4<f32>,  // first x, step, 0 none / 1 line below / 2 beside the car
+    middle: array<vec4<f32>, 64>, // y between the left and right wheels
+    paint: vec4<f32>,
+    lower: vec4<f32>,   // boxes around the car for reflections: rear, front, half width, height
+    upper: vec4<f32>,
+    other: array<vec4<f32>, 4>,   // other vehicles: x, y, cos yaw, sin yaw
+    extent: array<vec4<f32>, 4>,  // half length, half width, height, ground height; 0 when unused
+    sensor: vec4<f32>,  // origin, range (0 without one)
+    sweep: vec4<f32>,   // yaw, half angle, height of the drawn area; 1 for another, scaled vehicle
 }
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(1) @binding(0) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
 
 const K_SOLID = 0u; const K_BODY = 1u; const K_GROUND = 2u; const K_LEAF = 3u; const K_BUMP = 4u;
-const K_BUILDING = 5u; const K_CABIN = 6u; const K_WHEEL = 7u; const K_PAINT = 8u; const K_ROAD = 9u;
+const K_BUILDING = 5u; const K_CABIN = 6u; const K_WHEEL = 7u; const K_PAINT = 8u; const K_ROAD = 9u; const K_TRACK = 10u;
 const PI = 3.14159265;
 const S_AXLE = 0;    // front, rear, wheel centre height, opening radius
 const S_SIDE = 1;    // side window: front x, slope, rear x, slope
@@ -84,7 +95,14 @@ fn place(v: VertexIn) -> Varying {
         n = normalize(vec3(-h.y * side, 0.0, 1.0));
     } else {
         w = (g.model[v.instance] * vec4(p, 1.0)).xyz;
-        n = (g.model[v.instance] * vec4(n, 0.0)).xyz;
+        let m = g.model[v.instance];
+        if g.sweep.w > 0.5 {
+            // Dividing by the squared scales keeps normals upright under unequal ones.
+            n /= vec3(dot(m[0].xyz, m[0].xyz), dot(m[1].xyz, m[1].xyz), dot(m[2].xyz, m[2].xyz));
+            n = normalize((m * vec4(n, 0.0)).xyz);
+        } else {
+            n = (m * vec4(n, 0.0)).xyz;
+        }
     }
     o.world = w;
     o.normal = n;
@@ -181,11 +199,15 @@ fn fbm(p: vec2<f32>) -> f32 {
 
 // ---------------------------------------------------------------- sky
 
+/// Snow on the surroundings: only where both sides of the road have it.
+fn snowy() -> f32 { return min(g.cover[0].y, g.cover[1].y); }
+
 fn sky_color(d: vec3<f32>) -> vec3<f32> {
     let h = max(d.z, 0.0);
     var c = mix(vec3(0.60, 0.76, 0.93), vec3(0.13, 0.31, 0.66), 1.0 - exp(-h * 3.6));
     c = mix(c, vec3(0.80, 0.87, 0.93), exp(-h * 16.0) * 0.75);
-    return c + vec3(1.0, 0.86, 0.62) * pow(max(dot(d, g.sun.xyz), 0.0), 24.0) * 0.16;
+    c = mix(c, mix(vec3(0.70, 0.73, 0.76), vec3(0.47, 0.51, 0.56), smoothstep(0.0, 0.8, h)), g.weather.x);
+    return c + (1.0 - g.weather.x) * vec3(1.0, 0.86, 0.62) * pow(max(dot(d, g.sun.xyz), 0.0), 24.0) * 0.16;
 }
 
 fn sky(d: vec3<f32>) -> vec3<f32> {
@@ -196,7 +218,7 @@ fn sky(d: vec3<f32>) -> vec3<f32> {
         let body = smoothstep(0.50, 0.78, cover);
         let lit = fbm(q * vec2(0.75, 1.25) + 3.7 + g.sun.xy * 0.12);
         let tone = mix(vec3(1.0, 0.99, 0.97), vec3(0.70, 0.76, 0.84), clamp((lit - 0.45) * 1.8, 0.0, 1.0));
-        c = mix(c, tone, body * 0.85 * smoothstep(0.02, 0.14, d.z));
+        c = mix(c, tone * mix(1.0, 0.72, g.weather.x), body * mix(0.85, 0.5, g.weather.x) * smoothstep(0.02, 0.14, d.z));
     }
     // Two wooded ridges, sampled on the unit circle so they close seamlessly.
     let a = normalize(d.xy + vec2(1e-5, 0.0));
@@ -207,8 +229,10 @@ fn sky(d: vec3<f32>) -> vec3<f32> {
     if e > max(far, near) + px { return c; }
     // Two side projections blended by heading keep the slopes free of streaks and seams.
     let tex = mix(fbm(vec2(a.y, e) * 90.0), fbm(vec2(a.x, e) * 90.0 + 5.0), smoothstep(0.35, 0.65, a.y * a.y));
-    c = mix(c, mix(vec3(0.27, 0.40, 0.50), vec3(0.34, 0.47, 0.55), tex), clamp((far - e) / px + 0.5, 0.0, 1.0));
-    let wood = mix(vec3(0.085, 0.150, 0.105), vec3(0.19, 0.27, 0.165), tex);
+    let hills = mix(vec3(0.27, 0.40, 0.50), vec3(0.34, 0.47, 0.55), tex);
+    c = mix(c, mix(hills, vec3(0.44, 0.49, 0.53), 0.8 * g.weather.x), clamp((far - e) / px + 0.5, 0.0, 1.0));
+    var wood = mix(vec3(0.085, 0.150, 0.105), vec3(0.19, 0.27, 0.165), tex);
+    wood = mix(wood, vec3(0.62, 0.68, 0.75), 0.75 * smoothstep(0.35, 0.6, tex) * snowy());
     c = mix(c, mix(vec3(0.36, 0.46, 0.50), wood, smoothstep(-0.03, 0.075, e) * 0.55 + 0.35), clamp((near - e) / px + 0.5, 0.0, 1.0));
     return c;
 }
@@ -218,7 +242,7 @@ fn reflected(d: vec3<f32>, rough: f32) -> vec3<f32> {
     let w = 0.012 + rough * 0.9;
     var c = sky_color(vec3(d.xy, max(d.z, 0.0)));
     let q = d.xy / (max(d.z, 0.0) + 0.35);
-    c = mix(c, vec3(1.05, 1.06, 1.08), smoothstep(0.40, 0.75, noise(q * 1.7 + 5.0)) * 0.55 * smoothstep(0.05, 0.4, d.z));
+    c = mix(c, vec3(1.05, 1.06, 1.08), (1.0 - g.weather.x) * smoothstep(0.40, 0.75, noise(q * 1.7 + 5.0)) * 0.55 * smoothstep(0.05, 0.4, d.z));
     let a = normalize(d.xy + vec2(1e-5, 0.0));
     let line = 0.075 + 0.05 * noise(a * 9.0);
     c = mix(vec3(0.10, 0.135, 0.10), c, smoothstep(line - w, line + w, d.z));
@@ -228,7 +252,10 @@ fn reflected(d: vec3<f32>, rough: f32) -> vec3<f32> {
 
 fn ambient(n: vec3<f32>) -> vec3<f32> {
     let sky_part = mix(vec3(0.42, 0.46, 0.51), vec3(0.47, 0.57, 0.72), clamp(n.z, 0.0, 1.0));
-    return mix(vec3(0.135, 0.13, 0.12), sky_part, smoothstep(-0.7, 0.75, n.z)) * 0.68;
+    let clear = mix(vec3(0.135, 0.13, 0.12), sky_part, smoothstep(-0.7, 0.75, n.z)) * 0.68;
+    // Clouds spread the light and snow sends it back up.
+    let cloudy = mix(vec3(0.16) + 0.30 * snowy(), vec3(0.62, 0.65, 0.69), smoothstep(-0.7, 0.75, n.z));
+    return mix(clear, cloudy, g.weather.x);
 }
 
 // ---------------------------------------------------------------- lighting
@@ -255,9 +282,12 @@ fn sunlight(p: vec3<f32>, n: vec3<f32>, pixel: vec2<f32>) -> f32 {
     return mix(cascade(p + n * 0.08, 1, 1.6 / 2048.0, turn), 1.0, smoothstep(0.85, 0.98, edge));
 }
 
+/// Blur of the mirror image in water and ice. Paint keeps a sharp one.
+var<private> dull: f32;
+
 struct Surface { color: vec3<f32>, rough: f32, metal: f32, coat: f32, ao: f32, glow: vec3<f32> }
 
-const SUN = vec3<f32>(3.7, 3.35, 2.85);
+fn sun() -> vec3<f32> { return vec3(3.7, 3.35, 2.85) * (1.0 - 0.80 * g.weather.x); }
 
 fn lobe(n: vec3<f32>, v: vec3<f32>, rough: f32) -> f32 {
     let h = normalize(v + g.sun.xyz);
@@ -279,13 +309,13 @@ fn shade(s: Surface, n: vec3<f32>, v: vec3<f32>, lit: f32) -> vec3<f32> {
     let r = reflect(-v, n);
     // Reflections below the horizon see the car's own shaded surroundings.
     let block = mix(1.0, s.ao, 0.7);
-    var c = s.color * (1.0 - s.metal) * (SUN * nl * lit / PI + ambient(n) * s.ao);
+    var c = s.color * (1.0 - s.metal) * (sun() * nl * lit / PI + ambient(n) * s.ao);
     c += f * reflected(r, s.rough * s.rough) * block * mix(1.0, 0.45, s.rough);
-    c += f0 * min(lobe(n, v, s.rough), 24.0) * SUN * lit;
+    c += f0 * min(lobe(n, v, s.rough), 24.0) * sun() * lit;
     if s.coat > 0.0 {
         let fc = (0.045 + 0.955 * grazing) * s.coat;
-        c = c * (1.0 - fc) + fc * reflected(r, 0.0) * block * 1.15;
-        c += s.coat * 0.05 * min(lobe(n, v, 0.09), 90.0) * SUN * lit;
+        c = c * (1.0 - fc) + fc * reflected(r, dull) * block * 1.15;
+        c += s.coat * 0.05 * min(lobe(n, v, 0.09), 90.0) * sun() * lit;
     }
     return c + s.glow;
 }
@@ -297,7 +327,8 @@ fn finish(c: vec3<f32>) -> vec3<f32> {
 
 fn haze(c: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
     let d = distance(p, g.eye.xyz);
-    return mix(c, vec3(0.55, 0.66, 0.75), (1.0 - exp(-max(d - 15.0, 0.0) / 420.0)) * 0.75);
+    let far = mix(420.0, 190.0, max(g.weather.y, g.weather.z));
+    return mix(c, mix(vec3(0.55, 0.66, 0.75), vec3(0.64, 0.68, 0.72), g.weather.x), (1.0 - exp(-max(d - 15.0, 0.0) / far)) * 0.75);
 }
 
 // ---------------------------------------------------------------- car body
@@ -599,10 +630,155 @@ fn pad(q: vec2<f32>, wx: vec2<f32>) -> Surface {
     return s;
 }
 
+// ---------------------------------------------------------------- water, snow and ice
+
+/// Slope that the road condition adds to the surface. Only the lighting sees it, never a height.
+var<private> tilt: vec2<f32>;
+
+fn beside(q: vec2<f32>) -> f32 {
+    if g.divide.z > 1.5 {
+        let d = q - g.car.xy;
+        return -d.x * g.car.w + d.y * g.car.z;
+    }
+    let t = clamp((q.x - g.divide.x) / g.divide.y, 0.0, 255.0);
+    let k = min(u32(t), 254u);
+    let a = g.middle[k / 4u][k % 4u];
+    let b = g.middle[(k + 1u) / 4u][(k + 1u) % 4u];
+    return q.y - mix(a, b, t - f32(k));
+}
+
+/// Weights at a point. A partial weight becomes patches that grow together.
+fn condition(q: vec2<f32>) -> vec3<f32> {
+    var w = g.cover[0].xyz;
+    if g.divide.z > 0.5 {
+        w = mix(g.cover[1].xyz, w, smoothstep(-0.10, 0.10, beside(q) + (noise(q * 5.0) - 0.5) * 0.10));
+    }
+    return patchy(w, q);
+}
+fn patchy(w: vec3<f32>, q: vec2<f32>) -> vec3<f32> {
+    if max(w.x, max(w.y, w.z)) <= 0.0 { return vec3(0.0); }
+    if max(w.x, max(w.y, w.z)) >= 1.0 { return w; }
+    let n = clamp((fbm(q * 0.55 + 4.0) - 0.25) * 2.0, 0.0, 1.0);
+    return clamp((w - n) * 4.0 + w, vec3(0.0), vec3(1.0));
+}
+
+/// Rings of raindrops in standing water.
+fn ripples(q: vec2<f32>) -> vec2<f32> {
+    var sum = vec2(0.0);
+    for (var k = 0; k < 2; k++) {
+        let u = q * 5.0 + f32(k) * 17.3;
+        let cell = floor(u);
+        let t = g.weather.w * 1.7 + hash(cell + 3.0);
+        let turn = floor(t);
+        let at = fract(u) - 0.5 - (vec2(hash(cell + turn), hash(cell - turn + 41.0)) - 0.5) * 0.5;
+        let r = length(at);
+        let age = fract(t);
+        let ring = r - age * 0.42;
+        sum += at / max(r, 0.02) * sin(ring * 60.0) * exp(-ring * ring * 500.0) * (1.0 - age) * smoothstep(0.5, 0.4, r);
+    }
+    return sum;
+}
+
+/// Puts water, snow and ice over a dry surface. `press` is how much a tyre has just cleared.
+fn covered(base: Surface, q: vec2<f32>, wx: vec2<f32>, c: vec3<f32>, press: f32) -> Surface {
+    var s = base;
+    if max(c.x, max(c.y, c.z)) <= 0.0 { return s; }
+    let blur = max(max(wx.x, wx.y), 1e-4);
+    let fine = 1.0 - smoothstep(0.010, 0.060, blur);
+    let paved = 1.0 - smoothstep(0.88, 0.98, base.rough);
+    if c.x > 0.0 {
+        dull = max(dull, 0.30 * c.x);
+        let pool = smoothstep(0.42, 0.72, fbm(q * vec2(0.28, 0.75) + 21.0)) * (1.0 - press) * paved;
+        let film = c.x * (1.0 - 0.6 * press);
+        s.color *= mix(1.0, mix(0.70, 0.46, paved), film);
+        s.rough = mix(s.rough, mix(0.36, 0.08, pool), film * mix(0.2, 1.0, paved));
+        s.coat = max(s.coat, film * mix(0.55, 0.95, pool) * paved);
+        tilt += (vec2(noise(q * 45.0), noise(q * 45.0 + 9.0)) - 0.5) * 0.10 * fine * film * (1.0 - pool);
+        if g.weather.y > 0.0 && blur < 0.05 { tilt += ripples(q) * 0.16 * pool * film * g.weather.y * fine; }
+    }
+    if c.z > 0.0 {
+        dull = max(dull, 0.16 * c.z);
+        let frost = smoothstep(0.40, 0.75, fbm(q * 0.8 + 13.0));
+        let vein = 1.0 - smoothstep(0.0, 0.004 + blur * 0.5, abs(fbm(q * 0.45 + 40.0) - 0.5));
+        var ice = mix(vec3(0.095, 0.165, 0.235), vec3(0.36, 0.46, 0.55), 0.55 * frost);
+        ice = mix(ice, vec3(0.55, 0.67, 0.76), 0.30 * vein * (1.0 - smoothstep(0.03, 0.12, blur)));
+        ice = mix(ice, vec3(0.60, 0.69, 0.76), 0.60 * press);
+        // Grass only gets hoarfrost, so the icy road stands out from its surroundings.
+        ice = mix(mix(s.color, vec3(0.62, 0.69, 0.74), 0.45 + 0.3 * frost), ice, paved);
+        s.color = mix(s.color, ice, mix(0.9, 0.80, paved) * c.z);
+        s.rough = mix(s.rough, mix(0.07, 0.40, max(frost, press)), c.z * paved);
+        s.coat = max(s.coat, c.z * paved * mix(1.0, 0.45, max(frost, press)));
+        tilt += (vec2(noise(q * 2.3), noise(q * 2.3 + 9.0)) - 0.5) * 0.022 * c.z * paved * (1.0 - smoothstep(0.05, 0.3, blur));
+    }
+    if c.y > 0.0 {
+        let drift = fbm(q * vec2(0.5, 0.9) + 2.0);
+        // Earlier traffic wore two shallow lines into the lane of the straight road.
+        let old = exp(-pow((abs(q.y) - 0.8) / 0.20, 2.0)) * (1.0 - g.bump.w) * (0.45 + 0.55 * noise(vec2(q.x * 0.5, q.y * 5.0)));
+        // Thin enough on the road that lane lines and distances stay readable.
+        let deep = c.y * clamp(mix(0.98, 0.86 - 0.24 * smoothstep(0.50, 0.70, drift), paved) - 0.20 * old, 0.0, 1.0);
+        let grain = (noise(q * 90.0) - 0.5) * fine;
+        var snow = vec3(0.77, 0.82, 0.89) * mix(0.80, 1.0, g.weather.x) * (0.90 + 0.16 * drift + 0.10 * grain) * (1.0 - 0.14 * old);
+        snow = mix(snow, vec3(0.40, 0.445, 0.51), press);
+        s.color = mix(s.color, snow, deep);
+        s.rough = mix(s.rough, mix(0.92, 0.55, press), c.y);
+        s.coat *= 1.0 - c.y;
+        tilt += (vec2(noise(q * 7.0), noise(q * 7.0 + 5.0)) - 0.5) * 0.22 * c.y * (1.0 - smoothstep(0.03, 0.15, blur)) * (1.0 - press);
+        tilt += vec2(grain, noise(q * 90.0 + 7.0) * fine - 0.5 * fine) * 0.30 * c.y;
+    }
+    return s;
+}
+
+/// Soft hit of a ray with a box in the frame of a vehicle standing on the road.
+fn box_hit(p: vec3<f32>, r: vec3<f32>, low: vec3<f32>, high: vec3<f32>) -> f32 {
+    let i = 1.0 / (r + vec3(1e-5));
+    let a = (low - p) * i;
+    let b = (high - p) * i;
+    let near = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
+    let far = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+    if far <= max(near, 0.0) { return 0.0; }
+    // Rounded in plan, like a body
+    let m = p + r * 0.5 * (max(near, 0.0) + far) - 0.5 * (low + high);
+    let inside = -box2(m.xy, 0.5 * (high - low).xy, 0.7);
+    return smoothstep(0.0, 0.35, inside) * exp(-max(near, 0.0) * 0.25);
+}
+
+/// Darkens the mirrored sky where a vehicle stands in the way.
+fn mirrored(c: vec3<f32>, s: Surface, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    if s.coat <= 0.02 { return c; }
+    let r = reflect(-v, n);
+    if r.z <= 0.0 { return c; }
+    let d = p.xy - g.car.xy;
+    let q = vec3(d.x * g.car.z + d.y * g.car.w, -d.x * g.car.w + d.y * g.car.z, max(p.z, 0.0));
+    let t = vec3(r.x * g.car.z + r.y * g.car.w, -r.x * g.car.w + r.y * g.car.z, r.z);
+    let a = g.lower;
+    let b = g.upper;
+    var hit = max(box_hit(q, t, vec3(a.x, -a.z, 0.22), vec3(a.y, a.z, a.w)), box_hit(q, t, vec3(b.x, -b.z, 0.5), vec3(b.y, b.z, b.w)));
+    for (var k = 0; k < 4; k++) {
+        let e = g.extent[k];
+        if e.x <= 0.0 { continue; }
+        let o = g.other[k];
+        let w = p.xy - o.xy;
+        let u = vec3(w.x * o.z + w.y * o.w, -w.x * o.w + w.y * o.z, 0.0);
+        let m = vec3(r.x * o.z + r.y * o.w, -r.x * o.w + r.y * o.z, r.z);
+        hit = max(hit, box_hit(u, m, vec3(-e.x, -e.y, 0.22), vec3(e.x, e.y, 0.62 * e.z)));
+    }
+    let f = (0.045 + 0.955 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0)) * s.coat;
+    return mix(c, c * (1.0 - f) * 0.62 + g.paint.rgb * 0.22 * f, hit * mix(1.0, 0.45, s.rough));
+}
+
+fn plain(q: vec2<f32>, wx: vec2<f32>) -> Surface {
+    if g.bump.w > 0.5 { return pad(q, wx); }
+    return road(q, wx);
+}
+
 fn ground(p: vec3<f32>, wx: vec2<f32>) -> Surface {
     let q = p.xy;
-    var s: Surface;
-    if g.bump.w > 0.5 { s = pad(q, wx); } else { s = road(q, wx); }
+    return contact(covered(plain(q, wx), q, wx, condition(q), 0.0), q);
+}
+
+/// Darkens the ground close to the vehicles.
+fn contact(base: Surface, q: vec2<f32>) -> Surface {
+    var s = base;
 
     // Contact shading below the car
     let d = q - g.car.xy;
@@ -615,11 +791,19 @@ fn ground(p: vec3<f32>, wx: vec2<f32>) -> Surface {
         let near = length((c - t) / vec2(0.21, 0.155));
         s.ao *= mix(0.25, 1.0, smoothstep(0.55, 1.45, near));
     }
+    for (var k = 0; k < 4; k++) {
+        let e = g.extent[k];
+        if e.x <= 0.0 { continue; }
+        let o = g.other[k];
+        let w = q - o.xy;
+        let u = vec2(w.x * o.z + w.y * o.w, -w.x * o.w + w.y * o.z);
+        s.ao *= mix(0.16, 1.0, smoothstep(-0.42, 0.50, box2(u, e.xy - vec2(0.12, 0.08), 0.35)));
+    }
     return s;
 }
 
-fn hump(p: vec3<f32>, wx: vec2<f32>, base: Surface) -> Surface {
-    var s = base;
+fn hump(p: vec3<f32>, wx: vec2<f32>) -> Surface {
+    var s = Surface(vec3(0.0), 0.6, 0.0, 0.0, 1.0, vec3(0.0));
     let px = wx.x + wx.y;
     let q = p.xy - vec2(g.bump.x, 0.0);
     let period = 0.80;
@@ -684,7 +868,7 @@ struct Output { @location(0) color: vec4<f32> }
         }
         case K_ROAD: { s = uneven(i.world, wx); }
         case K_BUMP: {
-            s = hump(i.world, wx, ground(i.world, wx));
+            s = contact(covered(hump(i.world, wx), i.world.xy, wx, condition(i.world.xy), 0.0), i.world.xy);
         }
         case K_LEAF: {
             let q = i.local * 6.0;
@@ -695,8 +879,10 @@ struct Output { @location(0) color: vec4<f32> }
             n = normalize(n + (vec3(clump, noise(q.xy * 1.9), noise(q.zy * 2.3)) - 0.5) * 1.1);
             s.color *= 0.25 + 1.5 * clump * clump + 0.35 * clump;
             s.ao = mix(0.55, 1.0, clamp(n.z * 0.5 + 0.5, 0.0, 1.0));
+            let white = snowy() * smoothstep(0.0, 0.7, n.z + 0.4 * (clump - 0.5));
+            s.color = mix(s.color, vec3(0.74, 0.79, 0.86), 0.85 * white);
             // Light passing through the crown
-            s.glow = s.color * vec3(0.28, 0.32, 0.12);
+            s.glow = s.color * vec3(0.28, 0.32, 0.12) * (1.0 - white);
         }
         case K_BUILDING: {
             let along = select(i.local.x, i.local.y, abs(n.x) > 0.5);
@@ -706,6 +892,7 @@ struct Output { @location(0) color: vec4<f32> }
             s.color = mix(s.color * (0.94 + 0.06 * step(0.02, abs(fract(i.local.z / 1.2) - 0.5))), vec3(0.03, 0.045, 0.055), glass);
             s.rough = mix(s.rough, 0.1, glass);
             s.coat = glass;
+            s.color = mix(s.color, vec3(0.77, 0.82, 0.89), snowy() * smoothstep(0.5, 0.9, n.z));
         }
         case K_CABIN: { s.ao = 0.75; if dot(n, v) < 0.0 { n = -n; } }
         case K_WHEEL: {
@@ -713,10 +900,17 @@ struct Output { @location(0) color: vec4<f32> }
             s.ao = mix(0.22, 0.95, smoothstep(-0.02, 0.10, abs(i.local.y))) ;
             if dot(n, v) < 0.0 { n = -n; }
         }
-        default: { if dot(n, v) < 0.0 { n = -n; } }
+        default: {
+            if dot(n, v) < 0.0 { n = -n; }
+            // Roofs and rails beside the road, not the parts of a vehicle.
+            if distance(i.world.xy, g.car.xy) > 4.0 { s.color = mix(s.color, vec3(0.77, 0.82, 0.89), 0.9 * snowy() * smoothstep(0.5, 0.9, n.z)); }
+        }
     }
+    n = normalize(n - vec3(tilt, 0.0));
     let lit = sunlight(i.world, n, i.clip.xy);
-    let c = haze(shade(s, n, v, lit), i.world);
+    var c = shade(s, n, v, lit);
+    if kind == K_GROUND || kind == K_ROAD || kind == K_BUMP { c = mirrored(c, s, i.world, n, v); }
+    c = haze(c, i.world);
     return Output(vec4(finish(c), alpha));
 }
 
@@ -732,7 +926,7 @@ struct Output { @location(0) color: vec4<f32> }
     let f = 0.055 + 0.945 * pow(1.0 - nv, 5.0);
     let r = reflect(-v, n);
     var c = f * reflected(r, 0.0) + vec3(0.004, 0.006, 0.007);
-    c += 0.05 * min(lobe(n, v, 0.06), 90.0) * SUN * sunlight(i.world, n, i.clip.xy);
+    c += 0.05 * min(lobe(n, v, 0.06), 90.0) * sun() * sunlight(i.world, n, i.clip.xy);
     let alpha = clamp(body.tint + f, 0.0, 1.0);
     return Output(vec4(finish(c), alpha) * body.glass);
 }
@@ -746,4 +940,148 @@ struct SkyVarying { @builtin(position) clip: vec4<f32>, @location(0) ndc: vec2<f
 @fragment fn fs_sky(i: SkyVarying) -> Output {
     let d = normalize(g.forward.xyz + g.right.xyz * i.ndc.x + g.up.xyz * i.ndc.y);
     return Output(vec4(finish(sky(d)), 1.0));
+}
+
+// ---------------------------------------------------------------- wheel tracks
+
+/// One piece of a wheel track between two rows: position and distance, then the direction to the
+/// left, half width and time, then contact and the side of the vehicle.
+@vertex fn vs_track(
+    @builtin(vertex_index) index: u32,
+    @location(0) a: vec4<f32>, @location(1) a2: vec4<f32>, @location(2) a3: vec2<f32>,
+    @location(3) b: vec4<f32>, @location(4) b2: vec4<f32>, @location(5) b3: vec2<f32>,
+) -> Varying {
+    var corner = array<vec2<f32>, 6>(vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
+    let c = corner[index];
+    let r = mix(a, b, c.x);
+    let r2 = mix(a2, b2, c.x);
+    // Room beside the tyre for the snow it pushes out.
+    let u = c.y * 1.45;
+    var o: Varying;
+    o.world = vec3(r.xy + r2.xy * r2.z * u, r.z + 0.005);
+    o.normal = vec3(0.0, 0.0, 1.0);
+    o.color = vec4(r2.xy, 0.0, 1.0);
+    o.data = vec4(f32(K_TRACK), min(a3.x, b3.x), a3.y, r2.w);
+    o.local = vec3(u, r.w, r2.z);
+    o.clip = g.view_proj * vec4(o.world, 1.0);
+    return o;
+}
+
+@fragment fn fs_track(i: Varying) -> Output {
+    let wx = fwidth(i.world.xy);
+    let q = i.world.xy;
+    let u = i.local.x;
+    let pu = fwidth(u);
+    let ps = fwidth(i.local.y);
+    let c = patchy(g.cover[select(1, 0, i.data.z > 0.0)].xyz, q);
+    let age = max(g.weather.w - i.data.w, 0.0);
+    // Water runs back, scratches on ice are faint and snow keeps the track.
+    let keep = c.x * exp(-age / 2.5) * 0.85 + c.z * 0.40 + c.y;
+    let inside = clamp((1.0 - abs(u)) / max(pu, 0.08) + 0.5, 0.0, 1.0);
+    let berm = c.y * smoothstep(0.92, 1.10, abs(u)) * smoothstep(1.45, 1.20, abs(u));
+    let alpha = clamp(max(inside * keep, berm * 0.8), 0.0, 1.0) * i.data.y;
+    if alpha < 0.01 { discard; }
+    var s: Surface;
+    if g.bump.z > 0.0 && bump_height(q).x > 0.0 { s = hump(i.world, wx); } else { s = plain(q, wx); }
+    // Blocks of the tread, averaged before they alias
+    let slant = i.local.y / 0.055 + abs(u) * 0.9;
+    let block = mix(smoothstep(0.30, 0.42, abs(fract(slant) - 0.5) * 2.0), 0.7, clamp(ps / 0.03, 0.0, 1.0));
+    let rib = mix(smoothstep(0.10, 0.22, abs(fract(u * 2.0 + 0.25) - 0.5) * 2.0), 0.8, clamp(pu / 0.3, 0.0, 1.0));
+    let press = inside * mix(0.55, 1.0, block * rib);
+    s = contact(covered(s, q, wx, c, press), q);
+    // The walls of the track catch the light.
+    let wall = c.y * (smoothstep(0.70, 0.95, abs(u)) - 1.6 * smoothstep(1.02, 1.25, abs(u))) * sign(u) * 0.75;
+    let n = normalize(vec3(0.0, 0.0, 1.0) - vec3(i.color.xy * wall + tilt, 0.0));
+    let v = normalize(g.eye.xyz - i.world);
+    s.ao *= 1.0 - 0.22 * inside * c.y;
+    var color = shade(s, n, v, sunlight(i.world, n, i.clip.xy));
+    color = haze(mirrored(color, s, i.world, n, v), i.world);
+    return Output(vec4(finish(color), 1.0) * alpha);
+}
+
+// ---------------------------------------------------------------- falling rain and snow
+
+/// A function of the simulation time only, so a paused or repeated moment looks the same.
+@fragment fn fs_fall(i: SkyVarying) -> Output {
+    let aspect = length(g.right.xyz) / length(g.up.xyz);
+    let p = vec2(i.ndc.x * aspect, i.ndc.y);
+    let px = fwidth(p.y);
+    let t = g.weather.w;
+    // Looking straight down, drops come towards the camera instead of crossing the view.
+    let level = 1.0 - smoothstep(0.75, 0.98, abs(g.forward.z));
+    var sum = 0.0;
+    if g.weather.y > 0.0 {
+        for (var k = 0; k < 3; k++) {
+            let f = f32(k);
+            let size = 9.0 + 8.0 * f;
+            let u = vec2(p.x + p.y * 0.07, p.y) * size + vec2(f * 13.7, 0.0);
+            let column = floor(u.x * 2.0);
+            let y = u.y * 0.16 + t * (3.1 + 0.6 * hash(vec2(column, f))) + hash(vec2(column, f + 5.0)) * 9.0;
+            let drop = hash(vec2(column, floor(y) + f * 31.0));
+            let x = fract(u.x * 2.0) - 0.2 - 0.6 * hash(vec2(column + 7.0, floor(y)));
+            let wide = max(0.018, 0.9 * px * size * 2.0);
+            let part = fract(y);
+            sum += step(0.45, drop) * smoothstep(wide, 0.0, abs(x)) * smoothstep(0.05, 0.35, part) * smoothstep(0.60, 0.50, part) * (0.26 - 0.05 * f);
+        }
+        sum *= g.weather.y * mix(0.25, 1.0, level);
+    }
+    if g.weather.z > 0.0 {
+        var flakes = 0.0;
+        for (var k = 0; k < 4; k++) {
+            let f = f32(k);
+            let size = 3.5 + 3.2 * f;
+            let fall = t * (1.25 + 0.2 * f) * mix(0.25, 1.0, level);
+            let u = vec2(p.x + 0.10 * sin(t * 0.9 + f * 2.0 + p.y), p.y) * size + vec2(f * 9.1 + t * 0.35, fall);
+            let cell = floor(u);
+            let at = fract(u) - 0.25 - 0.5 * vec2(hash(cell + f * 17.0), hash(cell + f * 29.0 + 3.0));
+            let r = max(0.045 + 0.045 * hash(cell + 11.0), 1.2 * px * size);
+            flakes += step(0.35, hash(cell + f * 7.0 + 23.0)) * smoothstep(r, r * 0.35, length(at)) * (0.75 - 0.12 * f);
+        }
+        sum = max(sum, flakes * g.weather.z);
+    }
+    let alpha = clamp(sum, 0.0, 0.85);
+    return Output(vec4(vec3(0.90, 0.93, 0.96) * alpha, alpha));
+}
+
+// ---------------------------------------------------------------- sensor
+
+struct Beam { @builtin(position) clip: vec4<f32>, @location(0) at: vec3<f32> }
+const FAN = 64u;
+
+/// Area in front of the sensor on the ground, then a dot at its origin.
+@vertex fn vs_sensor(@builtin(vertex_index) index: u32) -> Beam {
+    let o = g.sensor;
+    var b: Beam;
+    if index < FAN * 3u {
+        let k = index % 3u;
+        let part = (f32(index / 3u) + f32(k == 2u)) / f32(FAN) * 2.0 - 1.0;
+        let r = select(o.w, 0.0, k == 0u);
+        let a = g.sweep.x + part * g.sweep.y;
+        b.at = vec3(r, part, 0.0);
+        b.clip = g.view_proj * vec4(o.xy + vec2(cos(a), sin(a)) * r, g.sweep.z, 1.0);
+        return b;
+    }
+    var corner = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
+    let c = corner[index - FAN * 3u];
+    let size = 0.007 * distance(o.xyz, g.eye.xyz) * length(g.up.xyz) / 0.24;
+    b.at = vec3(c, 1.0);
+    b.clip = g.view_proj * vec4(o.xyz + (normalize(g.right.xyz) * c.x + normalize(g.up.xyz) * c.y) * size, 1.0);
+    // In front of the body that surrounds the sensor
+    b.clip.z = b.clip.w * 0.999;
+    return b;
+}
+@fragment fn fs_sensor(b: Beam) -> Output {
+    let r = b.at.x;
+    let part = b.at.y;
+    let pr = max(fwidth(r), 1e-4);
+    let pa = max(fwidth(part), 1e-5);
+    if b.at.z > 0.5 {
+        let d = length(b.at.xy);
+        let a = smoothstep(1.0, 0.8, d);
+        return Output(vec4(mix(vec3(0.0, 0.75, 0.62), vec3(1.0), smoothstep(0.55, 0.40, d)) * a, a));
+    }
+    let limit = max(smoothstep(2.0 * pr, pr, g.sensor.w - r), smoothstep(2.5 * pa, pa, 1.0 - abs(part)) * f32(g.sweep.y < 3.14));
+    let ring = repeated(r, 10.0, 0.04, pr) * step(5.0, r);
+    let a = clamp(max(0.15, max(0.85 * limit, 0.45 * ring)), 0.0, 1.0);
+    return Output(vec4(vec3(0.0, 0.72, 0.60) * a, a));
 }

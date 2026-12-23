@@ -6,28 +6,33 @@ from io import BytesIO
 import json
 import math
 from pathlib import Path, PureWindowsPath
+import posixpath
 import re
 import stat
 import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-from package_windows import (ADVANCED_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
+from package_windows import (ADVANCED_BENCHMARK, AERO_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
                              DRIVING_BENCHMARK, check_driving_benchmark,
-                             MEX_MEMBER, MODEL_MEMBER, SIMULINK_BENCHMARK, VERSION,
-                             check_benchmark, check_example_receipts, check_pe, check_simulink_benchmark, require)
+                             MEX_MEMBER, MODEL_MEMBER, PYTHON_FILES, SIMULINK_BENCHMARK, VERSION,
+                             check_aero_benchmark, check_benchmark, check_example_receipts, check_pe,
+                             check_simulink_benchmark, require)
 
 
 SUMS = "SHA256SUMS.txt"
 NOTICE_INDEX = "notices/dependencies.txt"
 DRIVING_EXAMPLE = "examples/full/driving.json"
 DRIVING_MODEL = "full-car-14@1.2.0"
+AERO_MODEL = "full-car-14@1.3.0"
+LAB_EXAMPLE = "examples/lab/follow.json"
 RUST_FILES = {"notices/rust/COPYRIGHT-library.html", *(f"notices/rust/licenses/{name}.txt"
               for name in ("MIT", "Apache-2.0", "Unicode-3.0"))}
-PAYLOAD = {"vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, "START_HERE.md", MEX_MEMBER, *DOCS,
+PAYLOAD = {"vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, "START_HERE.md", MEX_MEMBER, *DOCS, *PYTHON_FILES,
            *(f"examples/{family}/{name}" for family, names in EXAMPLES.items() for name in names),
            *(f"exchange/{name}" for name in (FMU_NAME, "quarter-1.4.xodr", "quarter-1.6.xodr")),
            "sample/quarter-bump.csv", "sample/summary.json", "sample/full-bump.csv",
@@ -108,6 +113,24 @@ def check_simulink(archive):
         require(functions == ["vms_vehicle_sfun"], f"Expected the packaged S-function: {name}")
 
 
+def check_manual_links(archive, names):
+    """Check inline local Markdown links in the included manuals without network access."""
+    count = 0
+    for source in (*DOCS, "START_HERE.md"):
+        if not source.endswith(".md"):
+            continue
+        text = archive.read(source).decode("utf-8-sig")
+        for href in re.findall(r"\]\(([^)\n]+)\)", text):
+            url = urlsplit(href)
+            if url.scheme in ("https", "http", "mailto") or not url.path:
+                continue
+            dest = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
+            require(dest in names or any(f.startswith(dest + "/") for f in names),
+                    f"Broken manual link in {source}: {href}")
+            count += 1
+    return count
+
+
 def unpack(path, root):
     with path.open("rb") as stream:
         kit_hash = file_digest(stream, "sha256").hexdigest()
@@ -132,7 +155,9 @@ def unpack(path, root):
             for name in ("vms.exe", "VMS-Desktop.exe", COMPONENTS_MEMBER, MEX_MEMBER):
                 check_pe(archive.read(name), name)
             check_simulink(archive)
+            local_links = check_manual_links(archive, names)
             check_benchmark(archive.read(ADVANCED_BENCHMARK), checksums["vms.exe"])
+            check_aero_benchmark(archive.read(AERO_BENCHMARK), checksums["vms.exe"])
             check_simulink_benchmark(archive.read(SIMULINK_BENCHMARK), checksums["vms.exe"],
                                      checksums[MEX_MEMBER], checksums[MODEL_MEMBER])
             check_example_receipts(archive.read(ADVANCED_BENCHMARK), archive.read(SIMULINK_BENCHMARK),
@@ -142,7 +167,8 @@ def unpack(path, root):
                 require(members(fmu) == {"modelDescription.xml", dll}, "Unexpected FMU payload")
                 check_pe(fmu.read(dll), dll)
             archive.extractall(root)
-    return {"sha256": kit_hash, "files": len(names), "upstream_packages": package_count, "notices": len(notices)}
+    return {"sha256": kit_hash, "files": len(names), "upstream_packages": package_count,
+            "notices": len(notices), "local_manual_links": local_links}
 
 
 def smoke_components(root):
@@ -212,8 +238,26 @@ def smoke_fit(root, invoke):
             and driving_fit["case"]["model"] == DRIVING_MODEL
             and driving["plan_hash"] == driving_fit["case"]["plan_hash"],
             "Fitted driving case did not reproduce its plan")
+    input_aero = "examples/full/aero.json"
+    fitted_aero = "fitted-aero.json"
+    aero_expected = json.loads((root / input_aero).read_bytes())
+    require(aero_expected["vehicle"]["aero"] and aero_expected["controls"]["program"],
+            "Aero fixture must include explicit drag and control settings")
+    aero_fit = fit("damper", "damper.csv", "--calibration-repeats", "1,2", "--validation-repeats", "3",
+                   "--axle", "front", "--motion-ratio", "0.8", "--template", input_aero,
+                   "--out-case", fitted_aero)
+    aero_expected["vehicle"]["suspension"][0].update(aero_fit["wheel"])
+    require(json.loads((root / fitted_aero).read_bytes()) == aero_expected
+            and aero_fit["case"]["model"] == AERO_MODEL
+            and aero_fit["wheel_force_max_relative_difference"] < 1e-9,
+            "Aero fit changed settings outside the front damper")
+    aero = invoke("run", fitted_aero, "--plan-hash", aero_fit["case"]["plan_hash"])
+    require(aero["status"] == "succeeded" and aero["samples"] == 5001
+            and aero["plan_hash"] == aero_fit["case"]["plan_hash"],
+            "Fitted aero case did not reproduce its plan")
     return {"synthetic": True, "samples": trial["samples"], "plan_hash": trial["plan_hash"],
-            "driving": {"samples": driving["samples"], "plan_hash": driving["plan_hash"]}}
+            "driving": {"samples": driving["samples"], "plan_hash": driving["plan_hash"]},
+            "aero": {"samples": aero["samples"], "plan_hash": aero["plan_hash"]}}
 
 
 def smoke_catalog(root, invoke):
@@ -255,10 +299,95 @@ def smoke_catalog(root, invoke):
             "run_id": run["run_id"], "samples": run["samples"], "plan_hash": run["plan_hash"]}
 
 
+def smoke_aero(root, invoke):
+    name = "created-aero.json"
+    values = {"cd": 0.43, "front_area_m2": 2.73, "density_kg_m3": 1.18}
+    made = invoke("create", "--scenario", "cruise-flat", "--vehicle", "suv", "--aero", "on",
+                  "--cd", "0.43", "--front-area-m2", "2.73", "--density-kg-m3", "1.18",
+                  "--duration-s", "2.4", "--out", name)
+    case = json.loads((root / name).read_bytes())
+    planned = invoke("plan", name)
+    require(made["status"] == "created" and planned["status"] == "planned"
+            and made["model"] == planned["model"] == AERO_MODEL
+            and made["summary"]["aero"] == case["vehicle"]["aero"] == planned["input"]["vehicle"]["aero"] == values
+            and planned["aero"]["model"] == "longitudinal_still_air"
+            and math.isclose(planned["aero"]["factor_kg_per_m"],
+                             0.5 * values["cd"] * values["front_area_m2"] * values["density_kg_m3"])
+            and planned["plan_hash"] == made["plan_hash"], "Aero create and plan differ")
+    trial = invoke("run", name, "--plan-hash", planned["plan_hash"])
+    result = invoke("result", trial["run_id"])
+    require(trial["status"] == result["status"] == "succeeded" and result["model"] == AERO_MODEL
+            and trial["samples"] == result["samples"] == 2401
+            and trial["plan_hash"] == result["plan_hash"] == planned["plan_hash"],
+            "Aero plan did not produce a verified CPU run")
+    return {"plan_hash": trial["plan_hash"], "run_id": trial["run_id"], "samples": result["samples"]}
+
+
+def smoke_lab(root, invoke, command):
+    sample = invoke("lab", LAB_EXAMPLE, "--check")
+    require(sample["status"] == "valid" and sample["summary"]["traffic"] == ["lead"]
+            and sample["summary"]["sensors"] == ["front-radar"] and sample["summary"]["acc"] is True,
+            "Unexpected packaged lab example")
+    name = "created-lab.json"
+    made = invoke("lab-init", DRIVING_EXAMPLE, "--scene", "follow", "--acc", "--out", name)
+    checked = invoke("lab", name, "--check")
+    run = invoke("lab", name, "--runs-dir", "lab-runs")
+    stored = invoke("lab", run["run_dir"], "--check")
+    require(made["kind"] == "lab-init" and made["status"] == "created" and checked["status"] == "valid"
+            and run["status"] == "succeeded" and stored["status"] == "intact"
+            and made["summary"] == checked["summary"] == run["summary"] == stored["summary"]
+            and run["backend"] == "cpu" and run["precision"] == "f64"
+            and run["stats"]["computations"] > 0 and run["stats"]["detections"] > 0,
+            "Lab initialization, simulation or verification failed")
+    # Alter only the isolated smoke run to exercise the integrity failure path.
+    with (root / run["run_dir"] / "signals.csv").open("ab") as signals:
+        signals.write(b"\n")
+    bad = command("lab", run["run_dir"], "--check")
+    require(bad.returncode != 0 and json.loads(bad.stdout)["error"]["code"] == "INTEGRITY_ERROR",
+            "Lab check accepted altered signals")
+    return {"samples": run["summary"]["samples"], "detections": run["stats"]["detections"],
+            "session_sha256": stored["summary"]["session_sha256"], "altered_run_rejected": True}
+
+
+def smoke_python(root):
+    # Explicitly use the archived module; no installed third-party adapter is needed.
+    script = """
+from pathlib import Path
+import sys
+from dataclasses import replace
+sys.path.insert(0, "tools/python")
+from vmslink import Row, Traffic
+from vmslink.traffic import Origin
+row = Row("lead", "sedan", 16.0, 0.0, 0.0, 0.0, 8.0, 0.0, 4.7, 1.8, 1.5)
+frames = [{"lead": replace(row, x_m=row.x_m + k * 0.8)} for k in range(11)]
+Traffic(100000, frames, Origin(), {"tool": "kit", "tool_version": "1", "data_origin": "synthetic"}).write(
+    Path("python-lead.csv"))
+"""
+    def python(*args):
+        proc = subprocess.run([sys.executable, "-B", "-I", "-X", "utf8", *args], cwd=root,
+                              capture_output=True, timeout=120)
+        require(proc.returncode == 0, f"Packaged Python workflow failed: "
+                f"{proc.stderr.decode('utf-8', errors='replace')[:800]}")
+        return proc.stdout
+
+    python("-c", script)
+    output = python("tools/python/examples/lab_traffic.py", "--vms", root / "vms.exe",
+                    "--traffic", "python-lead.csv", "--out", "python-lab.json",
+                    "--runs-dir", "python-lab-runs", "--acc")
+    report = json.loads(output)
+    require(report["stored"] == "intact" and report["stats"]["detections"] > 0
+            and report["stats"]["computations"] > 0,
+            "Packaged Python example did not replay the synthetic traffic")
+    return {"stored": report["stored"], "detections": report["stats"]["detections"]}
+
+
 def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
-    def invoke(*args):
-        proc = subprocess.run([root / "vms.exe", *args, "--json"], cwd=root,
+    def command(*args):
+        return subprocess.run([root / "vms.exe", *args, "--json"], cwd=root,
                               capture_output=True, timeout=100)
+
+    def invoke(*args):
+        proc = command(*args)
         require(proc.returncode == 0, f"{args[0]} exited with {proc.returncode}: "
                 f"{(proc.stdout + proc.stderr).decode('utf-8', errors='replace').strip()}")
         return json.loads(proc.stdout)
@@ -271,12 +400,17 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
     report["cli_sha256"] = digest(root / "vms.exe")
     report["desktop_sha256"] = digest(root / "VMS-Desktop.exe")
     check_benchmark((root / ADVANCED_BENCHMARK).read_bytes(), report["cli_sha256"])
+    check_aero_benchmark((root / AERO_BENCHMARK).read_bytes(), report["cli_sha256"])
+    report["aero_receipt_matches"] = True
     report["matches_measured_cli"] = True
     check_simulink_benchmark((root / SIMULINK_BENCHMARK).read_bytes(), report["cli_sha256"],
                              digest(root / MEX_MEMBER), digest(root / MODEL_MEMBER))
     report["simulink_receipt_matches"] = True
     report["components"] = smoke_components(root)
     report["catalog"] = smoke_catalog(root, invoke)
+    report["aero"] = smoke_aero(root, invoke)
+    report["lab"] = smoke_lab(root, invoke, command)
+    report["python"] = smoke_python(root)
     if use_fit:
         report["fit"] = smoke_fit(root, invoke)
     # The packaged examples must round-trip as cases even when the source
@@ -426,6 +560,44 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
         report["desktop"] = replay("full", capture)
         report["advanced_desktop"] = replay("advanced", root / "profile-smoke.png")
         report["driving_desktop"] = replay("catalog", root / "driving-smoke.png")
+        report["lab_desktop"] = capture_desktop(root / "lab-smoke.png", "--case", LAB_EXAMPLE,
+                                                "--tab", "lab", "--panel", "world")
+
+        def compare_lab(key, source, panel):
+            cli = invoke("lab", source)
+            expected = Path(cli["run_dir"])
+            if not expected.is_absolute():
+                expected = root / expected
+            before = set((root / "runs").glob("lab-*/manifest.json"))
+            frame = capture_desktop(root / f"{key}-app.png", "--case", source, "--tab", "lab",
+                                    "--panel", panel, "--exercise", "run")
+            added = set((root / "runs").glob("lab-*/manifest.json")) - before
+            require(len(added) == 1, f"Expected one desktop session for {key}")
+            actual = added.pop().parent
+            for path in (expected, actual):
+                require(invoke("lab", str(path), "--check")["status"] == "intact",
+                        f"Failed to verify session {path.name}")
+            manifests = [json.loads((p / "manifest.json").read_bytes()) for p in (expected, actual)]
+            stats = [json.loads((p / "stats.json").read_bytes()) for p in (expected, actual)]
+            # Wall-clock timings legitimately differ across profiles. Keep all simulated
+            # deadlines, control decisions and sensor frame hashes in the comparison.
+            for record, result in zip(manifests, stats):
+                del record["run_id"], record["stats_sha256"], result["timing"]
+            require(manifests[0] == manifests[1] and stats[0] == stats[1],
+                    f"Desktop session and CLI differ for {key}")
+            return {"matches_cli": True, "frame": frame, "samples": manifests[0]["samples"],
+                    "signals_sha256": manifests[0]["signals_sha256"],
+                    "frames_sha256": manifests[0]["frames_sha256"], "stats": stats[0]["stats"]}
+
+        invoke("create", "--vehicle", "suv", "--scenario", "bump-both", "--speed-kmh", "50",
+               "--duration-s", "25", "--aero", "on", "--out", "my-suv.json")
+        invoke("lab-init", "my-suv.json", "--scene", "brake", "--acc", "--sensors", "3",
+               "--ecu-period-us", "20000", "--delay-us", "2000", "--out", "my-lab.json")
+        report["lab_replays"] = {
+            "follow": compare_lab("follow", LAB_EXAMPLE, "world"),
+            "brake": compare_lab("brake", "my-lab.json", "computer"),
+        }
+
         # Run both binaries independently. The GUI may use a different build profile.
         # Verify the complete time series and input identity, not a plot of a CLI trace.
         def compare_run(key, cli_run_id, *arguments):

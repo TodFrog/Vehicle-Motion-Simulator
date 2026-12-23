@@ -114,7 +114,7 @@ impl Packet {
             f64::from(p.tire.is_some()),
             f64::from(p.suspension.is_some()),
             f64::from(c.program.is_some()),
-            0.,
+            p.aero.map_or(0., vms_vehicle::Aero::factor_kg_per_m),
         ];
         if rows
             .iter()

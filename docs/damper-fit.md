@@ -18,6 +18,8 @@ target/release/vms.exe create --scenario lane-double --vehicle suv --ride firm -
 python tools/fit_damper.py my-damper.csv --calibration-repeats 1,2 --validation-repeats 3 --motion-ratio 0.8 --axle front --template suv.json --out-case suv-front.json
 ```
 
+공기 저항을 켠 1.3.0 입력도 쓸 수 있다. `examples/full/aero.json` 또는 위 차량 생성 명령에 `--aero on`을 추가해 만든 파일을 템플릿으로 지정한다. 보정 후에도 `vehicle.aero`의 항력계수, 전면 투영면적, 공기 밀도를 그대로 사용한다.
+
 뒤축은 앞축 결과를 템플릿으로 삼아 한 번 더 실행한다.
 
 ```powershell
@@ -32,7 +34,7 @@ python tools/fit_damper.py rear-damper.csv --calibration-repeats 1,2 --validatio
 | `--validation-repeats` | 오차 확인에만 쓰는 회차. 계수에 영향을 주지 않는다 |
 | `--motion-ratio` | 댐퍼 속도 / 바퀴 상하 속도. 0.1에서 2까지 |
 | `--axle` | `front` 또는 `rear` |
-| `--template` | `vehicle.suspension`이 앞뒤 두 항목으로 적힌 `full-car-14@1.1.0` 또는 `full-car-14@1.2.0` JSON. 다른 버전은 거부한다 |
+| `--template` | `vehicle.suspension`이 앞뒤 두 항목으로 적힌 `full-car-14@1.1.0`, `full-car-14@1.2.0`, `full-car-14@1.3.0` JSON |
 | `--out-case` | 새로 만들 JSON. 이미 있는 파일이면 거부한다 |
 | `--bench`, `--vms` | 두 프로그램의 위치를 직접 지정할 때만 쓴다 |
 

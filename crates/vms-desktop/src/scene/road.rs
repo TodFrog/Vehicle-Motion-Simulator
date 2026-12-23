@@ -59,7 +59,7 @@ pub struct Road {
 }
 
 /// Position of a wheel exactly as in the vehicle model.
-fn wheel(params: &Params, sample: &Sample, i: usize) -> [f64; 2] {
+pub fn wheel(params: &Params, sample: &Sample, i: usize) -> [f64; 2] {
     let s = &sample.state;
     let (sin, cos) = s[idx::YAW].sin_cos();
     let x = if i < 2 { params.a_m } else { -params.b_m };

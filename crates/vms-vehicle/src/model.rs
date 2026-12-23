@@ -507,6 +507,10 @@ fn evaluate(
     let unsprung_px = unsprung * (vx - lever * q);
     let unsprung_py = unsprung * (vy + lever * p) + offset * r;
     let couple = unsprung * lever;
+    // Applied through the sprung CG, so there is no direct pitch moment.
+    if let Some(aero) = v.aero {
+        fx += aero.drag_force_n(vx);
+    }
     let bx = fx + r * (v.sprung_mass_kg * vy + unsprung_py);
     let bq = pitch_moment - lever * r * unsprung_py;
     let pitch_inertia = v.pitch_inertia_kg_m2 + couple * lever;

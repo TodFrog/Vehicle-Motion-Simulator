@@ -6,7 +6,7 @@
 //! to another choice.
 
 use crate::powertrain::Powertrain;
-use crate::{GRAVITY, Params, Suspension, Tire};
+use crate::{Aero, GRAVITY, Params, Suspension, Tire};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -104,6 +104,23 @@ struct Class {
 }
 
 impl VehicleKind {
+    /// Synthetic suggestions, independent of Design::params() for replay.
+    pub const fn aero(self) -> Aero {
+        let [cd, front_area_m2] = match self {
+            Self::Sedan => [0.28, 2.20],
+            Self::Suv => [0.34, 2.65],
+            Self::Hatchback => [0.32, 2.15],
+            Self::Sport => [0.30, 2.00],
+            Self::Minivan => [0.35, 2.95],
+            Self::Pickup => [0.40, 3.00],
+        };
+        Aero {
+            cd,
+            front_area_m2,
+            density_kg_m3: 1.225,
+        }
+    }
+
     pub const fn size(self) -> Size {
         let [
             length_m,
@@ -498,9 +515,17 @@ macro_rules! car_fields {
         /// kept, any other value comes from `new`. `old` must be the
         /// parameters that `edited` started from.
         pub fn rebase(old: &Params, edited: &Params, new: &Params) -> Params {
-            let Params { design, tire: _, suspension: _, $($f: _),+ } = *new;
+            let Params { design, aero: _, tire: _, suspension: _, $($f: _),+ } = *new;
             Params {
                 design,
+                aero: match (old.aero, edited.aero, new.aero) {
+                    (Some(o), Some(e), Some(n)) => Some(Aero {
+                        cd: pick(&o.cd, &e.cd, &n.cd),
+                        front_area_m2: pick(&o.front_area_m2, &e.front_area_m2, &n.front_area_m2),
+                        density_kg_m3: pick(&o.density_kg_m3, &e.density_kg_m3, &n.density_kg_m3),
+                    }),
+                    _ => pick(&old.aero, &edited.aero, &new.aero),
+                },
                 tire: axles(&old.tire, &edited.tire, &new.tire, merge_tire),
                 suspension: axles(
                     &old.suspension, &edited.suspension, &new.suspension, merge_suspension,
@@ -516,6 +541,15 @@ macro_rules! car_fields {
             $(if base.$f != edited.$f {
                 out.push(stringify!($f));
             })+
+            match (base.aero, edited.aero) {
+                (Some(a), Some(b)) => {
+                    if a.cd != b.cd { out.push("aero/cd"); }
+                    if a.front_area_m2 != b.front_area_m2 { out.push("aero/front_area_m2"); }
+                    if a.density_kg_m3 != b.density_kg_m3 { out.push("aero/density_kg_m3"); }
+                }
+                (None, None) => {}
+                _ => out.push("aero"),
+            }
             match (&base.tire, &edited.tire) {
                 (Some(a), Some(b)) => edited_tire(a, b, &mut out),
                 (None, None) => {}

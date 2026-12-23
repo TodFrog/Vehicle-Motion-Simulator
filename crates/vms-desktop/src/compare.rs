@@ -78,6 +78,8 @@ struct Key {
     count: usize,
     run_id: Option<String>,
     case: Case,
+    // Keep the experiment alive so an allocator cannot reuse its address.
+    setup: Option<Arc<crate::work::Setup>>,
 }
 impl Key {
     fn new(run: &Run) -> Self {
@@ -86,6 +88,7 @@ impl Key {
             count: run.samples.len(),
             run_id: run.run_id.clone(),
             case: run.case.clone(),
+            setup: run.experiment.as_ref().map(|e| Arc::clone(&e.setup)),
         }
     }
     fn matches(&self, run: &Run) -> bool {
@@ -93,6 +96,11 @@ impl Key {
         self.address == run.samples.as_ptr() as usize
             && self.count == run.samples.len()
             && self.run_id == run.run_id
+            && match (&self.setup, &run.experiment) {
+                (Some(setup), Some(trace)) => Arc::ptr_eq(setup, &trace.setup),
+                (None, None) => true,
+                _ => false,
+            }
             && match (&a.terrain, &b.terrain) {
                 (Some(x), Some(y)) => Arc::ptr_eq(x, y),
                 (None, None) => true,
@@ -205,7 +213,7 @@ struct Comparison {
 }
 impl Comparison {
     fn new(base: &Run, now: &Run) -> Self {
-        let (relation, headline) = relate(&base.case, &now.case);
+        let (relation, headline) = relate_runs(base, now);
         let (a, b) = (Trace::new(base), Trace::new(now));
         let grid = base.case.step_us == now.case.step_us && a.key.count == b.key.count;
         let gaps = grid.then(|| {
@@ -325,7 +333,12 @@ fn vehicle_changes(a: &Params, b: &Params, out: &mut Vec<String>) {
     }
     // What is left once a's manual edits are carried over to b's choices.
     let expected = catalog::rebase(&base(a), a, &base(b));
-    match catalog::edited_fields(&expected, b).as_slice() {
+    let mut fields = catalog::edited_fields(&expected, b);
+    if fields.iter().any(|k| k.starts_with("aero")) {
+        out.push("공기 저항".into());
+        fields.retain(|k| !k.starts_with("aero"));
+    }
+    match fields.as_slice() {
         [] => {}
         ["damper_n_s_per_m"] => out.push("감쇠계수".into()),
         ["spring_n_per_m"] => out.push("스프링 강성".into()),
@@ -333,6 +346,36 @@ fn vehicle_changes(a: &Params, b: &Params, out: &mut Vec<String>) {
         ["mu"] => out.push("타이어 마찰".into()),
         more => out.push(format!("세부 제원 {}개", more.len())),
     }
+}
+fn relate_runs(a: &Run, b: &Run) -> (Relation, String) {
+    let (relation, detail) = relate(&a.case, &b.case);
+    let (left, right) = (a.setup(), b.setup());
+    let (x, y) = (&left.lab, &right.lab);
+    let mut edits = Vec::new();
+    for (same, label) in [
+        (x.world.traffic == y.world.traffic, "주변 차량"),
+        (x.world.sensors == y.world.sensors, "센서"),
+        (x.world.seed == y.world.seed, "센서 난수"),
+        (x.world.acc == y.world.acc, "ACC"),
+        (x.ecu == y.ecu, "차량 컴퓨터"),
+        (x.driver == y.driver, "운전 기록"),
+    ] {
+        if !same {
+            edits.push(label);
+        }
+    }
+    if edits.is_empty() {
+        return (relation, detail);
+    }
+    let rest = match relation {
+        Relation::Identical => String::new(),
+        Relation::SolverOnly => ", 계산 방법".into(),
+        _ => format!(" / {detail}"),
+    };
+    (
+        Relation::OtherScenario,
+        format!("실험 설정 변경  {}{rest}", edits.join(", ")),
+    )
 }
 fn relate(a: &Case, b: &Case) -> (Relation, String) {
     let flat = |c: &Case| c.profile().is_none() && c.input.road.height_m == 0.;
@@ -473,7 +516,7 @@ impl Workbench {
         let p = ui.painter_at(r);
         let ctx = ui.ctx().clone();
         let busy = self.busy();
-        let stale = self.draft != self.run.case;
+        let stale = !self.calculated();
         let ready = !busy && !stale;
         let solver_hint = "현재 결과를 기준으로 두고, 나머지 조건은 그대로 둔 채 다른 계산 방법으로 다시 계산합니다.";
         let Some(c) = self.comparison(&ctx) else {

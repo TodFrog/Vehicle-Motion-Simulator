@@ -14,6 +14,7 @@ use vms_vehicle::{
     catalog::{Design, Driven, Linkage, Power, Ride},
 };
 mod commands;
+mod equipment;
 mod pickers;
 mod simple;
 mod tire;
@@ -155,8 +156,8 @@ impl Workbench {
         icon(&p, pos2(model_x + 114., mid), 13., DIM, Icon::Arrow);
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
-        let blocked =
-            (is_batch && self.draft.method != "ros2w") || self.studio.named_error.is_some();
+        let blocked = (is_batch && (self.draft.method != "ros2w" || self.setup.active()))
+            || self.studio.named_error.is_some();
         let label_run = if self.busy() {
             "계산 중"
         } else if is_batch {
@@ -206,7 +207,7 @@ impl Workbench {
             SOFT,
             Icon::Terminal,
         );
-        let ok = self.studio.named_error.is_none() && self.draft.validate().is_ok();
+        let ok = self.studio.named_error.is_none() && self.rig.problem.is_none();
         let chk = rect(cli.left() - 106., mid - 17., 96., 34.);
         let color = if ok { MINT } else { BAD };
         icon(
@@ -305,6 +306,9 @@ impl Workbench {
             (Section::Vehicle, Icon::Car, "차량과 현가장치"),
             (Section::Controls, Icon::Chart, "조향과 가감속"),
             (Section::Batch, Icon::Grid, "여러 조건 비교"),
+            (Section::World, Icon::Road, "주행 환경과 센서"),
+            (Section::Computer, Icon::Cpu, "차량 컴퓨터"),
+            (Section::Wheel, Icon::Sliders, "핸들과 페달"),
         ]
         .into_iter()
         .enumerate()
@@ -328,6 +332,8 @@ impl Workbench {
                 self.section = page;
                 if page == Section::Batch {
                     self.tab = Tab::Batch;
+                } else if matches!(page, Section::World | Section::Computer | Section::Wheel) {
+                    self.tab = Tab::Lab;
                 } else if self.tab == Tab::Batch {
                     self.tab = Tab::Signals;
                 }
@@ -465,12 +471,15 @@ impl Workbench {
     pub fn inspector(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
         let ctx = ui.ctx().clone();
-        let old = self.draft.clone();
+        self.refresh_validation();
         let title = match self.section {
             Section::Experiment => "시험 조건",
             Section::Vehicle => "차량 제원",
             Section::Controls => "조향과 가감속",
             Section::Batch => "여러 조건 비교",
+            Section::World => "주행 환경",
+            Section::Computer => "차량 컴퓨터",
+            Section::Wheel => "핸들과 페달",
         };
         let pos = r.left_top();
         icon(&p, pos + vec2(22., 25.), 17., SOFT, Icon::Sliders);
@@ -483,7 +492,10 @@ impl Workbench {
             WHITE,
         );
         let enabled = !self.busy();
-        let advanced = &mut self.studio.detail[self.section as usize];
+        let advanced = match self.section as usize {
+            index @ 0..=3 => &mut self.studio.detail[index],
+            index => &mut self.rig.details[index - 4],
+        };
         if button(
             ui,
             "detail-top",
@@ -499,8 +511,12 @@ impl Workbench {
         .clicked()
         {
             *advanced = !*advanced;
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(Id::new("focus-details"), *advanced));
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(
+                    Id::new("focus-details"),
+                    *advanced && (self.section as usize) < 4,
+                )
+            });
         }
         if icon_button(
             ui,
@@ -534,45 +550,80 @@ impl Workbench {
             child.disable();
         }
         let mut submit = false;
-        ScrollArea::vertical()
+        // ScrollArea normally applies a scroll_to_rect request on the next
+        // frame. Remember the actual, laid-out position even while collapsed,
+        // so the header button can put the very first frame at the right row.
+        let anchor = Id::new(("detail-anchor", self.section as u8));
+        let focus = ctx.data(|d| d.get_temp::<bool>(Id::new("focus-details")));
+        let mut area = ScrollArea::vertical()
             .id_salt(("inspector", self.section as u8))
             .animated(false)
-            .auto_shrink([false; 2])
-            .show(&mut child, |ui| {
-                ui.set_width((content.width() - 9.).max(170.));
-                if ui
-                    .ctx()
-                    .data(|d| d.get_temp::<bool>(Id::new("focus-details")))
-                    == Some(false)
-                {
-                    ui.scroll_to_rect(
-                        Rect::from_min_size(ui.cursor().min, Vec2::splat(1.)),
-                        Some(Align::Min),
-                    );
-                    ui.ctx()
-                        .data_mut(|d| d.remove::<bool>(Id::new("focus-details")));
-                }
-                if let Err(e) = self.draft.validate() {
-                    ui.label(
-                        RichText::new(studio::issue(&self.draft, &e))
-                            .font(font(13.))
-                            .color(BAD),
-                    )
-                    .on_hover_text(e.to_string());
-                    self.repair(ui);
-                }
-                if let Some(problem) = &self.studio.named_error {
-                    ui.label(RichText::new(problem).color(BAD));
-                }
-                match self.section {
-                    Section::Experiment => self.experiment(ui),
-                    Section::Vehicle => self.vehicle_setup(ui),
-                    Section::Controls => self.commands(ui),
-                    Section::Batch => submit = self.search(ui),
-                }
-                ui.add_space(14.);
+            .auto_shrink([false; 2]);
+        if let Some(request) = focus {
+            let offset = if request {
+                ctx.data(|d| d.get_temp::<f32>(anchor)).unwrap_or_default()
+            } else {
+                0.
+            };
+            area = area.vertical_scroll_offset(offset);
+        }
+        let drawn = area.show_viewport(&mut child, |ui, viewport| {
+            ctx.data_mut(|d| d.insert_temp(Id::new("detail-origin"), (anchor, ui.cursor().min.y)));
+            ui.set_width((content.width() - 9.).max(170.));
+            if ui
+                .ctx()
+                .data(|d| d.get_temp::<bool>(Id::new("focus-details")))
+                == Some(false)
+            {
+                ui.scroll_to_rect(
+                    Rect::from_min_size(ui.cursor().min, Vec2::splat(1.)),
+                    Some(Align::Min),
+                );
+                ui.ctx()
+                    .data_mut(|d| d.remove::<bool>(Id::new("focus-details")));
+            }
+            if let Some((hint, raw)) = &self.rig.problem {
+                ui.label(RichText::new(hint).font(font(13.)).color(BAD))
+                    .on_hover_text(raw);
+                steady(ui, "repair", |ui| self.repair(ui));
+            }
+            if let Some(problem) = &self.studio.named_error {
+                ui.label(RichText::new(problem).color(BAD));
+            }
+            steady(ui, "inspector-fields", |ui| match self.section {
+                Section::Experiment => self.experiment(ui),
+                Section::Vehicle => self.vehicle_setup(ui),
+                Section::Controls => self.commands(ui),
+                Section::Batch => submit = self.search(ui),
+                Section::World => self.environment_controls(ui),
+                Section::Computer => self.computer_controls(ui),
+                Section::Wheel => self.wheel_controls(ui),
             });
-        if self.draft != old && !self.busy() {
+            ui.add_space(14.);
+            ctx.data_mut(|d| d.remove::<(Id, f32)>(Id::new("detail-origin")));
+            viewport.top()
+        });
+        // A newly visible validation warning or a short form can change the
+        // maximum offset. Resolve it before presenting this click, never in a
+        // continuous scroll or drag.
+        if focus.is_some() && (drawn.state.offset.y - drawn.inner).abs() > 1. {
+            ctx.request_discard("resolve changed inspector height");
+        }
+        #[cfg(test)]
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                Id::new("inspector-drawn"),
+                (drawn.inner, drawn.state.offset.y),
+            )
+        });
+        if !self.busy()
+            && self
+                .rig
+                .checked
+                .as_ref()
+                .is_some_and(|old| self.draft != *old)
+        {
+            let old = self.rig.checked.take().expect("checked above");
             self.apply_edit(&old);
             self.edited();
         }
@@ -597,8 +648,51 @@ fn group(ui: &mut Ui, title: &str) {
 fn note(ui: &mut Ui, s: &str) {
     ui.label(RichText::new(s).font(font(12.)).color(DIM));
 }
+/// Keeps the turn of a number box that is scrolled out of view in the Tab
+/// order without building it. `None` asks for the real one: it is being
+/// edited or dragged, or must still take over the text it was given.
+fn resting(ui: &Ui, r: Rect) -> Option<Response> {
+    if ui.is_rect_visible(r) {
+        return None;
+    }
+    let response = ui.interact(r, ui.next_auto_id(), Sense::click_and_drag());
+    let in_use = response.has_focus()
+        || response.lost_focus()
+        || response.is_pointer_button_down_on()
+        || response.dragged()
+        || response.drag_stopped()
+        || response.clicked();
+    (!in_use).then_some(response)
+}
+/// Rows whose automatic ids do not depend on what is above them. A message or
+/// button that appears after the first typed digit or dragged point would
+/// otherwise take the focus or the drag away. `name` is unique in `ui`.
+fn steady<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let builder = UiBuilder::new()
+        .layer_id(ui.layer_id())
+        .max_rect(ui.available_rect_before_wrap())
+        .layout(*ui.layout())
+        .style(ui.style().clone());
+    let mut child = Ui::new(ui.ctx().clone(), ui.id().with(("steady", name)), builder);
+    child.set_clip_rect(ui.clip_rect());
+    if !ui.is_enabled() {
+        child.disable();
+    }
+    let result = add(&mut child);
+    ui.advance_cursor_after_rect(child.min_rect());
+    result
+}
+/// Scrolls to a control that the Tab key moved to.
+fn follow(response: &Response) {
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+}
 fn pair(ui: &mut Ui, key: &str, value: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.), Sense::hover());
+    if !ui.is_rect_visible(r) {
+        return;
+    }
     label(
         ui.painter(),
         r.left_center(),
@@ -625,15 +719,6 @@ fn field<T: emath::Numeric>(
     dec: usize,
 ) -> Response {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), Sense::hover());
-    let p = ui.painter().clone();
-    label(
-        &p,
-        r.left_center(),
-        Align2::LEFT_CENTER,
-        name,
-        font(13.),
-        SOFT,
-    );
     let suffix = if unit.is_empty() {
         0.
     } else if unit.len() > 5 {
@@ -642,12 +727,28 @@ fn field<T: emath::Numeric>(
         40.
     };
     let input = rect(r.right() - suffix - 79., r.top(), 79., r.height());
-    let response = ui.put(
-        input,
-        DragValue::new(value).speed(speed).fixed_decimals(dec),
+    // Detached: the row above already has the space.
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(input)
+            .layout(Layout::centered_and_justified(Direction::TopDown)),
+    );
+    if let Some(response) = resting(&child, input) {
+        return response;
+    }
+    let response = child.add(DragValue::new(value).speed(speed).fixed_decimals(dec));
+    follow(&response);
+    let p = ui.painter();
+    label(
+        p,
+        r.left_center(),
+        Align2::LEFT_CENTER,
+        name,
+        font(13.),
+        SOFT,
     );
     label(
-        &p,
+        p,
         r.right_center(),
         Align2::RIGHT_CENTER,
         unit,
@@ -659,6 +760,7 @@ fn field<T: emath::Numeric>(
 fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], current: &mut T) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 29.), Sense::hover());
     let w = r.width() / values.len() as f32;
+    let visible = ui.is_rect_visible(r);
     for (i, (v, s)) in values.iter().enumerate() {
         let a = rect(r.left() + i as f32 * w, r.top(), w - 3., r.height());
         let selected = *current == *v;
@@ -666,12 +768,19 @@ fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], curr
         response.widget_info(|| {
             WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, *s)
         });
+        if response.clicked() {
+            *current = *v;
+        }
+        follow(&response);
+        if !visible {
+            continue;
+        }
         ui.painter().rect_filled(
             a,
             4.,
             if selected {
                 ACTIVE
-            } else if response.hovered() {
+            } else if response.hovered() || response.has_focus() {
                 BORDER
             } else {
                 RAISED
@@ -688,12 +797,12 @@ fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], curr
             bold(12.5),
             if selected { MINT } else { SOFT },
         );
-        if response.clicked() {
-            *current = *v;
-        }
     }
 }
 fn bump(ui: &mut Ui, c: &mut Case) {
+    steady(ui, "bump", |ui| bump_rows(ui, c));
+}
+fn bump_rows(ui: &mut Ui, c: &mut Case) {
     choice(
         ui,
         "road-track",
@@ -712,6 +821,9 @@ fn bump(ui: &mut Ui, c: &mut Case) {
     field(ui, "길이", &mut road.length_m, 0.025, "m", 2);
     field(ui, "앞바퀴 거리", &mut road.front_distance_m, 0.1, "m", 2);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.), Sense::hover());
+    if !ui.is_rect_visible(r) {
+        return;
+    }
     let p = ui.painter_at(r);
     p.rect_filled(r, 4., BG);
     let mid = r.center().x;
@@ -758,6 +870,9 @@ fn bump(ui: &mut Ui, c: &mut Case) {
     );
 }
 fn vehicle(ui: &mut Ui, c: &mut Case) {
+    steady(ui, "vehicle", |ui| vehicle_rows(ui, c));
+}
+fn vehicle_rows(ui: &mut Ui, c: &mut Case) {
     let p = &mut c.params;
     group(ui, "차체와 바퀴");
     field(ui, "현가 질량", &mut p.sprung_mass_kg, 5., "kg", 1);

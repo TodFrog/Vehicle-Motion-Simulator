@@ -197,6 +197,11 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
     ] {
         within(name, value, low, high)?;
     }
+    if let Some(aero) = v.aero {
+        within("aero/cd", aero.cd, 0.0, 2.0)?;
+        within("aero/front_area_m2", aero.front_area_m2, 0.1, 10.0)?;
+        within("aero/density_kg_m3", aero.density_kg_m3, 0.1, 2.0)?;
+    }
     if let Some(design) = &v.design {
         // Lead with the JSON path below /vehicle.
         design

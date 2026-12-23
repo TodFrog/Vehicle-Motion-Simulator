@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic straight road written for this project. MIT. -->
+<nodes>
+    <node id="west" x="0" y="0"/>
+    <node id="east" x="600" y="0"/>
+</nodes>

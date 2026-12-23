@@ -27,7 +27,7 @@ pub use model::{initial, observe, rk4_substeps, step, step_rk4};
 pub use ports::Environment;
 pub use suspension::Suspension;
 pub use tire::Tire;
-pub use types::{Controls, Input, Observations, Params, Road, State, Track, idx};
+pub use types::{Aero, Controls, Input, Observations, Params, Road, State, Track, idx};
 
 /// Gravitational acceleration, m/s².
 pub const GRAVITY: f64 = 9.80665;

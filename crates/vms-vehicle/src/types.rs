@@ -50,6 +50,30 @@ pub mod idx {
     pub const TIRE_UY: usize = 32;
 }
 
+/// Longitudinal aerodynamic drag in still air at the sprung-mass CG.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aero {
+    /// Dimensionless drag coefficient.
+    pub cd: f64,
+    /// Projected frontal area in m².
+    pub front_area_m2: f64,
+    /// Air density in kg/m³.
+    pub density_kg_m3: f64,
+}
+
+impl Aero {
+    /// Coefficient shared by the CPU model and the GPU packet.
+    pub fn factor_kg_per_m(self) -> f64 {
+        0.5 * self.density_kg_m3 * self.cd * self.front_area_m2
+    }
+
+    /// Signed body-X force in N. Positive speed means forward motion.
+    pub fn drag_force_n(self, vx_mps: f64) -> f64 {
+        -self.factor_kg_per_m() * vx_mps * vx_mps.abs()
+    }
+}
+
 /// Vehicle parameters. The defaults describe a synthetic sedan, not a
 /// measured vehicle.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +86,13 @@ pub struct Params {
         skip_serializing_if = "Option::is_none"
     )]
     pub design: Option<crate::catalog::Design>,
+    /// Omit for the original force law without aerodynamic drag.
+    #[serde(
+        default,
+        deserialize_with = "provided",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub aero: Option<Aero>,
     /// Sprung-mass centre of gravity to front axle.
     pub a_m: f64,
     /// Sprung-mass centre of gravity to rear axle.
@@ -116,6 +147,7 @@ impl Default for Params {
     fn default() -> Self {
         Self {
             design: None,
+            aero: None,
             a_m: 1.2,
             b_m: 1.6,
             track_m: 1.6,

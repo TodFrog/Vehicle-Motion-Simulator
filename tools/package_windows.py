@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
+import math
 from pathlib import Path
 from subprocess import check_output
 import struct
@@ -15,10 +16,11 @@ CLI = ROOT / "target/release/vms.exe"
 DESKTOP = ROOT / "target/release/VMS-Desktop.exe"
 COMPONENTS = ROOT / "target/release/examples/bench.exe"
 COMPONENTS_MEMBER = "vms-components.exe"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 KIT_NAME = f"VMS-{VERSION}-win64.zip"
 FMU_NAME = f"vms-quarter-{VERSION}-win64.fmu"
 ADVANCED_BENCHMARK = f"docs/benchmarks/advanced-{VERSION}.json"
+AERO_BENCHMARK = f"docs/benchmarks/aero-{VERSION}.json"
 DRIVING_BENCHMARK = f"docs/benchmarks/driving-{VERSION}.json"
 SIMULINK_BENCHMARK = f"docs/benchmarks/simulink-{VERSION}.json"
 MEX_NAME = "vms_vehicle_sfun.mexw64"
@@ -31,11 +33,15 @@ DOCS = ("README.md", "LICENSE", "docs/pilot.md", "docs/workbench.md", "docs/comp
         "crates/vms-gpu/README.md", "docs/preview/workbench.png", "docs/preview/gpu-sweep.png",
         "docs/preview/steer.png", "docs/benchmarks/windows-rtx4060.json",
         "docs/benchmarks/full-car-check.json", "docs/benchmarks/maneuvers-rtx4060.json",
-        "docs/benchmarks/wall-rtx4060.json", ADVANCED_BENCHMARK,
+        "docs/benchmarks/wall-rtx4060.json", ADVANCED_BENCHMARK, AERO_BENCHMARK,
         "docs/benchmarks/advanced-0.3.0.json",
         "docs/advanced.md", "docs/components.md", "docs/lateral.md", "docs/slip.md", "docs/tire-fit.md",
         "docs/benchmarks/slip-0.3.0.json", SIMULINK_BENCHMARK, "tools/fit_tire.py",
         DRIVING_BENCHMARK, "docs/catalog-cli.md", "docs/scenarios.md", "docs/design-sources.md",
+        "docs/garage.md", "docs/vehicle-rights.md", "docs/lab-session.md", "docs/lab-cli.md",
+        "docs/virtual-sensors.md", "docs/wheel.md", "docs/controller.md", "docs/external-simulation.md",
+        "docs/form-performance.md", "docs/studio05.md",
+        "docs/preview/workbench05.png", "docs/preview/lab05.png",
         "docs/preview/vehicles.png", "docs/preview/scenarios.png",
         "crates/vms-vehicle/CATALOG.md", "crates/vms-vehicle/WAVES.md",
         "docs/damper-fit.md", "tools/fit_damper.py", "docs/tire-test.md",
@@ -56,8 +62,19 @@ EXAMPLES = {
     "full": ("bump.json", "left.json", "right.json", "steer.json", "brake.json", "request.schema.json",
              "advanced.json", "lateral.json", "rig.json", "contact.json", "rough.json",
              "advanced.schema.json", "tracks.csv", "slip.json", "tire-test.csv",
-             "driving.json", "driving.schema.json"),
+             "driving.json", "driving.schema.json", "aero.json", "aero.schema.json"),
+    "lab": ("follow.json",),
 }
+# Package only these source files and synthetic fixtures. In particular, do not
+# walk tools/python for caches, generated runs or user recordings.
+PYTHON_FILES = (
+    "tools/python/vmslink/__init__.py", "tools/python/vmslink/__main__.py",
+    "tools/python/vmslink/carla.py", "tools/python/vmslink/client.py",
+    "tools/python/vmslink/sumo.py", "tools/python/vmslink/traffic.py",
+    "tools/python/examples/lab_traffic.py", "tools/python/examples/lead_gap.py",
+    "tools/python/examples/sumo/road.edg.xml", "tools/python/examples/sumo/road.nod.xml",
+    "tools/python/examples/sumo/traffic.rou.xml", "tools/python/tests/test_vmslink.py",
+)
 
 
 def require(condition, msg):
@@ -83,6 +100,25 @@ def check_benchmark(data, cli_sha256):
                     and 0 <= r["comparison"]["max_abs_error"]["max_scaled_error"] <= 1
                     for r in report["results"]),
             "Missing or unsuccessful comparison")
+
+
+def check_aero_benchmark(data, cli_sha256):
+    report = json.loads(data)
+    require(report["version"] == VERSION and report["exe_sha256"] == cli_sha256,
+            f"CLI version or hash differs from {AERO_BENCHMARK}")
+    rows = report["results"]
+    require(report["status"] == "passed" and not report["failures"] and len(rows) == 6
+            and {r["case"] for r in rows} == {"sedan", "suv", "hatchback", "sport", "minivan", "pickup"},
+            "Missing aerodynamic test vehicles")
+    for row in rows:
+        check, coast = row["comparison"], row["coast"]
+        require(row["status"] == "passed" and row["axes"] == ["/speed_kmh=36,72,108,144"]
+                and check["cases"] == row["count"] == 4 and check["within_tolerance"]
+                and check["cases_outside_tolerance"] == 0
+                and 0 <= check["max_abs_error"]["max_scaled_error"] <= 1
+                and coast["passed"] and coast["initial_drag_n"] < 0
+                and 0 <= coast["abs_error_mps2"] <= coast["tolerance_mps2"] <= 1e-10,
+                f"Invalid aerodynamics check for {row['case']}")
 
 
 def check_driving_benchmark(data, catalog):
@@ -139,6 +175,11 @@ def check_simulink_benchmark(data, cli_sha256, mex_sha256, model_sha256):
             and max(r["errorScaled"] for r in runs) == report["maxScaledError"]
             and report["ports"]["restartIdentical"] and report["ports"]["modes"] == [0, 1, 2, 3],
             "Incomplete Simulink comparison")
+    aero = report["aero"]
+    speed, zero_cd_speed = aero["endSpeed_mps"], aero["zeroCdEndSpeed_mps"]
+    require(math.isfinite(speed) and math.isfinite(zero_cd_speed)
+            and speed < zero_cd_speed and aero["labSessionRejected"] is True
+            and aero["externalZeroCommands"] is True, "Incomplete Simulink aero port check")
 
 
 def check_example_receipts(advanced, simulink, checksums):
@@ -146,7 +187,7 @@ def check_example_receipts(advanced, simulink, checksums):
     grids, replays = json.loads(advanced)["results"], json.loads(simulink)["replay"]
     expected = {"advanced", "rough", "contact", "lateral", "slip"}
     require({row["case"] for row in grids} >= expected, "Missing full-car example in benchmark")
-    require({r["labels"] for r in replays} >= expected | {"bump", "rig", "rk4", "driving"},
+    require({r["labels"] for r in replays} >= expected | {"bump", "rig", "rk4", "driving", "aero"},
             "Missing full-car example in Simulink replay")
     pairs = [(r["case"], r["source_sha256"]) for r in grids]
     # verify_vms creates its shortened RK4 input in a temporary directory.
@@ -157,13 +198,13 @@ def check_example_receipts(advanced, simulink, checksums):
 
 
 def read_licenses(files, notice_dir=ROOT / "target/vms-notices", find_missing=False):
-    """Include upstream notices for the locked Windows CLI, desktop, FMI, MEX and component bench."""
+    """Include upstream notices for the locked Windows binaries and their native libraries."""
     def cargo(*args):
         return check_output(["cargo", *args, "--locked", "--offline"], cwd=ROOT)
 
     metadata = json.loads(cargo("metadata", "--format-version", "1", "--filter-platform", WINDOWS_TARGET))
     tree = cargo("tree", "-p", "vms-cli", "-p", "vms-desktop", "-p", "vms-fmi2", "-p", "vms-simulink",
-                 "-p", "vms-vehicle", "-e", "normal,build",
+                 "-p", "vms-vehicle", "-p", "vms-lab", "-p", "vms-wheel", "-e", "normal,build",
                  "--target", WINDOWS_TARGET, "--prefix", "none", "--format", "{p}").decode("utf-8")
     deps = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
     index = ["Package | Upstream license | Cargo source | Upstream repository | Archived notice paths"]
@@ -236,8 +277,11 @@ def main():
     parser.add_argument("--compact", action="store_true",
                         help="package the desktop built with cargo --profile compact")
     parser.add_argument("--fmu", type=Path, default=DIST / FMU_NAME)
+    parser.add_argument("--mex", type=Path, default=ROOT / "target/vms05-mex" / MEX_NAME)
     parser.add_argument("--advanced-report", type=Path, default=ROOT / ADVANCED_BENCHMARK,
                         help="GPU/CPU benchmark for this build")
+    parser.add_argument("--aero-report", type=Path, default=ROOT / AERO_BENCHMARK,
+                        help="Drag coasting and six-car CPU/GPU comparison for this build")
     parser.add_argument("--simulink-report", type=Path, default=ROOT / SIMULINK_BENCHMARK,
                         help="Simulink replay for this CLI, MEX and model")
     parser.add_argument("--driving-report", type=Path, default=ROOT / DRIVING_BENCHMARK,
@@ -255,7 +299,11 @@ def main():
         "4. 스페이스바로 재생하고 F5로 결과를 기록하세요. 아래 비교 탭에서 기준을 저장한 뒤 승차감을 바꿔보세요. "
         "평소에는 빠른 계산을 쓰고 수치 차이를 확인할 때만 정밀 비교를 선택하세요.\n"
         "5. 여러 조건 비교에서는 GPU로 속도와 감쇠 조건을 함께 살펴볼 수 있습니다. "
-        "배치 결과의 열기로 관심 있는 조건을 CPU에서 다시 계산하세요.\n\n"
+        "배치 결과의 열기로 관심 있는 조건을 CPU에서 다시 계산하세요.\n"
+        "6. 주행 환경에서 센서 개수와 앞차 상황을 선택하세요. 영상 확대는 F11, 복귀는 Esc입니다. "
+        "[주행 환경과 장치 사용법](docs/studio05.md)에 센서, 차량 컴퓨터와 핸들 설정을 정리했습니다.\n"
+        "7. 앞차 시험을 바로 해 보려면 `examples/lab/follow.json`을 열거나 "
+        "`.\\vms.exe lab examples/lab/follow.json --json`을 실행하세요.\n\n"
         "터미널에서는 이 폴더의 PowerShell에서 "
         "`.\\vms.exe catalog --json`으로 시험을 찾고 "
         "`.\\vms.exe create --vehicle suv --scenario lane-double | .\\vms.exe run - --json`으로 실행하세요. "
@@ -278,14 +326,17 @@ def main():
         exe = binary.read_bytes()
         check_pe(exe, binary)
         files[name] = exe
-    mex = (ROOT / "target/vms04-mex" / MEX_NAME).read_bytes()
+    mex = args.mex.read_bytes()
     check_pe(mex, MEX_MEMBER)
     files[MEX_MEMBER] = mex
     receipts = {ADVANCED_BENCHMARK: args.advanced_report, SIMULINK_BENCHMARK: args.simulink_report,
-                DRIVING_BENCHMARK: args.driving_report}
+                DRIVING_BENCHMARK: args.driving_report, AERO_BENCHMARK: args.aero_report}
     for name in DOCS:
         files[name] = receipts.get(name, ROOT / name).read_bytes()
+    for name in PYTHON_FILES:
+        files[name] = (ROOT / name).read_bytes()
     check_benchmark(files[ADVANCED_BENCHMARK], sha256(files[CLI.name]).hexdigest())
+    check_aero_benchmark(files[AERO_BENCHMARK], sha256(files[CLI.name]).hexdigest())
     check_simulink_benchmark(files[SIMULINK_BENCHMARK], sha256(files[CLI.name]).hexdigest(),
                              sha256(mex).hexdigest(), sha256(files[MODEL_MEMBER]).hexdigest())
     for family, names in EXAMPLES.items():

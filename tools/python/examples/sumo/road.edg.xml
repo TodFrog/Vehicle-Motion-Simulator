@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <edge id="forward" from="west" to="east" numLanes="2" speed="22.22" width="3.2"/>
+    <edge id="back" from="east" to="west" numLanes="1" speed="22.22" width="3.2"/>
+</edges>

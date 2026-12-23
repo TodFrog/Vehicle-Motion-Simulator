@@ -53,6 +53,9 @@ pub fn base() -> Case {
 pub fn vehicle_edits(design: Design, current: &Params) -> Vec<&'static str> {
     let mut base = design.params();
     base.mu = current.mu;
+    if current.aero.is_some() {
+        base.aero = Some(design.kind.aero());
+    }
     catalog::edited_fields(&base, current)
 }
 pub fn startup(args: &Args) -> runner::Result<(Case, usize)> {
@@ -104,10 +107,13 @@ struct Preferences {
     channels: [Option<Signal>; 2],
     #[serde(default)]
     keep_edits: Option<bool>,
+    #[serde(default)]
+    equipment: crate::cockpit::Saved,
 }
 
 #[derive(Default)]
 pub struct Studio {
+    pub preferences: crate::cockpit::Saved,
     pub panel: Option<Panel>,
     pub channels: [Option<Signal>; 2],
     pub detail: [bool; 4],
@@ -149,7 +155,7 @@ impl Studio {
             std::env::var_os("LOCALAPPDATA").map(|root| {
                 PathBuf::from(root)
                     .join("VehicleMotionSim")
-                    .join("workbench-v1.json")
+                    .join("workbench-v2.json")
             })
         } else {
             None
@@ -221,18 +227,26 @@ impl Studio {
     }
     pub fn recovery_message(&self) -> &'static str {
         if self.path.is_some() {
-            "기존 설정을 workbench-v1.backup-번호.json에 보존하고 기본 시험을 열었습니다."
+            "기존 설정을 별도 백업으로 보존하고 기본 시험을 열었습니다."
         } else {
             "설정 백업을 만들 수 없습니다. 이번에는 Ctrl+S로 시험을 저장하세요."
         }
     }
     pub fn load(&mut self) -> Option<(Case, usize, SweepConfig)> {
         let path = self.path.clone()?;
-        if !path.exists() {
+        // Migrate a valid 0.4 workspace without overwriting the old file.
+        let source = if path.exists() {
+            path.clone()
+        } else if path.ends_with("workbench-v2.json") {
+            path.with_file_name("workbench-v1.json")
+        } else {
+            return None;
+        };
+        if !source.exists() {
             return None;
         }
         let loaded = (|| {
-            let bytes = runner::read_file(&path, 512 * 1024).ok()?;
+            let bytes = runner::read_file(&source, vms_lab::session::SESSION_LIMIT).ok()?;
             let p: Preferences = serde_json::from_slice(&bytes).ok()?;
             if p.format != 1 || p.edits.keys().any(|key| scenarios::find(key).is_none()) {
                 return None;
@@ -253,13 +267,14 @@ impl Studio {
             self.edits = p.edits;
             let (_, c) = self.resolve(i, &c).ok()?;
             c.validate().ok()?;
+            self.preferences = p.equipment;
             self.detail = p.detail;
             self.channels = p.channels;
             self.keep_edits = p.keep_edits.unwrap_or(true);
             self.last_custom = Some(i);
             Some((c, i, p.config))
         })();
-        if loaded.is_none() {
+        if loaded.is_none() && path == source {
             self.discard_invalid();
         }
         loaded
@@ -286,9 +301,13 @@ impl Studio {
             detail: self.detail,
             channels: self.channels,
             keep_edits: Some(self.keep_edits),
+            equipment: self.preferences.clone(),
         };
         let bytes = serde_json::to_vec(&data)?;
         // Do not let nonfinite input in a different, unfinished test poison the next launch.
+        if bytes.len() as u64 > vms_lab::session::SESSION_LIMIT {
+            return Err(std::io::Error::other("Workspace exceeds the load limit"));
+        }
         let _: Preferences = serde_json::from_slice(&bytes)?;
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -325,6 +344,10 @@ impl Workbench {
             return;
         }
         self.remember_scenario();
+        if self.setup.active() && self.setup.lab.validate(&self.draft).is_err() {
+            return;
+        }
+        self.studio.preferences = self.rig.snapshot(&self.setup);
         if let (Some(path), Some(i)) = (self.studio.path.as_deref(), self.selected_preset)
             && let Err(e) = self.studio.save(path, i, &self.draft, &self.config)
         {
@@ -399,16 +422,26 @@ impl Workbench {
             self.fail(e);
             return;
         }
-        let target = next.params();
+        let mut target = next.params();
         let current = &self.draft.params;
+        if current.aero.is_some() {
+            target.aero = Some(next.kind.aero());
+        }
         let mut params = if let Some(old) = current.design
             && keep_edits
         {
-            catalog::rebase(&old.params(), current, &target)
+            let mut source = old.params();
+            if current.aero.is_some() {
+                source.aero = Some(old.kind.aero());
+            }
+            catalog::rebase(&source, current, &target)
         } else {
             target
         };
         params.mu = current.mu;
+        if current.design.is_none_or(|d| d.kind != next.kind) || !keep_edits {
+            self.clear_vehicle_name();
+        }
         self.draft.params = params;
         self.studio.panel = None;
         self.rebuild();
@@ -422,7 +455,7 @@ impl Workbench {
             self.fail(problem);
             return;
         }
-        if self.draft != self.run.case {
+        if !self.calculated() {
             self.note("현재 조건으로 계산을 마친 뒤 비교하세요.");
             return;
         }
@@ -493,7 +526,7 @@ mod tests {
     #[test]
     fn save_twice_reload_and_revisit_edited_tests() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("settings").join("workbench-v1.json");
+        let path = dir.path().join("settings").join("workbench-v2.json");
         let mut studio = Studio {
             detail: [true, false, false, true],
             channels: [Some(Signal::RollRate), None],
@@ -548,7 +581,7 @@ mod tests {
     #[test]
     fn damaged_or_unknown_preferences_are_kept_and_saving_recovers() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workbench-v1.json");
+        let path = dir.path().join("workbench-v2.json");
         for (index, bytes) in [b"{bad".as_slice(), br#"{"format":2}"#]
             .into_iter()
             .enumerate()

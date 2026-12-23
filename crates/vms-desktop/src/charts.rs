@@ -436,10 +436,17 @@ impl Workbench {
             (Tab::Batch, Icon::Grid, "배치 결과"),
             (Tab::Compare, Icon::Repeat, "비교"),
             (Tab::Log, Icon::Terminal, "로그"),
+            (Tab::Lab, Icon::Cpu, "실험"),
         ];
         let mut x = r.left() + 13.;
         for (i, (tab, ico, title)) in tabs.into_iter().enumerate() {
-            let w = if matches!(tab, Tab::Wheels | Tab::Batch) {
+            let w = if r.width() < 618. {
+                if matches!(tab, Tab::Wheels | Tab::Batch) {
+                    96.
+                } else {
+                    66.
+                }
+            } else if matches!(tab, Tab::Wheels | Tab::Batch) {
                 102.
             } else {
                 74.
@@ -474,7 +481,7 @@ impl Workbench {
             }
             x += w;
         }
-        if r.width() > 690. {
+        if r.width() > 760. {
             let info = if self.tab == Tab::Batch {
                 "조건별 최대 상하가속도".into()
             } else {
@@ -525,6 +532,19 @@ impl Workbench {
             Tab::Wheels => self.wheels(&p, body),
             Tab::Batch => self.batch_table(ui, body),
             Tab::Compare => self.compare(ui, body),
+            Tab::Lab => {
+                if let Some(tick) = crate::lab_results::show(
+                    ui,
+                    body,
+                    &self.run,
+                    self.tick(),
+                    self.rig.panel.selected,
+                ) {
+                    self.playing = false;
+                    self.time =
+                        (tick as f64 * self.run.case.step_us as f64 * 1e-6).min(self.duration());
+                }
+            }
             Tab::Log => {
                 let mut list = ui.new_child(UiBuilder::new().id_salt("log").max_rect(body));
                 list.set_clip_rect(body);
@@ -552,7 +572,7 @@ impl Workbench {
             bold(14.),
             WHITE,
         );
-        if self.draft != self.run.case {
+        if !self.calculated() {
             label(
                 &p,
                 area.right_top(),

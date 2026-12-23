@@ -1,0 +1,706 @@
+{
+  "started_utc": "2026-12-23T06:35:12.647425+00:00",
+  "repeat_after_cold": 3,
+  "results": [
+    {
+      "case": "sedan",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=36,72,108,144"
+      ],
+      "started_utc": "2026-12-23T06:35:13.484392+00:00",
+      "source_sha256": "7ce86e4abe6245343606aae5d5fd9ecd21ab85f3d8fd0e68aceab9437a193e51",
+      "steps_per_case": 5000,
+      "total_steps_per_pass": 20000,
+      "paired_cli_wall_ms": 1166.4957999892067,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 26.8229,
+        "cpu_median_ms": 28.732400000000002,
+        "cpu_ms": [
+          28.732400000000002,
+          45.6439,
+          27.6034
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 512.2198,
+        "gpu_cold_ms": 651.1499,
+        "gpu_first_dispatch_ms": 138.9301,
+        "gpu_median_ms": 69.67429999999999,
+        "gpu_ms": [
+          69.67429999999999,
+          69.72680000000001,
+          62.1187
+        ],
+        "max_abs_error": {
+          "final_position_m": 8.376071488673504e-05,
+          "final_tire_deformation_m": 2.5942286867986332e-08,
+          "final_yaw_rate_radps": 4.656860834451049e-12,
+          "max_compression_m": 3.49744237696935e-08,
+          "max_scaled_error": 0.008376071488673503,
+          "min_fz_n": 0.0011010716680175392,
+          "peak_az_mps2": 1.4790876828462036e-07,
+          "peak_heave_m": 4.7267496861149805e-09,
+          "peak_pitch_rad": 2.611020631049731e-08,
+          "peak_roll_rad": 3.260104859681423e-12
+        },
+        "max_interval_ms": 75.2097,
+        "outside_indices": [],
+        "speedup_cold": 0.04119312619106599,
+        "speedup_warm": 0.41238160986188604,
+        "step_us": 1000,
+        "steps_per_case": 5000,
+        "submissions": 628,
+        "within_tolerance": true
+      },
+      "grid_hash": "c1008d52ecb54943ecbfc5360a6fccbe711942e93496c35c1206e86f5c0c149c",
+      "profile": null,
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            72.0,
+            108.0,
+            144.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1166.792300005909,
+      "coast": {
+        "scope": "CPU f64 flat-road coast, 5 s, 1 ms ROS2W. Same vehicle with drag enabled and omitted.",
+        "initial_speed_mps": 30.0,
+        "aero": {
+          "cd": 0.28,
+          "density_kg_m3": 1.225,
+          "front_area_m2": 2.2
+        },
+        "initial_drag_n": -339.5700000000001,
+        "effective_mass_kg": 1631.3280690368308,
+        "predicted_delta_ax_mps2": -0.20815555524676843,
+        "tolerance_mps2": 1e-10,
+        "on_model": {
+          "id": "full-car-14",
+          "version": "1.3.0"
+        },
+        "off_model": {
+          "id": "full-car-14",
+          "version": "1.2.0"
+        },
+        "on": {
+          "trace_sha256": "eb0f3782cdac007da4274619771fc598eb4910d3e10c907d6cb604f918691aff",
+          "initial_ax_mps2": -0.20815555524676843,
+          "final_vx_mps": 28.52681418744076,
+          "distance_m": 146.27468167303167,
+          "intervals_at_limit": 0
+        },
+        "off": {
+          "trace_sha256": "53ea36f90f881e903110013d40a2c8c0a2bf41d62e0ad0f84bdee26cb77fe348",
+          "initial_ax_mps2": 0.0,
+          "final_vx_mps": 29.486429429666856,
+          "distance_m": 148.71600556269303,
+          "intervals_at_limit": 0
+        },
+        "delta_ax_mps2": -0.20815555524676843,
+        "abs_error_mps2": 0.0,
+        "passed": true
+      }
+    },
+    {
+      "case": "suv",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=36,72,108,144"
+      ],
+      "started_utc": "2026-12-23T06:35:15.794217+00:00",
+      "source_sha256": "0c9776eeef3c1616aaf6699d434a6adf5ab1629a62c53201db89fe2cc827b30f",
+      "steps_per_case": 5000,
+      "total_steps_per_pass": 20000,
+      "paired_cli_wall_ms": 1131.5827000071295,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 28.505699999999997,
+        "cpu_median_ms": 37.9631,
+        "cpu_ms": [
+          37.9631,
+          28.163500000000003,
+          44.437200000000004
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 488.6524,
+        "gpu_cold_ms": 621.9517000000001,
+        "gpu_first_dispatch_ms": 133.29930000000002,
+        "gpu_median_ms": 66.9488,
+        "gpu_ms": [
+          52.3885,
+          66.9488,
+          80.1601
+        ],
+        "max_abs_error": {
+          "final_position_m": 0.00011386076940311973,
+          "final_tire_deformation_m": 3.9431664035588596e-08,
+          "final_yaw_rate_radps": 1.706557464786762e-11,
+          "max_compression_m": 6.863907056132209e-08,
+          "max_scaled_error": 0.011386076940311973,
+          "min_fz_n": 0.0007039994870865485,
+          "peak_az_mps2": 3.0138358556508135e-07,
+          "peak_heave_m": 1.116383547019158e-08,
+          "peak_pitch_rad": 4.986440078509342e-08,
+          "peak_roll_rad": 5.967233651649195e-12
+        },
+        "max_interval_ms": 49.2407,
+        "outside_indices": [],
+        "speedup_cold": 0.0458326587096715,
+        "speedup_warm": 0.5670467581196376,
+        "step_us": 1000,
+        "steps_per_case": 5000,
+        "submissions": 628,
+        "within_tolerance": true
+      },
+      "grid_hash": "85f9628464f57d5985b1fad8cfa9a0500d53c2c91f5f1a4a1983b5d6d6d1a81b",
+      "profile": null,
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            72.0,
+            108.0,
+            144.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1131.854100007331,
+      "coast": {
+        "scope": "CPU f64 flat-road coast, 5 s, 1 ms ROS2W. Same vehicle with drag enabled and omitted.",
+        "initial_speed_mps": 30.0,
+        "aero": {
+          "cd": 0.34,
+          "density_kg_m3": 1.225,
+          "front_area_m2": 2.65
+        },
+        "initial_drag_n": -496.67625,
+        "effective_mass_kg": 1932.5963513169138,
+        "predicted_delta_ax_mps2": -0.2569994762028573,
+        "tolerance_mps2": 1e-10,
+        "on_model": {
+          "id": "full-car-14",
+          "version": "1.3.0"
+        },
+        "off_model": {
+          "id": "full-car-14",
+          "version": "1.2.0"
+        },
+        "on": {
+          "trace_sha256": "50ea47ff05d1605aa260bc82d77ec7e0fa3101c982cb40b5097de9d20071d6cf",
+          "initial_ax_mps2": -0.25699947620285163,
+          "final_vx_mps": 28.311180879777364,
+          "distance_m": 145.71868191559778,
+          "intervals_at_limit": 0
+        },
+        "off": {
+          "trace_sha256": "c30afb2c95bd01c6f71e03c18875058a4a2e28a3e2e90414418fc5801c3e6627",
+          "initial_ax_mps2": 5.6639480863334e-15,
+          "final_vx_mps": 29.486516388337538,
+          "distance_m": 148.7162338125546,
+          "intervals_at_limit": 0
+        },
+        "delta_ax_mps2": -0.2569994762028573,
+        "abs_error_mps2": 0.0,
+        "passed": true
+      }
+    },
+    {
+      "case": "hatchback",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=36,72,108,144"
+      ],
+      "started_utc": "2026-12-23T06:35:18.037874+00:00",
+      "source_sha256": "5352e70326390da01e3961173747112496a5f934c8a99a08e8a79e3379eee778",
+      "steps_per_case": 5000,
+      "total_steps_per_pass": 20000,
+      "paired_cli_wall_ms": 5499.768799985759,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 88.4574,
+        "cpu_median_ms": 45.7384,
+        "cpu_ms": [
+          34.1785,
+          45.7384,
+          50.2446
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 3156.2983,
+        "gpu_cold_ms": 4198.5527999999995,
+        "gpu_first_dispatch_ms": 1042.2545,
+        "gpu_median_ms": 297.74129999999997,
+        "gpu_ms": [
+          317.05519999999996,
+          297.74129999999997,
+          267.413
+        ],
+        "max_abs_error": {
+          "final_position_m": 0.00010450581515897438,
+          "final_tire_deformation_m": 2.1724145730974147e-08,
+          "final_yaw_rate_radps": 2.2298883659704893e-12,
+          "max_compression_m": 2.958364145829221e-08,
+          "max_scaled_error": 0.010450581515897438,
+          "min_fz_n": 0.0005176672784727998,
+          "peak_az_mps2": 2.0633042066651314e-07,
+          "peak_heave_m": 7.529910398881162e-09,
+          "peak_pitch_rad": 2.914268235496768e-08,
+          "peak_roll_rad": 4.664759030437171e-12
+        },
+        "max_interval_ms": 140.53799999999998,
+        "outside_indices": [],
+        "speedup_cold": 0.021068545333049048,
+        "speedup_warm": 0.15361792267313942,
+        "step_us": 1000,
+        "steps_per_case": 5000,
+        "submissions": 628,
+        "within_tolerance": true
+      },
+      "grid_hash": "39fde007359b927722466f9c82fb9b420111db02dada02912fe3c546b0920f1c",
+      "profile": null,
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            72.0,
+            108.0,
+            144.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 5500.021399988327,
+      "coast": {
+        "scope": "CPU f64 flat-road coast, 5 s, 1 ms ROS2W. Same vehicle with drag enabled and omitted.",
+        "initial_speed_mps": 30.0,
+        "aero": {
+          "cd": 0.32,
+          "density_kg_m3": 1.225,
+          "front_area_m2": 2.15
+        },
+        "initial_drag_n": -379.26,
+        "effective_mass_kg": 1411.2927241069772,
+        "predicted_delta_ax_mps2": -0.2687323427108179,
+        "tolerance_mps2": 1e-10,
+        "on_model": {
+          "id": "full-car-14",
+          "version": "1.3.0"
+        },
+        "off_model": {
+          "id": "full-car-14",
+          "version": "1.2.0"
+        },
+        "on": {
+          "trace_sha256": "adf3a6d5dfcfe439ca5109ac25729dce29a7e68d1b0ba95f2f2ca7ffe849f2fc",
+          "initial_ax_mps2": -0.2687323427108179,
+          "final_vx_mps": 28.258941103950832,
+          "distance_m": 145.58355616839006,
+          "intervals_at_limit": 0
+        },
+        "off": {
+          "trace_sha256": "1f8731113249c713b10ccdeb50478b5480b2692b25229b4b3b92b17757181ea6",
+          "initial_ax_mps2": 0.0,
+          "final_vx_mps": 29.48634667999864,
+          "distance_m": 148.71579210524274,
+          "intervals_at_limit": 0
+        },
+        "delta_ax_mps2": -0.2687323427108179,
+        "abs_error_mps2": 0.0,
+        "passed": true
+      }
+    },
+    {
+      "case": "sport",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=36,72,108,144"
+      ],
+      "started_utc": "2026-12-23T06:35:24.814839+00:00",
+      "source_sha256": "085f8378014ca84dd66c31dbe4f2bb3238707de86273faa98cae7778c3e75b02",
+      "steps_per_case": 5000,
+      "total_steps_per_pass": 20000,
+      "paired_cli_wall_ms": 1615.5864000029396,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 26.3625,
+        "cpu_median_ms": 53.3566,
+        "cpu_ms": [
+          53.3566,
+          63.035900000000005,
+          22.2015
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 517.9515,
+        "gpu_cold_ms": 687.8775,
+        "gpu_first_dispatch_ms": 169.926,
+        "gpu_median_ms": 166.72500000000002,
+        "gpu_ms": [
+          166.72500000000002,
+          177.9179,
+          136.0027
+        ],
+        "max_abs_error": {
+          "final_position_m": 6.844606951979011e-05,
+          "final_tire_deformation_m": 2.351677702466565e-08,
+          "final_yaw_rate_radps": 1.398825066195597e-11,
+          "max_compression_m": 9.169316070854229e-09,
+          "max_scaled_error": 0.006844606951979011,
+          "min_fz_n": 0.00025993546023528324,
+          "peak_az_mps2": 9.618029573157157e-08,
+          "peak_heave_m": 8.174675969710335e-10,
+          "peak_pitch_rad": 6.271964290280514e-09,
+          "peak_roll_rad": 3.918917707707026e-12
+        },
+        "max_interval_ms": 99.2464,
+        "outside_indices": [],
+        "speedup_cold": 0.038324410959800256,
+        "speedup_warm": 0.3200275903433798,
+        "step_us": 1000,
+        "steps_per_case": 5000,
+        "submissions": 628,
+        "within_tolerance": true
+      },
+      "grid_hash": "a2a410d76ad4488f187172b52d3da5f967ae1cf34f8a18c4bf0cf8e070765bd6",
+      "profile": null,
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            72.0,
+            108.0,
+            144.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1615.9177999943495,
+      "coast": {
+        "scope": "CPU f64 flat-road coast, 5 s, 1 ms ROS2W. Same vehicle with drag enabled and omitted.",
+        "initial_speed_mps": 30.0,
+        "aero": {
+          "cd": 0.3,
+          "density_kg_m3": 1.225,
+          "front_area_m2": 2.0
+        },
+        "initial_drag_n": -330.75,
+        "effective_mass_kg": 1687.697715992175,
+        "predicted_delta_ax_mps2": -0.19597703834395278,
+        "tolerance_mps2": 1e-10,
+        "on_model": {
+          "id": "full-car-14",
+          "version": "1.3.0"
+        },
+        "off_model": {
+          "id": "full-car-14",
+          "version": "1.2.0"
+        },
+        "on": {
+          "trace_sha256": "2133fa6cd886e4b2b344d1ac216b654aeb99b7379dbd6b3562f4f84986d401ba",
+          "initial_ax_mps2": -0.19597703834395278,
+          "final_vx_mps": 28.58075210297444,
+          "distance_m": 146.41332266721173,
+          "intervals_at_limit": 0
+        },
+        "off": {
+          "trace_sha256": "649b7fef10a8fed40470332c383497e2c263e244815549901bb51bd79a096a66",
+          "initial_ax_mps2": 0.0,
+          "final_vx_mps": 29.486319814876328,
+          "distance_m": 148.7157199788176,
+          "intervals_at_limit": 0
+        },
+        "delta_ax_mps2": -0.19597703834395278,
+        "abs_error_mps2": 0.0,
+        "passed": true
+      }
+    },
+    {
+      "case": "minivan",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=36,72,108,144"
+      ],
+      "started_utc": "2026-12-23T06:35:27.461379+00:00",
+      "source_sha256": "87e424d1075e22c363bd78cddb1640debf860530577a8cb0f3feb5bdcbe3bffd",
+      "steps_per_case": 5000,
+      "total_steps_per_pass": 20000,
+      "paired_cli_wall_ms": 1294.11240000627,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 29.5232,
+        "cpu_median_ms": 31.639,
+        "cpu_ms": [
+          31.639,
+          28.4896,
+          37.0296
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 507.8983,
+        "gpu_cold_ms": 748.3863,
+        "gpu_first_dispatch_ms": 240.488,
+        "gpu_median_ms": 70.4562,
+        "gpu_ms": [
+          115.21199999999999,
+          70.4562,
+          52.811099999999996
+        ],
+        "max_abs_error": {
+          "final_position_m": 7.909089083570858e-05,
+          "final_tire_deformation_m": 4.582886235803864e-08,
+          "final_yaw_rate_radps": 3.6185110897229977e-12,
+          "max_compression_m": 5.161074595667371e-08,
+          "max_scaled_error": 0.007909089083570858,
+          "min_fz_n": 0.0012063643889632658,
+          "peak_az_mps2": 1.0699721409053453e-07,
+          "peak_heave_m": 8.388877367296343e-09,
+          "peak_pitch_rad": 3.44790040831904e-08,
+          "peak_roll_rad": 6.829946330721981e-12
+        },
+        "max_interval_ms": 32.582300000000004,
+        "outside_indices": [],
+        "speedup_cold": 0.03944914544801261,
+        "speedup_warm": 0.44905913177264745,
+        "step_us": 1000,
+        "steps_per_case": 5000,
+        "submissions": 628,
+        "within_tolerance": true
+      },
+      "grid_hash": "99a753324be7b80a0f2ceb0bfbe3819ad3bcc8000cd6f9498df44b63f3c4720a",
+      "profile": null,
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            72.0,
+            108.0,
+            144.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1294.4006999896374,
+      "coast": {
+        "scope": "CPU f64 flat-road coast, 5 s, 1 ms ROS2W. Same vehicle with drag enabled and omitted.",
+        "initial_speed_mps": 30.0,
+        "aero": {
+          "cd": 0.35,
+          "density_kg_m3": 1.225,
+          "front_area_m2": 2.95
+        },
+        "initial_drag_n": -569.165625,
+        "effective_mass_kg": 2294.949223684341,
+        "predicted_delta_ax_mps2": -0.2480079380955776,
+        "tolerance_mps2": 1e-10,
+        "on_model": {
+          "id": "full-car-14",
+          "version": "1.3.0"
+        },
+        "off_model": {
+          "id": "full-car-14",
+          "version": "1.2.0"
+        },
+        "on": {
+          "trace_sha256": "093589ceaf4e4eb60a158f960931820d7a71ae01c16c7fb0f29c4c3ff953c1b3",
+          "initial_ax_mps2": -0.24800793809557758,
+          "final_vx_mps": 28.34200520428297,
+          "distance_m": 145.7982912704373,
+          "intervals_at_limit": 0
+        },
+        "off": {
+          "trace_sha256": "6c528c775e7ff5d2a811ba770673c1e3bcff4e4552d01369ae0309aff92b1937",
+          "initial_ax_mps2": 0.0,
+          "final_vx_mps": 29.483733729997954,
+          "distance_m": 148.70908530444254,
+          "intervals_at_limit": 0
+        },
+        "delta_ax_mps2": -0.24800793809557758,
+        "abs_error_mps2": 2.7755575615628914e-17,
+        "passed": true
+      }
+    },
+    {
+      "case": "pickup",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=36,72,108,144"
+      ],
+      "started_utc": "2026-12-23T06:35:29.761795+00:00",
+      "source_sha256": "ad1981df3bf3297f87957d4ea49fc64edf2d12f5694b99b3002c70d0c9087335",
+      "steps_per_case": 5000,
+      "total_steps_per_pass": 20000,
+      "paired_cli_wall_ms": 1685.7961999776307,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 68.87519999999999,
+        "cpu_median_ms": 35.4708,
+        "cpu_ms": [
+          34.702,
+          35.4708,
+          45.457699999999996
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 589.6708000000001,
+        "gpu_cold_ms": 875.2129000000001,
+        "gpu_first_dispatch_ms": 285.5421,
+        "gpu_median_ms": 125.7171,
+        "gpu_ms": [
+          125.7171,
+          100.1904,
+          222.4462
+        ],
+        "max_abs_error": {
+          "final_position_m": 0.00010528778085472697,
+          "final_tire_deformation_m": 4.77713404691796e-08,
+          "final_yaw_rate_radps": 2.888820259394631e-12,
+          "max_compression_m": 2.5805094361228088e-08,
+          "max_scaled_error": 0.010528778085472697,
+          "min_fz_n": 0.001876959305263881,
+          "peak_az_mps2": 2.0735636275821118e-07,
+          "peak_heave_m": 5.676527225615573e-09,
+          "peak_pitch_rad": 1.558382476951343e-08,
+          "peak_roll_rad": 4.538204013970759e-12
+        },
+        "max_interval_ms": 102.514,
+        "outside_indices": [],
+        "speedup_cold": 0.07869536657880612,
+        "speedup_warm": 0.28214777464640844,
+        "step_us": 1000,
+        "steps_per_case": 5000,
+        "submissions": 628,
+        "within_tolerance": true
+      },
+      "grid_hash": "6faf08a81a971425b6a3a172162bb14b591fa1340f07cb93b81de2ff48870e0f",
+      "profile": null,
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            72.0,
+            108.0,
+            144.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1686.0655999917071,
+      "coast": {
+        "scope": "CPU f64 flat-road coast, 5 s, 1 ms ROS2W. Same vehicle with drag enabled and omitted.",
+        "initial_speed_mps": 30.0,
+        "aero": {
+          "cd": 0.4,
+          "density_kg_m3": 1.225,
+          "front_area_m2": 3.0
+        },
+        "initial_drag_n": -661.5000000000001,
+        "effective_mass_kg": 2370.539555503006,
+        "predicted_delta_ax_mps2": -0.27905039528422304,
+        "tolerance_mps2": 1e-10,
+        "on_model": {
+          "id": "full-car-14",
+          "version": "1.3.0"
+        },
+        "off_model": {
+          "id": "full-car-14",
+          "version": "1.2.0"
+        },
+        "on": {
+          "trace_sha256": "639cecd0855e7223637b1bc6d6ad74ee6a253059619bbdc5d00618505e4c23d7",
+          "initial_ax_mps2": -0.27905039528422304,
+          "final_vx_mps": 28.212026529794684,
+          "distance_m": 145.4620711320844,
+          "intervals_at_limit": 0
+        },
+        "off": {
+          "trace_sha256": "752187ce7c9b908fb7821d1b3fe6fd3d385c9b91e6e89b207c237e09c8adfe76",
+          "initial_ax_mps2": 0.0,
+          "final_vx_mps": 29.485752210565895,
+          "distance_m": 148.71426893907181,
+          "intervals_at_limit": 0
+        },
+        "delta_ax_mps2": -0.27905039528422304,
+        "abs_error_mps2": 0.0,
+        "passed": true
+      }
+    }
+  ],
+  "failures": [],
+  "scope": "full-car-14@1.3.0 grid summaries and endpoint state",
+  "timing": "Alternating CPU/GPU passes. GPU cold includes setup. Warm includes upload, wait and readback. Paired CLI wall includes all passes. Fresh CLI trials are single observations.",
+  "tolerance": "vms-compute Deviation::within_limits, max_scaled_error <= 1 over all cases and passes. Refinement warnings tracked separately.",
+  "exe_sha256": "3b059abcc5de12d143f1125279dff81900163d151df4372e7f75596730eb65d3",
+  "version": "0.5.0",
+  "devices": {
+    "cpu_logical_threads": 16,
+    "gpu": {
+      "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+      "available": true,
+      "diagnostic": null,
+      "precision": "f32",
+      "qualification": "use_benchmark",
+      "scope": "sweep_and_benchmark"
+    },
+    "hardware_probe": true,
+    "kind": "devices",
+    "qualified": [
+      "cpu/f64"
+    ],
+    "schema_version": "1.0"
+  },
+  "performance": {
+    "target": "GPU faster than CPU (speedup > 1), per grid",
+    "grids": 6,
+    "misses": {
+      "speedup_cold": 6,
+      "speedup_warm": 6
+    }
+  },
+  "finished_utc": "2026-12-23T06:35:32.485246+00:00",
+  "elapsed_s": 19.8373072000104,
+  "status": "passed"
+}

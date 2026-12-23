@@ -496,14 +496,17 @@ fn show(ui: &mut Ui, scope: &Scope, c: &mut Controls, open: &mut bool) {
     }
     ui.add_space(4.);
     if details(ui, open) {
-        for kind in used.into_iter().chain(extra) {
-            match kind {
-                Kind::Steer => steer_details(ui, scope, c),
-                Kind::Drive => drive_details(ui, scope, c),
-                Kind::Brake => brake_details(ui, scope, c),
+        // The reset button above appears with the first change.
+        steady(ui, "commands", |ui| {
+            for kind in used.into_iter().chain(extra) {
+                match kind {
+                    Kind::Steer => steer_details(ui, scope, c),
+                    Kind::Drive => drive_details(ui, scope, c),
+                    Kind::Brake => brake_details(ui, scope, c),
+                }
             }
-        }
-        grip_details(ui, scope, c);
+            grip_details(ui, scope, c);
+        });
     }
 }
 
@@ -722,6 +725,9 @@ fn graph(ui: &mut Ui, scope: &Scope, kind: Kind, c: &Controls, height: f64) {
     let r = ui
         .allocate_exact_size(vec2(ui.available_width(), GRAPH_H), Sense::hover())
         .0;
+    if !ui.is_rect_visible(r) {
+        return;
+    }
     let p = ui.painter_at(r);
     p.rect_filled(r, 4., BG);
     let steer = kind == Kind::Steer;
@@ -972,6 +978,10 @@ fn tile(ui: &mut Ui, kind: Kind, shape: Form, r: Rect, selected: bool) -> bool {
     hit.widget_info(|| {
         WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, name)
     });
+    follow(&hit);
+    if !ui.is_rect_visible(r) {
+        return hit.clicked();
+    }
     let active = hit.hovered() || hit.has_focus();
     let p = ui.painter_at(r);
     p.rect_filled(r, 4., if selected { ACTIVE } else { RAISED });
@@ -1168,6 +1178,9 @@ fn grip_view(ui: &mut Ui, scope: &Scope, c: &Controls) {
     let r = ui
         .allocate_exact_size(vec2(ui.available_width(), 68.), Sense::hover())
         .0;
+    if !ui.is_rect_visible(r) {
+        return;
+    }
     let p = ui.painter_at(r);
     p.rect_filled(r, 4., BG);
     let program = c.program.unwrap_or_default();

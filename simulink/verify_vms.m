@@ -1,6 +1,10 @@
-function report = verify_vms
+function report = verify_vms(reportFile)
 %VERIFY_VMS Compare a local CLI and Simulink model, then exercise all ports.
-%   No downloads or project changes. Only fresh temporary run files are used.
+%   verify_vms("new-report.json") also writes a new JSON report after success.
+arguments
+    reportFile (1,1) string = ""
+end
+assert(reportFile=="" || ~isfile(reportFile),'VMS:ReportExists','Use a new report path.')
 here = fileparts(mfilename('fullpath'));
 root = fileparts(here);
 cases = fullfile(root,'examples','full');
@@ -9,6 +13,7 @@ if ~isfile(exe)
     exe = fullfile(root,'target','release','vms.exe');
 end
 assert(isfile(exe),'VMS:MissingCLI','Build the release CLI or use the Win64 kit.')
+cliDigest = digest(exe);
 scratch = tempname;
 [ok,~,id] = mkdir(scratch);
 assert(ok && isempty(id),'VMS:TempDir','Could not create a fresh directory for the comparison.')
@@ -19,10 +24,13 @@ restore = onCleanup(@() finish(loaded,oldPath));
 model = vms_setup(false);
 assert(strcmp(get_param(model,'Dirty'),'off'),'VMS:EditedModel', ...
     'Use a saved copy of the unmodified model to verify the kit.')
-labels = ["bump";"advanced";"rig";"rough";"lateral";"slip";"contact";"driving";"rk4"];
+labels = ["bump";"advanced";"rig";"rough";"lateral";"slip";"contact";"driving";"aero";"rk4"];
 rows = zeros(numel(labels),1);
 signals = rows;
 errorScaled = rows;
+timeError_s = rows;
+steerError_rad = rows;
+wheelTorqueError_Nm = rows;
 stepUs = rows;
 sourceSHA256 = strings(numel(labels),1);
 for i=1:numel(labels)
@@ -62,27 +70,69 @@ for i=1:numel(labels)
     rows(i) = size(ref,1);
     signals(i) = size(ref,2)-1;
     errorScaled(i) = max(max(abs(actual-ref),[],1)./max(1,max(abs(ref),[],1)));
+    timeError_s(i) = max(abs(actual(:,1)-ref(:,1)));
+    steerError_rad(i) = max(abs(actual(:,69:72)-ref(:,69:72)),[],'all');
+    wheelTorqueError_Nm(i) = max(abs(actual(:,65:68)-ref(:,65:68)),[],'all');
     assert(errorScaled(i)<=1e-10,'VMS:Mismatch','%s exceeds comparison tolerance.',labels(i))
     if labels(i)=="advanced"
         reference = r;
     end
 end
-report.replay = table(labels,rows,signals,errorScaled,stepUs,sourceSHA256);
+report.replay = table(labels,rows,signals,errorScaled,stepUs,sourceSHA256, ...
+    timeError_s,steerError_rad,wheelTorqueError_Nm);
 report.samples = sum(rows);
 report.maxScaledError = max(errorScaled);
 report.matlab = version;
 report.simulink = getfield(ver('simulink'),'Version');
 report.ports = checkPorts(fullfile(cases,'rig.json'),reference);
+report.aero = checkAero(fullfile(cases,'aero.json'),scratch);
 [code,text] = system(sprintf('"%s" version',exe));
 assert(code==0,'Reading the CLI version failed.')
 info = jsondecode(text);
 report.version = info.app_version;
+assert(strcmp(report.version,'0.5.0'),'VMS:Version','Expected the 0.5.0 CLI.')
 report.exe_sha256 = digest(exe);
+assert(strcmp(cliDigest,report.exe_sha256),'VMS:ChangedCLI','CLI changed during the comparison.')
 report.mex_sha256 = digest(which('vms_vehicle_sfun'));
 report.model_sha256 = digest(fullfile(here,[model '.slx']));
 report.status = 'passed';
 disp(report.replay(:,1:5))
 disp(report.ports)
+disp(report.aero)
+if reportFile ~= ""
+    text = jsonencode(report,PrettyPrint=true);
+    assert(java.io.File(char(reportFile)).createNewFile(), ...
+        'VMS:ReportExists','Report path exists or could not be reserved.')
+    writelines(string(text),reportFile,Encoding="UTF-8")
+end
+end
+
+function checks = checkAero(file,scratch)
+source = fileread(file);
+cfg = jsondecode(source);
+assert(strcmp(cfg.model.version,'1.3.0') && cfg.controls.program.pedal>0 && ...
+    cfg.vehicle.aero.cd>0,'Expected a driving case with drag and pedal input.')
+rows = 1+cfg.solver.duration_us/cfg.solver.step_us;
+% The external zero commands must suppress both pedal and steer, but not drag.
+coast = vms_fullcar(file,Mode=1,Input=zeros(rows,20));
+assert(all(coast.observations(:,36:43)==0,'all'),'VMS:Commands','JSON commands leaked into Mode 1.')
+cfg.vehicle.aero.cd = 0;
+zeroFile = fullfile(scratch,'no-drag.json');
+% JSON re-encoding can turn the integer duration 5000000 into 5e6.
+% Keep every original token except the drag coefficient.
+zeroText = regexprep(source,'"cd"\s*:\s*[0-9.eE+-]+','"cd":0','once');
+assert(isequal(jsondecode(zeroText),cfg),'VMS:DragCase','Expected only cd to change.')
+writelines(string(zeroText),zeroFile,Encoding="UTF-8")
+zero = vms_fullcar(zeroFile,Mode=1,Input=zeros(rows,20));
+checks.endSpeed_mps = coast.state(end,15);
+checks.zeroCdEndSpeed_mps = zero.state(end,15);
+assert(checks.endSpeed_mps < checks.zeroCdEndSpeed_mps,'VMS:Drag','Expected drag during coasting.')
+labFile = fullfile(scratch,'session.json');
+session = ['{"schema_version":"1.0","kind":"vms-lab","case":' source ',"lab":{}}'];
+writelines(string(session),labFile,Encoding="UTF-8")
+assertRejected(@() vms_fullcar(labFile),'VMS:LabSession')
+checks.labSessionRejected = true;
+checks.externalZeroCommands = true;
 end
 
 function hex = digest(name)

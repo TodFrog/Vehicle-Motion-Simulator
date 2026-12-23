@@ -23,7 +23,7 @@ SIGN = {"compression": 1, "rebound": -1}
 COLUMNS = ["test_repeat", "speed_mps", *FORCE.values()]
 # The layout written by tools/extract_components.py. Note rebound before compression.
 EXTRACTED = ["test_repeat", "source_cycle", "speed_mps", FORCE["rebound"], FORCE["compression"], "role"]
-MODELS = ("full-car-14@1.1.0", "full-car-14@1.2.0")
+MODELS = ("full-car-14@1.1.0", "full-car-14@1.2.0", "full-car-14@1.3.0")
 ROLES = ("calibration", "validation")
 NAMES = ("low_n_s_per_m", "high_n_s_per_m", "knee_mps")
 MAX_SPEED, MAX_FORCE, MIN_TOP_FORCE = 10.0, 1e6, 10.0

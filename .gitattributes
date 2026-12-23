@@ -1,6 +1,7 @@
 # Reference input and mapping digests should survive checkouts on other OSes.
 /examples/quarter/* text eol=lf
 /examples/full/* text eol=lf
+/examples/lab/** text eol=lf
 /docs/benchmarks/*.json text eol=lf
 /LICENSE text eol=lf
 /crates/**/*.wgsl text eol=lf

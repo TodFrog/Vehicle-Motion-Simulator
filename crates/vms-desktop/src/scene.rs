@@ -3,15 +3,17 @@
 mod body;
 mod gpu;
 mod mesh;
+mod other;
 mod pose;
 mod road;
+mod surface;
 
 use body::Body;
 use eframe::{egui, egui_wgpu::RenderState};
-use glam::{Vec2, Vec3, vec2, vec3};
+use glam::{Vec2, Vec3, vec2, vec3, vec4};
 use pose::{Camera, Pose};
 use vms_runner::full::{Case, Sample};
-use vms_vehicle::{Params, Road, State, Track, idx};
+use vms_vehicle::{Params, Road, State, Track, VehicleKind, idx};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum View {
@@ -19,6 +21,40 @@ pub enum View {
     Side,
     Top,
     Chase,
+}
+
+/// Most vehicles drawn besides the simulated one.
+pub const MAX_ACTORS: usize = gpu::ACTORS;
+
+/// Another vehicle on the road. It is only drawn and has no effect on the simulation.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Actor {
+    pub kind: VehicleKind,
+    /// World position of the middle of the bottom of its outer box, on the ground, m. This is
+    /// neither the centre of gravity nor the middle between the axles.
+    pub position_m: [f64; 3],
+    /// World heading, rad, positive to the left.
+    pub yaw_rad: f64,
+    /// Length, width and height of the outer box, m. The drawn body fills it; only the door
+    /// mirrors stand out at the sides.
+    pub size_m: [f64; 3],
+}
+
+/// Forward-looking sensor on the simulated vehicle.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Sensor {
+    /// Forward, left and up from the ground below the centre of gravity, m.
+    pub origin_m: [f64; 3],
+    /// Direction relative to the vehicle heading, rad, positive to the left.
+    pub yaw_rad: f64,
+    /// Half of the horizontal field of view, rad, up to pi.
+    pub half_angle_rad: f64,
+    pub range_m: f64,
+}
+
+/// Names of the road drawn left and right of the vehicle, by the same rule as the picture.
+pub fn surface_names(case: &Case, time_s: f64) -> [&'static str; 2] {
+    surface::covers(case, time_s).map(surface::name)
 }
 
 /// Moves and scales the camera presets, which were tuned on the sedan, to another vehicle.
@@ -95,7 +131,15 @@ struct Gpu {
     state: RenderState,
     renderer: gpu::Renderer,
     texture: Option<egui::TextureId>,
-    drawn: Option<gpu::Frame>,
+    drawn: Option<Drawn>,
+}
+
+/// Everything that decides the picture of one moment.
+#[derive(Clone, PartialEq)]
+struct Drawn {
+    frame: gpu::Frame,
+    trail: [std::ops::Range<u32>; 4],
+    actors: Vec<(VehicleKind, gpu::Frame)>,
 }
 
 pub struct Scene {
@@ -109,6 +153,16 @@ pub struct Scene {
     /// Surface of the prepared road table, if one surface can show it exactly.
     road: Option<road::Road>,
     pub schematic_road: bool,
+    /// Line between the two sides of a road with different friction.
+    divide: Option<surface::Divide>,
+    trail: Option<surface::Trail>,
+    /// The left and right wheels cross each other's path, so the two sides are drawn beside the
+    /// moving vehicle and not at fixed places.
+    pub schematic_grip: bool,
+    /// Draws falling rain and snow.
+    pub precipitation: bool,
+    actors: Vec<Actor>,
+    sensor: Option<Sensor>,
 }
 
 impl Scene {
@@ -130,7 +184,49 @@ impl Scene {
             open: false,
             road: None,
             schematic_road: false,
+            divide: None,
+            trail: None,
+            schematic_grip: false,
+            precipitation: true,
+            actors: Vec::new(),
+            sensor: None,
         }
+    }
+
+    /// Vertical field of view, degrees.
+    pub fn field_of_view(&self) -> f32 {
+        self.camera.fov.to_degrees()
+    }
+
+    /// Sets the vertical field of view from 20 to 90 degrees. `set_view` restores the preset.
+    pub fn set_field_of_view(&mut self, degrees: f32) {
+        if degrees.is_finite() {
+            self.camera.fov = degrees.clamp(20.0, 90.0).to_radians();
+        }
+    }
+
+    /// Other vehicles at the shown moment. Draws the first `MAX_ACTORS`; an empty slice removes
+    /// all. Entries that are not finite or have no size are left out.
+    pub fn set_actors(&mut self, actors: &[Actor]) {
+        self.actors.clear();
+        let finite = |a: &&Actor| {
+            a.position_m.iter().all(|v| v.is_finite())
+                && a.yaw_rad.is_finite()
+                && a.size_m.iter().all(|v| v.is_finite() && *v > 0.0)
+        };
+        self.actors
+            .extend(actors.iter().filter(finite).take(MAX_ACTORS));
+    }
+
+    /// Shows the area a sensor covers, or removes it.
+    pub fn set_sensor(&mut self, sensor: Option<Sensor>) {
+        self.sensor = sensor.filter(|s| {
+            s.origin_m.iter().all(|v| v.is_finite())
+                && s.yaw_rad.is_finite()
+                && s.half_angle_rad > 0.0
+                && s.range_m > 0.0
+                && s.range_m.is_finite()
+        });
     }
 
     /// Selects a preset and discards manual camera changes.
@@ -163,10 +259,15 @@ impl Scene {
             let width = p.vehicle_kind().size().wheel_width_m;
             road::Road::new(p, table, samples, width, self.open)
         });
+        self.divide = surface::Divide::new(case, samples);
+        self.schematic_grip = self.divide.as_ref().is_some_and(|d| !d.exact);
+        let trail = surface::Trail::new(p, samples, p.vehicle_kind().size().wheel_width_m);
         if let Some(gpu) = &mut self.gpu {
             gpu.renderer.set_road(&gpu.state.device, self.road.as_ref());
+            gpu.renderer.set_trail(&gpu.state.device, &trail);
             gpu.drawn = None;
         }
+        self.trail = Some(trail);
         self.band = strip(p, &u.road, &samples[0].state, steered);
         if self.open && u.road.track == Track::Both {
             // The model's bump has no lateral end, so the drawn one spans the whole path.
@@ -252,16 +353,9 @@ impl Scene {
             return false;
         }
         self.reframe(&case.params);
-        let road = self.road.as_ref();
-        let v = Pose {
-            open: self.open,
-            highest: road.map_or(0.0, |r| r.highest),
-            area: road.map_or([0.0; 4], |r| r.area),
-            blend: road.map_or(0.0, |r| r.blend),
-            ..vehicle(case, sample, self.band)
-        };
+        let v = self.pose(case, sample);
         let clicked = self.interact(ui, rect, &v);
-        let Some(gpu) = &mut self.gpu else {
+        let Some(gpu) = &self.gpu else {
             ui.painter()
                 .rect_filled(rect, 0.0, egui::Color32::from_rgb(24, 32, 42));
             return clicked;
@@ -272,20 +366,22 @@ impl Scene {
             .pixels_per_point()
             .min(limit / rect.width().max(rect.height()));
         let size = [rect.width(), rect.height()].map(|v| (v * scale).round().max(1.0) as u32);
-        let kind = case.params.vehicle_kind();
-        let paint = egui::Rgba::from(crate::vehicle_art::color(kind));
-        gpu.renderer
-            .set_vehicle(&gpu.state.device, kind, [paint.r(), paint.g(), paint.b()]);
-        let frame = pose::frame(&v, &self.camera, size[0] as f32 / size[1] as f32);
+        let now = self.moment(case, sample, &v, size[0] as f32 / size[1] as f32);
+        let Some(gpu) = &mut self.gpu else {
+            return clicked;
+        };
         let resized = gpu.renderer.resize(&gpu.state.device, size);
-        if resized || gpu.drawn.as_ref() != Some(&frame) {
-            gpu.renderer.render(
-                &gpu.state.device,
-                &gpu.state.queue,
-                &frame,
+        if resized || gpu.drawn.as_ref() != Some(&now) {
+            let (device, queue) = (&gpu.state.device, &gpu.state.queue);
+            draw(
+                &mut gpu.renderer,
+                device,
+                queue,
+                case,
+                &now,
                 self.road.as_ref(),
             );
-            gpu.drawn = Some(frame);
+            gpu.drawn = Some(now);
         }
         if let (true, Some((_, view))) = (resized, gpu.renderer.output()) {
             let mut shared = gpu.state.renderer.write();
@@ -314,6 +410,66 @@ impl Scene {
             );
         }
         clicked
+    }
+
+    fn pose(&self, case: &Case, sample: &Sample) -> Pose {
+        let road = self.road.as_ref();
+        Pose {
+            open: self.open,
+            highest: road.map_or(0.0, |r| r.highest),
+            area: road.map_or([0.0; 4], |r| r.area),
+            blend: road.map_or(0.0, |r| r.blend),
+            ..vehicle(case, sample, self.band)
+        }
+    }
+
+    fn moment(&self, case: &Case, sample: &Sample, v: &Pose, aspect: f32) -> Drawn {
+        let mut frame = pose::frame(v, &self.camera, aspect);
+        let covers = surface::covers(case, sample.time_s);
+        // The sky follows the road only when both sides agree; split friction is a test track.
+        let [wet, snow, _] = std::array::from_fn(|k| covers[0][k].min(covers[1][k]));
+        let fall = f32::from(u8::from(self.precipitation));
+        // Reduced so that long runs keep an even motion.
+        let time = sample.time_s.rem_euclid(4096.0) as f32;
+        let covered = covers != [[0.0; 3]; 2];
+        // A dry road does not depend on time, so a standing picture is not drawn again.
+        frame.weather = vec4(
+            (wet + snow).min(1.0),
+            wet * fall,
+            snow * fall,
+            if covered { time } else { 0.0 },
+        );
+        frame.cover = covers.map(|c| Vec3::from(c).extend(0.0));
+        if let (true, Some(d)) = (covers[0] != covers[1], &self.divide) {
+            frame.divide = vec4(d.start, d.step, if d.exact { 1.0 } else { 2.0 }, 0.0);
+            frame.middle = d.y;
+        }
+        frame.paint = Vec3::from(paint(case.params.vehicle_kind())).extend(1.0);
+        if let Some(s) = &self.sensor {
+            let (sin, cos) = v.yaw.sin_cos();
+            let [x, y, z] = s.origin_m.map(|v| v as f32);
+            let at = vec2(v.x + x * cos - y * sin, v.y + x * sin + y * cos);
+            frame.sensor = at.extend(z).extend(s.range_m as f32);
+            let half = s.half_angle_rad.min(std::f64::consts::PI) as f32;
+            // Above every bump, so the area is never cut by the road.
+            let bump = case.input.road.height_m.max(0.0) as f32;
+            let height = v.highest.max(bump) + 0.02;
+            frame.sweep = vec4(v.yaw + s.yaw_rad as f32, half, height, 0.0);
+        }
+        for (k, a) in self.actors.iter().enumerate() {
+            [frame.other[k], frame.extent[k]] = other::outline(a);
+        }
+        let actors = self
+            .actors
+            .iter()
+            .map(|a| (a.kind, other::frame(a, &frame)))
+            .collect();
+        let trail = self.trail.as_ref().filter(|_| covered);
+        Drawn {
+            frame,
+            trail: trail.map_or([const { 0..0 }; 4], |t| t.parts(sample.time_s)),
+            actors,
+        }
     }
 
     fn interact(&mut self, ui: &egui::Ui, rect: egui::Rect, pose: &Pose) -> bool {
@@ -355,6 +511,34 @@ impl Scene {
         }
         clicked
     }
+}
+
+fn paint(kind: VehicleKind) -> [f32; 3] {
+    let c = egui::Rgba::from(crate::vehicle_art::color(kind));
+    [c.r(), c.g(), c.b()]
+}
+
+/// Paint of the other vehicles, unlike any simulated one.
+const OTHER_PAINT: [f32; 3] = [0.62, 0.36, 0.015];
+
+fn draw(
+    renderer: &mut gpu::Renderer,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    case: &Case,
+    now: &Drawn,
+    road: Option<&road::Road>,
+) {
+    let kind = case.params.vehicle_kind();
+    renderer.set_vehicle(device, kind, paint(kind));
+    let kinds: Vec<_> = now.actors.iter().map(|a| a.0).collect();
+    renderer.set_others(device, &kinds, OTHER_PAINT);
+    let moving = gpu::Moving {
+        road,
+        trail: now.trail.clone(),
+        actors: &now.actors,
+    };
+    renderer.render(device, queue, &now.frame, &moving);
 }
 
 /// Position in the rectangle from -1 to 1, right and up.
@@ -430,7 +614,384 @@ fn vehicle(case: &Case, sample: &Sample, band: (f32, f32)) -> Pose {
 mod tests {
     use super::*;
     use vms_runner::full;
-    use vms_vehicle::{Input, VehicleKind};
+    use vms_vehicle::{Input, VehicleKind, catalog::Design};
+
+    /// Waits for the graphics driver without another dependency.
+    fn wait<T>(work: impl Future<Output = T>) -> T {
+        let mut work = std::pin::pin!(work);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        loop {
+            match work.as_mut().poll(&mut cx) {
+                std::task::Poll::Ready(value) => return value,
+                std::task::Poll::Pending => std::thread::yield_now(),
+            }
+        }
+    }
+
+    fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
+        let instance = wgpu::Instance::default();
+        let adapter = wait(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            ..Default::default()
+        }))?;
+        eprintln!("{}", adapter.get_info().name);
+        wait(adapter.request_device(&Default::default(), None)).ok()
+    }
+
+    /// Draws one moment without a window and returns its pixels.
+    fn picture(
+        gpu: &(wgpu::Device, wgpu::Queue),
+        renderer: &mut gpu::Renderer,
+        scene: &Scene,
+        case: &Case,
+        sample: &Sample,
+        [w, h]: [u32; 2],
+    ) -> Vec<u8> {
+        let (device, queue) = gpu;
+        renderer.set_road(device, scene.road.as_ref());
+        renderer.set_trail(device, scene.trail.as_ref().unwrap());
+        renderer.resize(device, [w, h]);
+        let v = scene.pose(case, sample);
+        let now = scene.moment(case, sample, &v, w as f32 / h as f32);
+        draw(renderer, device, queue, case, &now, scene.road.as_ref());
+        let row = (w * 4).next_multiple_of(256);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(row * h),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            renderer.output().unwrap().0.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, |r| r.unwrap());
+        let _ = device.poll(wgpu::Maintain::Wait);
+        let data = buffer.slice(..).get_mapped_range();
+        data.chunks(row as usize)
+            .flat_map(|line| line[..(w * 4) as usize].iter().copied())
+            .collect()
+    }
+
+    fn save(path: &std::path::Path, [w, h]: [u32; 2], pixels: &[u8]) {
+        let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+        let mut png = png::Encoder::new(file, w, h);
+        png.set_color(png::ColorType::Rgba);
+        png.set_depth(png::BitDepth::Eight);
+        let mut out = png.write_header().unwrap();
+        out.write_image_data(pixels).unwrap();
+    }
+
+    #[test]
+    #[ignore = "measures the graphics card"]
+    fn time_pictures() {
+        let (device, queue) = device().unwrap();
+        let mut renderer = gpu::Renderer::new(&device);
+        let size = [1500, 900];
+        let run = |renderer: &mut gpu::Renderer, scene: &Scene, case: &Case, s: &Sample| {
+            let mut times: Vec<f64> = (0..240)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    let v = scene.pose(case, s);
+                    let now = scene.moment(case, s, &v, 1500.0 / 900.0);
+                    draw(renderer, &device, &queue, case, &now, None);
+                    let _ = device.poll(wgpu::Maintain::Wait);
+                    start.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            times.drain(..40);
+            times.sort_by(f64::total_cmp);
+            times[times.len() / 2]
+        };
+        for round in 0..3 {
+            for mu in [0.95, 0.6, 0.3, 0.15] {
+                let case = with_mu(Case::default(), mu);
+                let (mut scene, samples) = ready(&case);
+                let s = &samples[samples.len() / 2];
+                scene.set_view(View::Chase);
+                renderer.set_trail(&device, scene.trail.as_ref().unwrap());
+                renderer.resize(&device, size);
+                let alone = run(&mut renderer, &scene, &case, s);
+                let four = [12.0, 24.0, 36.0, 48.0];
+                scene.set_actors(&four.map(|x| lead(&case, s, VehicleKind::Suv, x, 0.0)));
+                let all = run(&mut renderer, &scene, &case, s);
+                eprintln!("round {round} mu {mu}: {alone:.2} ms, with 4 vehicles {all:.2} ms");
+            }
+        }
+    }
+
+    fn scenario(id: &str, kind: VehicleKind) -> Case {
+        let one = full::scenarios::find(id).unwrap();
+        let mut base = Case {
+            params: Design::standard(kind).params(),
+            ..Case::default()
+        };
+        base.input.speed_kmh = one.speed_kmh;
+        base.duration_us = one.duration_us;
+        full::scenarios::apply(one, &base).unwrap()
+    }
+
+    fn with_mu(mut case: Case, mu: f64) -> Case {
+        case.params.mu = mu;
+        case
+    }
+
+    fn lead(case: &Case, sample: &Sample, kind: VehicleKind, gap: f64, left: f64) -> Actor {
+        let s = &sample.state;
+        let front = 0.5 * (case.params.a_m - case.params.b_m);
+        let size = kind.size();
+        Actor {
+            kind,
+            position_m: [s[idx::X] + front + gap, s[idx::Y] + left, 0.0],
+            yaw_rad: 0.0,
+            size_m: [size.length_m, size.width_m, size.height_m],
+        }
+    }
+
+    /// Any valid frame, to place other vehicles in.
+    pub fn blank_frame() -> gpu::Frame {
+        let case = Case::default();
+        let (scene, samples) = ready(&case);
+        pose::frame(&scene.pose(&case, &samples[0]), &scene.camera, 1.6)
+    }
+
+    /// Draws the edges of the given box over a picture, to compare them with the vehicle.
+    fn trace_box(pixels: &mut [u8], [w, h]: [u32; 2], frame: &gpu::Frame, actor: &Actor) {
+        let half = actor.size_m.map(|v| 0.5 * v as f32);
+        let place = glam::Mat4::from_translation(Vec3::from(actor.position_m.map(|v| v as f32)))
+            * glam::Mat4::from_rotation_z(actor.yaw_rad as f32);
+        let corner = |k: usize| {
+            let sign = |bit: usize| if k >> bit & 1 == 1 { 1.0 } else { -1.0 };
+            let p = vec3(
+                sign(0) * half[0],
+                sign(1) * half[1],
+                (sign(2) + 1.0) * half[2],
+            );
+            frame.view_proj * place * p.extend(1.0)
+        };
+        for k in 0..8 {
+            for bit in (0..3).filter(|bit| k >> bit & 1 == 0) {
+                let (a, b) = (corner(k), corner(k | 1 << bit));
+                for step in 0..=2000 {
+                    let p = a.lerp(b, step as f32 / 2000.0);
+                    let x = (0.5 + 0.5 * p.x / p.w) * w as f32;
+                    let y = (0.5 - 0.5 * p.y / p.w) * h as f32;
+                    if p.w > 0.0 && x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32 {
+                        let at = ((y as u32 * w + x as u32) * 4) as usize;
+                        pixels[at..at + 3].copy_from_slice(&[255, 0, 200]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Other vehicles with the box they must fill: set VMS_SCENE_OUT to an existing folder.
+    #[test]
+    #[ignore = "writes pictures"]
+    fn save_sizes() {
+        let out = std::path::PathBuf::from(std::env::var_os("VMS_SCENE_OUT").unwrap());
+        let gpu = device().unwrap();
+        let mut renderer = gpu::Renderer::new(&gpu.0);
+        let size = [960, 540];
+        let case = Case::default();
+        let (mut scene, samples) = ready(&case);
+        let sample = &samples[0];
+        for (name, kind, size_m) in [
+            ("bus", VehicleKind::Minivan, [12.0, 2.55, 3.2]),
+            ("low", VehicleKind::Sport, [4.4, 1.9, 1.05]),
+            ("flat", VehicleKind::Sedan, [12.0, 2.5, 1.0]),
+            ("tall", VehicleKind::Hatchback, [2.5, 1.5, 1.9]),
+            ("truck", VehicleKind::Pickup, [12.0, 2.5, 3.0]),
+            ("suv", VehicleKind::Suv, [4.8, 1.9, 1.7]),
+        ] {
+            let mut actor = lead(&case, sample, kind, 0.0, 5.0);
+            actor.size_m = size_m;
+            scene.set_actors(&[actor]);
+            let long = size_m[0].max(4.5) as f32;
+            for (view, tag) in [(View::Orbit, "orbit"), (View::Side, "side")] {
+                scene.set_view(view);
+                scene.camera.azimuth = if tag == "side" {
+                    std::f32::consts::FRAC_PI_2
+                } else {
+                    0.8
+                };
+                scene.camera.elevation = if tag == "side" { 0.03 } else { 0.25 };
+                scene.camera.target.y = 5.0;
+                scene.camera.distance = long * if tag == "side" { 1.9 } else { 2.0 };
+                let mut pixels = picture(&gpu, &mut renderer, &scene, &case, sample, size);
+                let v = scene.pose(&case, sample);
+                let frame = pose::frame(&v, &scene.camera, size[0] as f32 / size[1] as f32);
+                trace_box(&mut pixels, size, &frame, &actor);
+                save(&out.join(format!("size-{name}-{tag}.png")), size, &pixels);
+            }
+        }
+    }
+
+    /// Mean of red, green and blue over a part of the picture given in fractions.
+    fn mean(pixels: &[u8], [w, h]: [u32; 2], x: [f32; 2], y: [f32; 2]) -> [f32; 3] {
+        let mut sum = [0.0; 3];
+        let mut count = 0.0;
+        for r in (y[0] * h as f32) as u32..(y[1] * h as f32) as u32 {
+            for c in (x[0] * w as f32) as u32..(x[1] * w as f32) as u32 {
+                let at = ((r * w + c) * 4) as usize;
+                (0..3).for_each(|k| sum[k] += f32::from(pixels[at + k]));
+                count += 1.0;
+            }
+        }
+        sum.map(|v| v / count)
+    }
+
+    #[test]
+    fn pictures_follow_friction_side_time_and_other_vehicles() {
+        let Some(gpu) = device() else {
+            eprintln!("no graphics adapter: skipped");
+            return;
+        };
+        let size = [320, 200];
+        let mut renderer = gpu::Renderer::new(&gpu.0);
+        let mut shoot = |scene: &Scene, case: &Case, sample: &Sample| {
+            picture(&gpu, &mut renderer, scene, case, sample, size)
+        };
+        // Ground on both sides of the car, seen from behind
+        let sides = |p: &[u8]| [[0.05, 0.25], [0.75, 0.95]].map(|x| mean(p, size, x, [0.70, 0.95]));
+        let light = |c: [f32; 3]| c.iter().sum::<f32>() / 3.0;
+        let mut looks = Vec::new();
+        for mu in [0.95, 0.6, 0.3, 0.15] {
+            let case = with_mu(Case::default(), mu);
+            let (mut scene, samples) = ready(&case);
+            scene.set_view(View::Chase);
+            let sample = &samples[samples.len() / 2];
+            let first = shoot(&scene, &case, sample);
+            assert!(first == shoot(&scene, &case, sample), "not repeatable {mu}");
+            looks.push(sides(&first)[0]);
+        }
+        let [dry, wet, snow, ice] = looks[..] else {
+            unreachable!()
+        };
+        eprintln!("dry {dry:?} wet {wet:?} snow {snow:?} ice {ice:?}");
+        assert!(light(snow) > light(dry) + 50.0);
+        assert!(ice[2] - ice[0] > dry[2] - dry[0] + 15.0);
+        let apart = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>();
+        assert!(apart(wet, dry) > 15.0);
+
+        // Low friction on the left of the vehicle only
+        let case = scenario("split-brake", VehicleKind::Sedan);
+        let (mut scene, samples) = ready(&case);
+        scene.set_view(View::Chase);
+        let split = shoot(&scene, &case, &samples[0]);
+        let [left, right] = sides(&split);
+        assert!(light(left) > light(right) + 40.0, "{left:?} {right:?}");
+        assert!(!scene.schematic_grip);
+        scene.set_actors(&[lead(&case, &samples[0], VehicleKind::Suv, 14.0, 0.0)]);
+        let followed = shoot(&scene, &case, &samples[0]);
+        assert!(followed != split);
+        scene.set_sensor(Some(Sensor {
+            origin_m: [2.0, 0.0, 0.6],
+            yaw_rad: 0.0,
+            half_angle_rad: 0.3,
+            range_m: 60.0,
+        }));
+        assert!(shoot(&scene, &case, &samples[0]) != followed);
+        scene.set_sensor(None);
+        scene.set_actors(&[]);
+        assert!(shoot(&scene, &case, &samples[0]) == split);
+    }
+
+    /// Pictures for review: set VMS_SCENE_OUT to an existing folder.
+    #[test]
+    #[ignore = "writes pictures"]
+    fn save_pictures() {
+        let out = std::path::PathBuf::from(std::env::var_os("VMS_SCENE_OUT").unwrap());
+        let gpu = device().unwrap();
+        let mut renderer = gpu::Renderer::new(&gpu.0);
+        let size = [1280, 720];
+        let mut shoot = |name: &str, scene: &Scene, case: &Case, t: f64| {
+            let samples = full::preview(case).unwrap();
+            let k = samples
+                .partition_point(|s| s.time_s < t)
+                .min(samples.len() - 1);
+            let start = std::time::Instant::now();
+            let pixels = picture(&gpu, &mut renderer, scene, case, &samples[k], size);
+            eprintln!("{name} {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
+            save(&out.join(format!("{name}.png")), size, &pixels);
+        };
+        let plain = |id| scenario(id, VehicleKind::Sedan);
+        for (look, mu) in [("dry", 0.95), ("wet", 0.6), ("snow", 0.3), ("ice", 0.15)] {
+            for (place, id) in [("road", "slippery-brake"), ("pad", "slippery-lane")] {
+                let mut case = with_mu(plain(id), mu);
+                if let Some(p) = &mut case.input.controls.program {
+                    p.grip = [1.0; 2];
+                }
+                let (mut scene, _) = ready(&case);
+                for (view, tag) in [
+                    (View::Chase, "chase"),
+                    (View::Orbit, "orbit"),
+                    (View::Top, "top"),
+                ] {
+                    scene.set_view(view);
+                    shoot(&format!("{look}-{place}-{tag}"), &scene, &case, 2.4);
+                }
+            }
+            let case = with_mu(uneven(LEFT_UP, "{}"), mu);
+            let (mut scene, _) = ready(&case);
+            scene.set_view(View::Chase);
+            shoot(&format!("{look}-uneven"), &scene, &case, 0.4);
+        }
+        let mut lane = plain("slippery-lane");
+        lane.input.controls.program.as_mut().unwrap().grip = [0.3, 1.0];
+        for (name, case) in [("split", plain("split-brake")), ("split-lane", lane)] {
+            let (mut scene, _) = ready(&case);
+            for (view, tag) in [(View::Chase, "chase"), (View::Top, "top")] {
+                scene.set_view(view);
+                shoot(&format!("{name}-{tag}"), &scene, &case, 2.4);
+            }
+        }
+        let case = plain("brake-to-ice");
+        let (mut scene, _) = ready(&case);
+        scene.set_view(View::Chase);
+        for t in [1.5, 1.9, 2.4] {
+            shoot(&format!("change-{t}"), &scene, &case, t);
+        }
+        for (k, kind) in VehicleKind::ALL.into_iter().enumerate() {
+            let case = scenario("slippery-brake", kind);
+            let (mut scene, samples) = ready(&case);
+            scene.set_view(View::Chase);
+            let at = &samples[samples.partition_point(|s| s.time_s < 2.0)];
+            let next = VehicleKind::ALL[(k + 1) % VehicleKind::ALL.len()];
+            scene.set_actors(&[
+                lead(&case, at, next, 16.0, 0.0),
+                lead(&case, at, VehicleKind::ALL[(k + 2) % 6], 30.0, 4.4),
+            ]);
+            scene.set_sensor((k % 2 == 0).then_some(Sensor {
+                origin_m: [2.0, 0.0, 0.6],
+                yaw_rad: 0.0,
+                half_angle_rad: 0.35,
+                range_m: 40.0,
+            }));
+            shoot(
+                &format!("kind-{k}"),
+                &scene,
+                &with_mu(case, [0.95, 2.0][k % 2]),
+                2.0,
+            );
+        }
+    }
 
     #[test]
     fn one_fixed_strip_matches_a_steered_one_wheel_trace() {

@@ -108,13 +108,20 @@ fn seeded_history_keeps_versioned_hash_and_columns() {
     driving.reseed(43).unwrap();
     assert_ne!(before, driving.describe()["profile"]);
     assert_eq!(driving, decode(&driving.to_json()).unwrap());
+    let mut aero = driving.clone();
+    aero.params.aero = Some(VehicleKind::Suv.aero());
     for (mut c, version, width, valid) in [
         (Case::default(), "0.2.0", 72, true),
         (Case::default(), "0.3.0", 72, true),
+        (Case::default(), "0.4.0", 72, true),
         (rough.clone(), "0.2.0", 80, false),
-        (rough, "0.3.0", 80, true),
+        (rough.clone(), "0.3.0", 80, true),
+        (rough, "0.4.0", 80, true),
         (driving.clone(), "0.3.0", 80, false),
+        (driving.clone(), "0.4.0", 80, true),
         (driving, vms_runner::APP_VERSION, 80, true),
+        (aero.clone(), "0.4.0", 80, false),
+        (aero, vms_runner::APP_VERSION, 80, true),
     ] {
         c.duration_us = 10 * c.step_us;
         let receipt = full::run(&root, &c, None, None).unwrap();

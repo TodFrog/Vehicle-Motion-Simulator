@@ -108,7 +108,7 @@ class FitDamper(unittest.TestCase):
         self.assertEqual(report["model"], "full-car-14@1.2.0")
         return path
 
-    def assert_only_the_damper_changed(self, template, axle):
+    def assert_only_the_damper_changed(self, template, axle, model="full-car-14@1.2.0"):
         original = template.read_bytes()
         name = f"fitted-{template.stem}-{axle}.json"
         code, report = self.fit(name, axle=axle, template=template)
@@ -124,7 +124,7 @@ class FitDamper(unittest.TestCase):
                 self.assertNotEqual(old["vehicle"]["suspension"][index].pop(key),
                                     new["vehicle"]["suspension"][index].pop(key))
             self.assertEqual(old, new)
-        self.assertEqual(report["case"]["model"], "full-car-14@1.2.0")
+        self.assertEqual(report["case"]["model"], model)
         self.assertEqual(report["case"]["case_id"], before["case_id"])
         self.assertEqual(report["case"]["changed"], [f"/vehicle/suspension/{index}/{key}" for key in report["wheel"]])
         return self.dir / name
@@ -132,6 +132,11 @@ class FitDamper(unittest.TestCase):
     def test_driving_case_keeps_the_vehicle_and_the_commands(self):
         front = self.assert_only_the_damper_changed(DRIVING, "front")
         self.assert_only_the_damper_changed(front, "rear")
+
+    def test_aero_case_keeps_explicit_drag_parameters(self):
+        aero = fd.ROOT / "examples/full/aero.json"
+        front = self.assert_only_the_damper_changed(aero, "front", "full-car-14@1.3.0")
+        self.assert_only_the_damper_changed(front, "rear", "full-car-14@1.3.0")
 
     def test_catalog_cases_keep_design_scenario_and_edits(self):
         # Steering, a road profile, and different grip on the two sides.
@@ -197,12 +202,12 @@ class FitDamper(unittest.TestCase):
             self.rejected("motion-ratio", motion_ratio=ratio)
         self.rejected("axle", axle="left")
         self.rejected("full-car-14@1.1.0", template=fd.ROOT / "examples/full/bump.json")
-        for version in ("1.0.0", "1.3.0"):
+        for version in ("1.0.0", "1.4.0"):
             case = json.loads(DRIVING.read_text(encoding="utf-8"))
             case["model"]["version"] = version
             other = self.dir / "other.json"
             other.write_text(json.dumps(case), encoding="utf-8")
-            self.rejected("full-car-14@1.1.0 or full-car-14@1.2.0", template=other)
+            self.rejected(" or ".join(fd.MODELS), template=other)
         self.rejected("cannot read the template", template=self.dir / "none.json")
         case = json.loads(TEMPLATE.read_text(encoding="utf-8"))
         del case["vehicle"]["suspension"]

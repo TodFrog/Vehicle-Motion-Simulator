@@ -178,14 +178,6 @@ fn typed(text: &str, before: f64, [low, high]: [f64; 2]) -> Option<f64> {
 fn row(ui: &mut Ui, id: impl std::hash::Hash, f: &Field, value: &mut f64) {
     let (r, name) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
     let input = rect(r.right() - UNIT - INPUT, r.top(), INPUT, ROW);
-    let valid = inside(*value, f.range);
-    let text = |at, align, text: &str, size, color| {
-        label(ui.painter(), at, align, text, font(size), color);
-    };
-    let color = if valid { SOFT } else { BAD };
-    text(r.left_center(), Align2::LEFT_CENTER, f.name, 13., color);
-    text(r.right_center(), Align2::RIGHT_CENTER, f.unit, 11.5, DIM);
-
     // A detached child: a long number is clipped and cannot move the rows.
     let mut child = ui.new_child(
         UiBuilder::new()
@@ -194,6 +186,16 @@ fn row(ui: &mut Ui, id: impl std::hash::Hash, f: &Field, value: &mut f64) {
             .layout(Layout::centered_and_justified(Direction::TopDown)),
     );
     child.set_clip_rect(input.expand(1.).intersect(ui.clip_rect()));
+    if resting(&child, input).is_some() {
+        return;
+    }
+    let valid = inside(*value, f.range);
+    let text = |at, align, text: &str, size, color| {
+        label(ui.painter(), at, align, text, font(size), color);
+    };
+    let color = if valid { SOFT } else { BAD };
+    text(r.left_center(), Align2::LEFT_CENTER, f.name, 13., color);
+    text(r.right_center(), Align2::RIGHT_CENTER, f.unit, 11.5, DIM);
     child.spacing_mut().button_padding = vec2(4., 5.);
     let before = *value;
     let mut edited = before;
@@ -212,6 +214,7 @@ fn row(ui: &mut Ui, id: impl std::hash::Hash, f: &Field, value: &mut f64) {
             })
             .custom_parser(|s| typed(s, before, f.range)),
     );
+    follow(&response);
     if edited.is_finite() && edited != before {
         *value = edited.clamp(f.range[0], f.range[1]);
     }
@@ -273,6 +276,9 @@ fn axis_top(x: f64) -> f64 {
 fn plot(ui: &mut Ui, tire: &Tire, mu: f64) {
     // The height is the same with and without curves.
     let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), PLOT), Sense::hover());
+    if !ui.is_rect_visible(r) {
+        return;
+    }
     let p = ui.painter_at(r);
     p.rect_filled(r, 4., BG);
     let peak = |c: &[f64; 41]| c.iter().copied().fold(0., f64::max);

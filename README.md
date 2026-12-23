@@ -1,12 +1,12 @@
 # Vehicle Motion Simulator
 
-**Rust 차량 동역학 시뮬레이터 0.4.0** | Windows x64 | [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
+**Rust 차량 동역학 시뮬레이터 0.5.0** | Windows x64 | [주행 환경과 장치](docs/studio05.md) / [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
 
 차량 그림에서 차종을 고르고 주행 조건을 바꿔 가며 14자유도 전차량의 움직임을 확인하는 Windows 앱이다. 차량 선택, 시나리오, 물리 계산과 기록 형식을 CLI와 공유한다. 브라우저, 서버, 상용 솔버 없이 동작한다.
 
-**0.4.0**에서 [6차종](docs/preview/vehicles.png), [주행 시험 50종](docs/scenarios.md), 승차감과 동력원 선택, 설정 유지, 두 결과 비교와 [AI가 직접 사용하는 명령어](docs/catalog-cli.md)를 추가했다. 직접 고른 신호와 계산 간격을 유지하면서 여러 시험을 오갈 수 있다. 0.2.0과 0.3.0의 전차량 기록을 계속 열 수 있다.
+**0.5.0**에서는 눈길과 젖은 도로를 구분하고, 앞차와 센서를 배치하고, 차량 컴퓨터의 명령 주기와 지연을 바꿔 결과를 비교할 수 있다. [6차종](docs/preview/vehicles.png)과 [주행 시험 50종](docs/scenarios.md)에 [공기 저항](examples/full/aero.json)을 선택할 수 있다. 0.2.0~0.4.0 전차량 실행 기록도 계속 열 수 있다.
 
-[![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench.png)](docs/preview/workbench.png)
+[![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench05.png)](docs/preview/workbench05.png)
 
 ## 바로 사용하기
 
@@ -14,6 +14,10 @@
 2. **전체 시나리오**에서 주행 시험을 바꾼다. 현재 속도, 시간, 계산 간격, 마찰계수와 차량은 그대로 남는다. 필요할 때만 **권장 조건 적용**을 누른다.
 3. 평소에는 **빠른 계산**을 사용한다. **비교 → 두 계산 방법 비교**를 누르면 같은 입력으로 다른 계산법을 실행한다. **F5**로 결과를 기록하고 **Ctrl+S**로 입력을 저장한다.
 4. [여러 조건 비교](docs/preview/gpu-sweep.png)에서 속도와 감쇠를 조합하고 관심 있는 행을 열어 CPU로 다시 계산한다. [조향 중 바퀴 상태](docs/preview/steer.png)도 살펴볼 수 있다.
+
+5. [앞차 따라가기](examples/lab/follow.json)를 열어 **주행 환경과 센서**에서 앞차의 움직임, 센서 개수와 ACC를 정한다. **F11**로 영상을 키우고 **Esc**로 돌아온다. [실험 탭](docs/preview/lab05.png)에서 첫 감지와 최소 범퍼 간격을 확인한다.
+
+[개인 보관함](docs/garage.md)에 권한을 가진 사진과 이름, 사용자가 확인한 제원을 따로 저장한다. 주행에는 기본 3D 형상을 쓴다. [차량별 권리 확인](docs/vehicle-rights.md), [차량 컴퓨터](docs/controller.md), [핸들과 페달](docs/wheel.md)도 참고한다.
 
 ### CLI로 같은 시험 만들기
 
@@ -23,6 +27,7 @@
 .\vms.exe catalog --json
 .\vms.exe create --vehicle suv --power electric --drive all --ride soft --scenario lane-double --out suv.json --json
 .\vms.exe run suv.json --json
+.\vms.exe lab examples/lab/follow.json --json
 .\VMS-Desktop.exe --case suv.json
 ```
 
@@ -34,6 +39,8 @@
 |---|---|---|
 | 전차량 단일 시험 | 앱 또는 CLI, CPU f64 ROS2-W 또는 세분한 RK4 | 기본 72열, 확장 80열 CSV. 확장판은 타이어 내부 상태 8개를 뒤에 추가 |
 | 전차량 배치 | 앱 또는 CLI, CPU f64 또는 GPU f32 ROS2-W | 조건별 요약, 순위와 선택한 입력 |
+| [주행 환경과 센서](docs/virtual-sensors.md) | 앱 또는 [lab-init과 lab](docs/lab-cli.md), CPU f64 | 주변 차량 궤적, 센서 탐지, 예제 ACC, 운전 기록과 제어 명령 |
+| [Python, SUMO와 CARLA](docs/external-simulation.md) | Python에서 CLI 호출, 교통 기록을 VMS에 입력 | 외부 차량의 위치와 속도를 재생하고 같은 입력으로 반복 실행 |
 | 전차량 폐루프 시험 | MATLAB 및 Simulink의 Win64 MEX | 상태 36개, 관측 43개, 네 바퀴의 현가 제어 명령 |
 | 1/4 차량 | CLI, CPU f64 RK4 단일 시험, CPU 또는 GPU 배치 | 단일 실행은 10열 CSV, 해석식 방지턱의 배치는 조건별 요약 |
 | 외부 데이터 교환 | 1/4 차량 CLI와 자체 FMI 2.0 Co-Simulation FMU | 명시적 매핑을 거친 신호 비교, 직선 방지턱 OpenDRIVE 1.4와 1.6 출력 |
@@ -113,15 +120,15 @@ cargo test --release --workspace --locked
 ```powershell
 cargo build --release --locked -p vms-vehicle --examples
 cargo build --profile compact --locked -p vms-desktop
-python -B tools/package_fmu.py --out dist/vms-quarter-0.4.0-win64.fmu
+python -B tools/package_fmu.py --out dist/vms-quarter-0.5.0-win64.fmu
 python -B tools/fetch_notices.py
-python -B tools/package_windows.py --compact --advanced-report target/advanced-local.json --simulink-report target/simulink-local.json --driving-report target/driving-local.json --out dist/VMS-0.4.0-win64.zip
-python -B tools/check_kit.py dist/VMS-0.4.0-win64.zip --gpu --desktop --fit --all-scenarios
+python -B tools/package_windows.py --compact --advanced-report target/advanced-local.json --aero-report target/aero-local.json --simulink-report target/simulink-local.json --driving-report target/driving-local.json --out dist/VMS-0.5.0-win64.zip
+python -B tools/check_kit.py dist/VMS-0.5.0-win64.zip --gpu --desktop --fit --all-scenarios
 ```
 
 ## 적용 범위와 라이선스
 
-[주행 시험](docs/scenarios.md)은 미리 정한 조향과 가감속을 재생한다. 주행 경로를 추종하는 운전자와 교통 참여자, 공인 시험 판정은 포함하지 않는다. [차종별 현가 및 동력 모델](crates/vms-vehicle/CATALOG.md)은 합성 제원과 휠 기준 등가 특성을 사용한다. 실제 하드포인트의 링크 운동, 변속 과정, 배터리 에너지와 공기 저항은 계산하지 않는다. [CPU와 GPU 350건 비교](docs/benchmarks/driving-0.4.0.json)는 최종 상태와 요약값의 장치 간 차이를 확인했다.
+[주행 시험](docs/scenarios.md)은 미리 정한 조향과 가감속을 재생한다. 실험 세션에서는 운전 기록이나 예제 ACC를 사용할 수 있다. 주변 차량은 정한 궤적을 따른다. [차종별 현가 및 동력 모델](crates/vms-vehicle/CATALOG.md)은 합성 제원과 휠 기준 등가 특성을 사용한다. 정지 공기에서의 종방향 항력을 선택할 수 있다. 실제 링크의 운동, 변속 과정과 배터리 에너지는 계산하지 않는다. [CPU와 GPU 350건 비교](docs/benchmarks/driving-0.5.0.json)와 [공기 저항 6차종 대조](docs/benchmarks/aero-0.5.0.json)는 최종 상태와 요약값의 장치 간 차이를 확인했다.
 
 [기본 모델](crates/vms-vehicle/MODEL.md)과 [확장 모델](crates/vms-vehicle/ADVANCED.md)은 점 접촉과 작은 롤각 및 피치각을 가정한다. 기본 차량 계수는 합성값이다. 공개 시험과의 비교 범위는 [순수 미끄럼](docs/slip.md), [횡력 응답](docs/lateral.md), [댐퍼 단품](docs/components.md)이다. 실차 전차량 정확도, 전복 판정, 하드 실시간 제어와 상용 솔버의 직접 호환성은 확인하지 않았다. 상용 프로젝트나 고유 파일을 직접 여는 기능은 없다.
 

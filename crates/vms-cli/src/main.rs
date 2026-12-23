@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use vms_runner::{self as vms, Error, Import, Result, batch, full};
 
 mod driving;
+mod lab;
 mod sweep;
 
 /// Vehicle Motion Simulator. Offline experiments and hardware-accelerated sweeps.
@@ -39,6 +40,10 @@ enum Cmd {
     Catalog,
     /// Create a full-car case from catalog choices, on stdout or in a new file.
     Create(driving::Create),
+    /// Prepare a local experiment with traffic, sensors or recorded controls.
+    LabInit(lab::LabInit),
+    /// Run a CPU experiment, or verify an existing experiment with --check.
+    Lab(lab::Lab),
     /// Generate or import stationary left and right wheel tracks.
     Road {
         #[command(subcommand)]
@@ -283,6 +288,8 @@ fn execute(cli: Cli) -> Result<Value> {
         } => vms::export_road(case.plan()?.quarter()?.as_ref(), &revision, &out),
         Cmd::Catalog => Ok(driving::catalog()),
         Cmd::Create(c) => c.execute(),
+        Cmd::LabInit(c) => lab::init(c),
+        Cmd::Lab(c) => lab::run(c, root),
         Cmd::Sweep(s) => s.execute(),
         Cmd::Benchmark(b) => b.execute(),
         Cmd::Version => {
@@ -304,6 +311,10 @@ fn execute(cli: Cli) -> Result<Value> {
             {"id":"full-car-14","version":"1.2.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
              "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
              "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program"],
+             "create":"vms create","choices":"vms catalog","signals":full::extended_columns()},
+            {"id":"full-car-14","version":"1.3.0","backends":["cpu/f64"],"road":["raised_cosine","synthetic","samples","table"],"methods":["ros2w","rk4"],
+             "sweep":{"road":"one shared profile per grid","methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
+             "extensions":["transient_combined","nonlinear_suspension","two_track_road","vehicle_design","command_program","longitudinal_still_air"],
              "create":"vms create","choices":"vms catalog","signals":full::extended_columns()}]})),
         Cmd::Devices => {
             let adapter = vms_compute::adapter_info();
@@ -322,17 +333,19 @@ fn execute(cli: Cli) -> Result<Value> {
                 full::MODEL => full::SCHEMA,
                 full::EXTENDED => full::EXTENDED_SCHEMA,
                 full::DRIVING => full::DRIVING_SCHEMA,
+                full::AERO => full::AERO_SCHEMA,
                 _ => {
                     return Err(Error::new(
                         2,
                         "UNSUPPORTED_MODEL",
                         "schema",
                         format!(
-                            "expected {}, {}, {} or {}",
+                            "expected {}, {}, {}, {} or {}",
                             vms::MODEL,
                             full::MODEL,
                             full::EXTENDED,
-                            full::DRIVING
+                            full::DRIVING,
+                            full::AERO
                         ),
                     ));
                 }

@@ -35,6 +35,18 @@ pub(super) struct Create {
     /// Driven axles.
     #[arg(long, value_parser = choice(&Driven::ALL, Driven::id))]
     drive: Option<Driven>,
+    /// Longitudinal drag in still air. On uses the selected vehicle's synthetic coefficients.
+    #[arg(long, default_value = "off", value_parser = ["off", "on"])]
+    aero: String,
+    /// Drag coefficient, 0..2. Requires --aero on.
+    #[arg(long)]
+    cd: Option<f64>,
+    /// Projected frontal area, 0.1..10 square metres. Requires --aero on.
+    #[arg(long)]
+    front_area_m2: Option<f64>,
+    /// Air density, 0.1..2 kg/m^3. Requires --aero on.
+    #[arg(long)]
+    density_kg_m3: Option<f64>,
     /// Initial speed. Defaults to the recommendation of the scenario.
     #[arg(long)]
     speed_kmh: Option<f64>,
@@ -105,6 +117,29 @@ impl Create {
             method: self.method.clone(),
             ..Default::default()
         };
+        if self.aero == "on" {
+            let default = self.vehicle.aero();
+            base.params.aero = Some(vms_vehicle::Aero {
+                cd: self.cd.unwrap_or(default.cd),
+                front_area_m2: self.front_area_m2.unwrap_or(default.front_area_m2),
+                density_kg_m3: self.density_kg_m3.unwrap_or(default.density_kg_m3),
+            });
+        } else if let Some((flag, _)) = [
+            ("--cd", self.cd),
+            ("--front-area-m2", self.front_area_m2),
+            ("--density-kg-m3", self.density_kg_m3),
+        ]
+        .into_iter()
+        .find(|(_, value)| value.is_some())
+        {
+            return Err(Error::new(
+                2,
+                "INVALID_INPUT",
+                "validate",
+                format!("{flag} requires --aero on"),
+            )
+            .at(flag));
+        }
         base.input.speed_kmh = self.speed_kmh.unwrap_or(scenario.speed_kmh);
         let mut case = full::scenarios::apply(scenario, &base)?;
         case.case_id = scenario.id.into();
@@ -146,15 +181,17 @@ impl Create {
             return Ok(body);
         };
         vms::write_new(&out, &bytes)?;
-        Ok(
-            json!({"schema_version":"1.0","kind":"create","status":"created",
+        let mut receipt = json!({"schema_version":"1.0","kind":"create","status":"created",
             "file":out.display().to_string(),"case_id":case.case_id,"model":case.model(),
             "plan_hash":case.hash(),
             "summary":{"scenario":self.scenario,"design":case.params.design,
                 "speed_kmh":case.input.speed_kmh,"duration_s":f64::from(case.duration_us)/1e6,
                 "step_us":case.step_us,"samples":u64::from(case.ticks())+1,
-                "method":case.method,"seed":case.seed}}),
-        )
+                "method":case.method,"seed":case.seed}});
+        if let Some(aero) = case.params.aero {
+            receipt["summary"]["aero"] = json!(aero);
+        }
+        Ok(receipt)
     }
 }
 
@@ -218,6 +255,7 @@ pub(super) fn catalog() -> Value {
         .map(|&kind| {
             let (standard, size) = (Design::standard(kind), kind.size());
             let mut row = entry(kind.id(), vehicle_text(kind));
+            row["aero"] = json!(kind.aero());
             row["recommended"] = json!({
                 "front_suspension":standard.linkage[0].id(),
                 "rear_suspension":standard.linkage[1].id(),
@@ -249,6 +287,11 @@ pub(super) fn catalog() -> Value {
         .collect();
     json!({"schema_version":"1.0","kind":"catalog","catalog":catalog::VERSION,"model":full::DRIVING,
         "data_origin":"synthetic",
+        "aero":{"model":full::AERO,"default":"off","choices":["off","on"],
+            "values":"vehicles[].aero","requires":"--aero on",
+            "overrides":{"--cd":{"field":"cd","minimum":0.0,"maximum":2.0},
+                "--front-area-m2":{"field":"front_area_m2","minimum":0.1,"maximum":10.0},
+                "--density-kg-m3":{"field":"density_kg_m3","minimum":0.1,"maximum":2.0}}},
         "vehicles":vehicles,
         "suspensions":suspensions,
         "rides":entries(&Ride::ALL, Ride::id, ride_text),
@@ -258,8 +301,8 @@ pub(super) fn catalog() -> Value {
         "create":{
             "options":{"--scenario":"scenarios","--vehicle":"vehicles","--ride":"rides",
                 "--front-suspension":"suspensions","--rear-suspension":"suspensions",
-                "--power":"powers","--drive":"drives"},
-            "defaults":{"vehicle":"sedan","step_us":1000,"method":"ros2w","seed":42,
+                "--power":"powers","--drive":"drives","--aero":"aero.choices"},
+            "defaults":{"vehicle":"sedan","aero":"off","step_us":1000,"method":"ros2w","seed":42,
                 "equipment":"vehicles[].recommended",
                 "speed_kmh":"scenarios[].recommended.speed_kmh",
                 "duration_s":"scenarios[].recommended.duration_s"},

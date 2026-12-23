@@ -8,7 +8,7 @@ assert(isfile(fullfile(root, 'Cargo.toml')), ...
 assert(~bdIsLoaded('VMSFullCar14'), ...
     'Save and close the VMSFullCar14 model before rebuilding the MEX.')
 clear vms_vehicle_sfun
-out = fullfile(root,'target','vms04-mex');
+out = fullfile(root,'target','vms05-mex');
 if ~isfolder(out)
     mkdir(out)
 end
@@ -27,7 +27,7 @@ if system('where.exe cargo.exe >NUL 2>&1') ~= 0 && isfile(fullfile(bin,'cargo.ex
     setenv('PATH',[bin pathsep oldPath])
     setenv('CARGO_HOME',fullfile(dev,'cargo'))
 end
-status = system('cargo build --locked --release -j 2 --target-dir target/vms04-mex -p vms-simulink');
+status = system('cargo build --locked --offline --release -j 2 --target-dir target/vms05-mex -p vms-simulink');
 assert(status == 0,'Rust build failed. Check the MSVC Rust toolchain and Cargo environment.')
 mex('-R2018a',['-I' fullfile(matlabroot,'simulink','include')], ...
     '-outdir',out,fullfile(here,'src','vms_vehicle_sfun.c'), ...

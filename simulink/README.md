@@ -24,6 +24,19 @@ runs = demo_vms();
 
 [명령줄 생성기](../docs/catalog-cli.md)로 만든 `full-car-14@1.2.0` 파일도 읽는다. 모델의 입출력 개수는 그대로다. 모드 0과 2에서는 파일의 조향 파형과 구동 및 제동 명령을 재생한다. 모드 1과 3에서는 외부에서 각 바퀴에 내리는 명령으로 대체한다. 외부 구동 토크에 차량의 가속 페달 토크를 더하지 않는다. 시간에 따른 좌우 마찰 배율은 외부 제어 중에도 유지된다. `examples/full/driving.json`으로 이 경로를 확인할 수 있다.
 
+### 공기저항과 실험 세션
+
+`full-car-14@1.3.0`은 무풍 상태의 종방향 공기저항을 포함한다. [SUV 예제](../examples/full/aero.json)는 초기 속도 50 km/h(13.89 m/s), 계산 간격 1 ms, 시험 시간 5 s다. 조향과 페달을 외부 명령으로 대체해도 공기저항 계수 0.34, 정면 투영 면적 2.65 m²와 공기 밀도 1.225 kg/m³는 유지된다. 기존 1.0.0~1.2.0 입력에는 공기저항을 추가하지 않는다.
+
+```matlab
+file = fullfile(pwd,'examples','full','aero.json');
+drive = vms_fullcar(file);
+coast = vms_fullcar(file,Mode=1,Input=zeros(5001,20));
+disp([drive.state(end,15), coast.state(end,15)])  % 종방향 속도 [m/s]
+```
+
+입력은 전차량 시험 JSON 하나다. 주변 차량, 센서, ECU와 운전자 기록을 묶은 `vms-lab` 세션 파일은 열 수 없다. 세션의 차량 조건만 추출하면 실제로 적용한 제어 명령이 사라질 수 있어 자동 변환하지 않는다. MATLAB에서 JSON 전체를 다시 인코딩하면 정수 5000000이 5e6처럼 바뀌어 정수 전용 필드의 입력 검사를 통과하지 못할 수 있다. 원본 텍스트를 유지한다.
+
 ## 입력과 결과
 
 제어 간격 Ts는 JSON의 `solver.step_us`를 초로 바꾼 값이고, 구간 수 N은 `duration_us / step_us`이다. 초기와 마지막 시각을 포함해 입력과 출력은 N+1행이다. 각 네 열은 앞 왼쪽, 앞 오른쪽, 뒤 왼쪽, 뒤 오른쪽 순이다. [전체 신호 색인과 부호](PORTS.md)는 MATLAB처럼 1부터 센다.
@@ -79,17 +92,21 @@ normalLoad = s.observations(:,8:11);
 ```matlab
 report = verify_vms;
 disp(report.maxScaledError)
+% 새 파일로 기록할 때는 위 두 줄 대신 아래 한 줄을 사용한다.
+% report = verify_vms(fullfile(pwd,'simulink-check.json'));
 ```
 
 [검사 코드](verify_vms.m)는 임시 폴더에서 같은 버전의 CLI를 호출한다. 검사용으로만 CLI를 별도 실행하며, S-Function은 스텝마다 프로세스를 만들지 않는다. 두 결과는 시간 이동과 보간 없이 같은 행에서 비교한다. 각 열의 최대 절대 차이를 해당 CLI 열의 최대 절댓값과 1 중 큰 값으로 나눈 뒤 전체 열의 최대값을 취한다. 기준은 10⁻¹⁰이다.
 
-[Windows 시험 기록](../docs/benchmarks/simulink-0.4.0.json)에는 차종과 조향 파형을 포함한 9개 실행, 총 41,109개 시각이 있다. 기본 예제는 71개 신호, 확장 예제는 상태 36개와 관측 43개를 비교했고 최대 정규화 차이는 0이었다. 입력 모드 4종, 잘못된 입력 5건, 오류 후 재실행을 확인했다. 같은 물리 엔진을 공유하므로 이 검사는 연동과 수치 전달을 확인한다.
+[Windows 0.5.0 시험 기록](../docs/benchmarks/simulink-0.5.0.json)에는 공기저항 예제를 포함한 10개 실행, 총 46,110개 시각이 있다. 기본 예제는 71개 신호, 확장 예제는 상태 36개와 관측 43개를 비교했다. 최대 정규화 차이는 0이었다. 시각 [s], 각 바퀴 조향각 [rad]과 바퀴 토크 [N m]의 최대 절대 차이도 모두 0이었다. 입력 모드 4종, 잘못된 입력 5건, 오류 후 재실행과 별도의 실험 세션 입력 거부를 확인했다. 두 경로는 같은 물리 엔진을 공유한다. 이 비교는 연동과 수치 전달을 검증하며 실차 정확도를 평가하지 않는다.
+
+모드 1에서 SUV 예제에 외부 조향과 토크를 모두 0으로 주면 5초 후 종방향 속도가 13.1573 m/s였다. 같은 상태에서 공기저항 계수만 0으로 바꾸면 13.4109 m/s였다. 이 두 감속 시험은 위 10개 실행의 표본 수에 포함하지 않았다. 실행 파일과 MEX, 모델 중 하나라도 변경하면 새 파일 이름으로 다시 검증한다.
 
 ROS2-W에서 타이어 접촉의 분할 한계에 도달하면 블록이 실행당 한 번 경고한다. 더 짧은 시간 간격을 지정하고 같은 시간축으로 입력을 다시 만들어 비교한다. 불안정한 RK4 단계와 범위 밖 명령은 중단한다. 하드 실시간, 코드 생성, Accelerator, Fast Restart, 운영점 복원과 서브시스템 재초기화는 지원 범위 밖이다. 전차량 연동은 이 MEX를 사용한다. `exchange/`의 FMI 2.0 FMU는 1/4 차량 전용이다.
 
 ## 소스에서 빌드
 
-Rust MSVC, Windows SDK, Microsoft Visual C++ 2022와 MATLAB용 C 컴파일러 구성이 필요하다. 명령줄에서 `cargo build --release --locked -p vms-cli`를 먼저 실행한다. 소스 루트의 MATLAB에서 아래를 실행한다. 작업 중인 모델을 저장하고 닫은 상태에서 빌드한다.
+Rust MSVC, Windows SDK, Microsoft Visual C++ 2022와 MATLAB용 C 컴파일러 구성이 필요하다. Cargo 의존성을 로컬에 준비하고 명령줄에서 `cargo build --release --locked --offline -j 2 -p vms-cli`를 먼저 실행한다. 소스 루트의 MATLAB에서 아래를 실행한다. 작업 중인 모델을 저장하고 닫은 상태에서 빌드한다.
 
 ```matlab
 addpath(fullfile(pwd,'simulink'))
@@ -97,4 +114,4 @@ build_vms
 verify_vms
 ```
 
-`build_vms.m`은 배치 실행 기능을 끈 Rust 정적 라이브러리와 C 코드로 `target/vms04-mex/vms_vehicle_sfun.mexw64`를 만든다. MEX와 소스의 물리 모델을 함께 바꾸면 다시 빌드한다. [MathWorks의 입력 의존성 규칙](https://www.mathworks.com/help/simulink/sfg/sssetinputportdirectfeedthrough.html), [상태 갱신](https://www.mathworks.com/help/simulink/sfg/mdlupdate.html), [S-Function 경고](https://www.mathworks.com/help/simulink/sfg/sswarning.html)를 따른다.
+`build_vms.m`은 배치 실행 기능을 끈 Rust 정적 라이브러리와 C 코드로 `target/vms05-mex/vms_vehicle_sfun.mexw64`를 만든다. 어댑터나 물리 모델 소스가 바뀌면 다시 빌드한다. [MathWorks의 입력 의존성 규칙](https://www.mathworks.com/help/simulink/sfg/sssetinputportdirectfeedthrough.html), [상태 갱신](https://www.mathworks.com/help/simulink/sfg/mdlupdate.html), [S-Function 경고](https://www.mathworks.com/help/simulink/sfg/sswarning.html)를 따른다.

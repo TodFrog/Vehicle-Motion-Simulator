@@ -1,9 +1,10 @@
 //! Camera and vehicle state to renderer matrices.
-use super::gpu::{Frame, MODELS};
+use super::gpu::{ACTORS, Frame, MODELS};
 use super::{
     body::Body,
     mesh::{CHUNK, WHEEL_RADIUS},
     road::{LIP, SKIRT},
+    surface::Divide,
 };
 use glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec3, vec4};
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -192,29 +193,52 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
         look: pose.body.look,
         area: Vec4::from(pose.area),
         road: vec4(pose.blend, SKIRT, LIP, 0.0),
+        weather: Vec4::ZERO,
+        cover: [Vec4::ZERO; 2],
+        divide: Vec4::ZERO,
+        middle: [0.0; Divide::LEN],
+        paint: Vec4::ZERO,
+        lower: {
+            let (low, high) = boxes(pose)[0];
+            vec4(low.x, high.x, high.y, high.z)
+        },
+        upper: {
+            let (low, high) = boxes(pose)[1];
+            vec4(low.x, high.x, high.y, high.z)
+        },
+        other: [Vec4::ZERO; ACTORS],
+        extent: [Vec4::ZERO; ACTORS],
+        sensor: Vec4::ZERO,
+        sweep: Vec4::ZERO,
     }
 }
 
-/// Whether the view ray through `at` meets the vehicle. `at` runs from -1 to 1, right and up.
-pub fn hit(pose: &Pose, frame: &Frame, at: Vec2) -> bool {
+/// Lower body and cabin in the frame of the vehicle.
+fn boxes(pose: &Pose) -> [(Vec3, Vec3); 2] {
     let b = pose.body;
-    let inverse = frame.model[1].inverse();
-    let eye = inverse.transform_point3(frame.eye);
-    let ray = inverse.transform_vector3(frame.forward + frame.right * at.x + frame.up * at.y);
     let fit = |x| b.fit(x, pose.front_axle, pose.rear_axle);
     let lift = pose.wheel_radius - b.wheel_radius;
     let half = b.half_width() * pose.track / b.track;
     let [rear, front] = b.cabin_span();
-    let lower = (
-        vec3(fit(b.tail), -half, 0.0),
-        vec3(fit(b.nose), half, b.belt_height() + lift),
-    );
-    // The windscreen leans, so the upper box stops short of the cowl.
-    let upper = (
-        vec3(fit(rear), -0.8 * half, 0.5),
-        vec3(fit(front - 0.3), 0.8 * half, b.height() + lift),
-    );
-    [lower, upper].into_iter().any(|(low, high)| {
+    [
+        (
+            vec3(fit(b.tail), -half, 0.0),
+            vec3(fit(b.nose), half, b.belt_height() + lift),
+        ),
+        // The windscreen leans, so the upper box stops short of the cowl.
+        (
+            vec3(fit(rear), -0.8 * half, 0.5),
+            vec3(fit(front - 0.3), 0.8 * half, b.height() + lift),
+        ),
+    ]
+}
+
+/// Whether the view ray through `at` meets the vehicle. `at` runs from -1 to 1, right and up.
+pub fn hit(pose: &Pose, frame: &Frame, at: Vec2) -> bool {
+    let inverse = frame.model[1].inverse();
+    let eye = inverse.transform_point3(frame.eye);
+    let ray = inverse.transform_vector3(frame.forward + frame.right * at.x + frame.up * at.y);
+    boxes(pose).into_iter().any(|(low, high)| {
         let (a, c) = ((low - eye) / ray, (high - eye) / ray);
         let (near, far) = (a.min(c).max_element(), a.max(c).min_element());
         far >= near.max(0.0)

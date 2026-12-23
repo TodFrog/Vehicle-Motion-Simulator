@@ -11,7 +11,7 @@ use eframe::egui::*;
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::atomic::Ordering,
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 use vms_compute::Backend;
@@ -27,6 +27,7 @@ pub enum Tab {
     Batch,
     Compare,
     Log,
+    Lab,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -34,9 +35,16 @@ pub enum Section {
     Vehicle,
     Controls,
     Batch,
+    World,
+    Computer,
+    Wheel,
 }
 pub struct Workbench {
+    pub rig: crate::cockpit::Cockpit,
+    pub garage: crate::garage::Garage,
+    pub movie: crate::movie::Movie,
     pub draft: Case,
+    pub setup: Arc<work::Setup>,
     pub initial: Case,
     pub run: Run,
     pub pinned: Option<Box<Run>>,
@@ -58,8 +66,8 @@ pub struct Workbench {
     pub selected_preset: Option<usize>,
     pub load_files: bool,
     pub show_help: bool,
-    scene: Scene,
-    view: View,
+    pub(crate) scene: Scene,
+    pub(crate) view: View,
     last_frame: Instant,
     first_frame: bool,
     closing: bool,
@@ -116,10 +124,14 @@ impl Workbench {
                 return Run::load(&root, id);
             }
             if let Some(path) = args.case.as_ref().or(args.case_path.as_ref()) {
-                return Run::preview(work::read_case(path)?);
+                let (case, setup) = work::read_input(path)?;
+                return Run::preview_with(case, setup);
             }
             if let Some((case, index, stored)) = studio.load() {
-                if let Ok(run) = Run::preview(case) {
+                if let Ok(run) = Run::preview_with(
+                    case,
+                    Arc::new(std::mem::take(&mut studio.preferences.setup)),
+                ) {
                     selected_preset = Some(index);
                     config = stored;
                     restored = true;
@@ -154,6 +166,14 @@ impl Workbench {
             "side" => View::Side,
             "top" => View::Top,
             "chase" => View::Chase,
+            "auto"
+                if run
+                    .experiment
+                    .as_ref()
+                    .is_some_and(|e| !e.setup.lab.world.traffic.is_empty()) =>
+            {
+                View::Chase
+            }
             _ => View::Orbit,
         };
         scene.set_view(view);
@@ -162,6 +182,8 @@ impl Workbench {
             "compare" => Tab::Compare,
             "log" => Tab::Log,
             "batch" => Tab::Batch,
+            "lab" => Tab::Lab,
+            "auto" if run.experiment.as_ref().is_some_and(|e| e.setup.active()) => Tab::Lab,
             _ => Tab::Signals,
         };
         let adapter = cc
@@ -176,6 +198,10 @@ impl Workbench {
         };
         let mut app = Self {
             adapter,
+            setup: run.setup(),
+            rig: crate::cockpit::Cockpit::new(&studio.preferences, args),
+            garage: crate::garage::Garage::new(crate::cockpit::garage_path(args)),
+            movie: crate::movie::Movie::new(args.movie, args.view == "auto"),
             scene,
             run,
             initial,
@@ -213,6 +239,7 @@ impl Workbench {
             },
             job: None,
         };
+        app.rig.original = Arc::clone(&app.setup);
         app.time = if args.time.is_finite() {
             args.time.clamp(0., app.duration())
         } else {
@@ -233,6 +260,19 @@ impl Workbench {
                 };
                 cc.egui_ctx
                     .data_mut(|d| d.insert_temp(Id::new(focus), true));
+            }
+            Some("world" | "sensors") => {
+                app.section = Section::World;
+                app.rig.details[0] = args.panel.as_deref() == Some("sensors");
+            }
+            Some("computer") => app.section = Section::Computer,
+            Some("wheel") => app.section = Section::Wheel,
+            Some("garage") => app.open_garage(),
+            Some("aero") => {
+                app.section = Section::Vehicle;
+                app.studio.detail[1] = true;
+                cc.egui_ctx
+                    .data_mut(|d| d.insert_temp(Id::new("focus-aero"), true));
             }
             Some("controls") => app.section = Section::Controls,
             Some("solver") => app.studio.panel = Some(Panel::Solver),
@@ -271,6 +311,9 @@ impl Workbench {
         Ok(app)
     }
 
+    pub fn calculated(&self) -> bool {
+        !self.rig.dirty && self.draft == self.run.case
+    }
     pub fn busy(&self) -> bool {
         self.job.is_some()
     }
@@ -311,6 +354,10 @@ impl Workbench {
         self.playing = false;
         self.dragging_since = None;
         if matches!(request, Request::Sweep(_)) {
+            if self.setup.active() {
+                self.fail("주변 차량, 센서, 제어기 또는 운전 기록이 있는 시험은 CPU 단일 실행을 사용하세요.");
+                return;
+            }
             if self.draft.method != "ros2w" {
                 self.fail("여러 조건을 비교하려면 계산 방법을 ‘빠른 계산’으로 변경하세요.");
                 return;
@@ -318,7 +365,13 @@ impl Workbench {
             self.tab = Tab::Batch;
         }
         self.studio.loading_record = matches!(request, Request::Load(_));
-        match Job::start(ctx, &self.root, self.draft.clone(), request) {
+        match Job::start(
+            ctx,
+            &self.root,
+            self.draft.clone(),
+            Arc::clone(&self.setup),
+            request,
+        ) {
             Ok(job) => self.job = Some(job),
             Err(e) => self.fail(e),
         }
@@ -331,8 +384,9 @@ impl Workbench {
             self.fail(error);
             return false;
         }
-        if let Err(e) = self.draft.validate() {
-            self.fail(format!("{}\n{}", studio::issue(&self.draft, &e), e));
+        self.refresh_validation();
+        if let Some((hint, raw)) = &self.rig.problem {
+            self.fail(format!("{hint}\n{raw}"));
             return false;
         }
         true
@@ -361,8 +415,33 @@ impl Workbench {
         if self.busy() {
             return;
         }
+        // An internal batch drill-down must not discard the paused single-run lab.
+        let same_suite = Arc::clone(&self.setup);
+        self.apply_input(ctx, new, preset_id, same_suite);
+    }
+    pub(crate) fn apply_input(
+        &mut self,
+        ctx: &Context,
+        new: Case,
+        preset_id: Option<usize>,
+        setup: Arc<work::Setup>,
+    ) {
         self.remember_scenario();
         self.save_preferences();
+        let internal = Arc::ptr_eq(&self.setup, &setup);
+        if !internal {
+            self.return_recordings();
+        }
+        self.setup = setup;
+        if internal {
+            self.rig.dirty = !self.run.matches_setup(&self.setup);
+            self.rig.checked = None;
+            self.rig.invalidate();
+        } else {
+            self.rig
+                .reset_for_input(!self.run.matches_setup(&self.setup));
+        }
+        self.rig.original = Arc::clone(&self.setup);
         self.studio.named_error = None;
         self.initial = if let Some(i) = preset_id {
             match scenarios::apply(&PRESETS[i], &new) {
@@ -392,6 +471,7 @@ impl Workbench {
         self.error = None;
         // Short debounce. Keep showing the old result, including its true inputs,
         // until the new preview has completed successfully.
+        self.rig.invalidate();
         self.dragging_since = Some(Instant::now());
     }
     pub fn open(&mut self, ctx: &Context) {
@@ -399,8 +479,10 @@ impl Workbench {
             return;
         }
         if let Some(p) = work::pick_case() {
-            match work::read_case(&p) {
-                Ok(c) => self.set_draft(ctx, c, None),
+            match work::read_input(&p) {
+                Ok((c, setup)) => {
+                    self.apply_input(ctx, c, None, setup);
+                }
                 Err(e) => self.fail(e),
             }
         }
@@ -410,16 +492,16 @@ impl Workbench {
             return;
         }
         if let Some(p) = work::pick_output(&format!("{}.vms.json", self.draft.case_id), "json") {
-            match work::save_case(&self.draft, &p) {
+            match work::save_input(&self.draft, &self.setup, &p) {
                 Ok(()) => self.note(format!("입력 저장 완료  {}", p.display())),
                 Err(e) => self.fail(e),
             }
         }
     }
     pub fn current_search(&self) -> Option<&Search> {
-        self.results
-            .as_deref()
-            .filter(|result| result.case_input == self.draft && result.config == self.config)
+        self.results.as_deref().filter(|result| {
+            !self.setup.active() && result.case_input == self.draft && result.config == self.config
+        })
     }
     pub fn restore_search(&mut self, ctx: &Context) {
         if self.busy() {
@@ -427,6 +509,10 @@ impl Workbench {
         }
         if let Some(search) = &self.results {
             let case = search.case_input.clone();
+            if self.setup.active() {
+                self.note("주행 환경을 해제한 뒤 이전 배치 조건을 복원하세요.");
+                return;
+            }
             self.config = search.config.clone();
             if self.run.case != case || self.draft != case {
                 self.set_draft(ctx, case, self.studio.search_preset);
@@ -455,11 +541,11 @@ impl Workbench {
                     Err(e) => self.fail(e),
                 }
             }
-        } else if self.draft != self.run.case {
+        } else if !self.calculated() {
             self.note("입력이 바뀌었습니다. 새 조건으로 시험을 실행한 뒤 CSV를 내보내세요.");
         } else if let Some(id) = self.run.run_id.as_ref() {
             if let Some(p) = work::pick_output(&format!("{}.csv", self.run.case.case_id), "csv") {
-                match runner::export(&self.root, id, &p) {
+                match work::export_signals(&self.root, id, &p) {
                     Ok(_) => self.note(format!("원본 신호 저장 완료  {}", p.display())),
                     Err(e) => self.fail(e),
                 }
@@ -473,11 +559,17 @@ impl Workbench {
             return;
         }
         let command = if self.section == Section::Batch {
+            if self.setup.active() {
+                self.fail("주행 환경을 사용하는 시험에서는 개별 실행 명령을 복사하세요.");
+                return;
+            }
             if self.draft.method != "ros2w" {
                 self.fail("여러 조건을 비교하려면 ‘빠른 계산’으로 변경하세요.");
                 return;
             }
             self.config.cli(&self.draft)
+        } else if self.setup.is_session() {
+            "lab -".into()
         } else {
             "run -".into()
         };
@@ -486,11 +578,29 @@ impl Workbench {
             .and_then(|path| path.parent().map(|d| d.join("vms.exe")))
             .unwrap_or_else(|| PathBuf::from("vms.exe"));
         let shell_quote = |s: &str| format!("'{}'", s.replace(char::from(39), "''"));
-        let arg = shell_quote(&self.draft.to_json().to_string());
+        let content = if command == "lab -" {
+            let session = vms_lab::session::Session {
+                case: self.draft.clone(),
+                lab: self.setup.lab.clone(),
+                vehicle_label: self.setup.vehicle_label.clone(),
+            };
+            let data = match session.encode() {
+                Ok(data) => data,
+                Err(e) => {
+                    self.fail(e);
+                    return;
+                }
+            };
+            String::from_utf8(data).expect("JSON is UTF-8")
+        } else {
+            self.draft.to_json().to_string()
+        };
+        // Preserve non-ASCII labels even in Windows PowerShell 5.1.
+        let arg = shell_quote(&content);
         let root = shell_quote(&self.root.to_string_lossy());
         let exe = shell_quote(&exe.to_string_lossy());
         ctx.copy_text(format!(
-            "{arg} | & {exe} {command} --runs-dir {root} --json"
+            "& {{ $OutputEncoding = [Text.UTF8Encoding]::new($false); {arg} | & {exe} {command} --runs-dir {root} --json }}"
         ));
         self.note("현재 설정을 포함한 PowerShell 명령을 복사했습니다.");
     }
@@ -507,14 +617,45 @@ impl Workbench {
             if let Some(out) = job.poll() {
                 self.job = None;
                 match out {
-                    Err(e) if e.starts_with("CANCELLED") => self.note("배치 시험을 취소했습니다."),
+                    Err(e) if e.starts_with("CANCELLED") => self.note("시험을 취소했습니다."),
                     Err(e) => self.fail(e),
                     Ok(Output::Simulation(run)) => {
+                        let traffic = |r: &Run| {
+                            r.experiment
+                                .as_ref()
+                                .is_some_and(|e| !e.setup.lab.world.traffic.is_empty())
+                        };
+                        if self.movie.auto_camera && traffic(&self.run) != traffic(&run) {
+                            self.view = if traffic(&run) {
+                                View::Chase
+                            } else {
+                                View::Orbit
+                            };
+                            self.scene.set_view(self.view);
+                        }
+                        if run.experiment.as_ref().is_some_and(|e| e.setup.active())
+                            && self
+                                .run
+                                .experiment
+                                .as_ref()
+                                .is_none_or(|e| !e.setup.active())
+                            && self.tab == Tab::Signals
+                        {
+                            self.tab = Tab::Lab;
+                        }
+                        if self.studio.loading_record {
+                            self.return_recordings();
+                        }
                         self.run = *run;
+                        self.setup = self.run.setup();
+                        self.rig.dirty = false;
+                        self.rig.invalidate();
                         self.scene.prepare(&self.run.case, &self.run.samples);
                         self.draft = self.run.case.clone();
                         if self.studio.loading_record {
                             self.studio.loading_record = false;
+                            self.rig.reset_for_input(false);
+                            self.rig.original = Arc::clone(&self.setup);
                             self.studio.named_error = None;
                             self.selected_preset = None;
                             self.initial = self.run.case.clone();
@@ -529,6 +670,11 @@ impl Workbench {
                                 self.run.case.case_id,
                                 self.run.samples.len()
                             ));
+                        }
+                        if let Some(exp) = self.run.experiment.as_ref() {
+                            for warning in exp.warnings.clone() {
+                                self.note(warning);
+                            }
                         }
                         self.warn_refinement(self.run.refinement_limited);
                     }
@@ -563,8 +709,9 @@ impl Workbench {
                 && start.elapsed() > Duration::from_millis(180)
             {
                 self.dragging_since = None;
-                if self.run.case != self.draft
-                    && self.draft.validate().is_ok()
+                self.refresh_validation();
+                if !self.calculated()
+                    && self.rig.problem.is_none()
                     && self.studio.named_error.is_none()
                 {
                     self.start(ctx, Request::Preview);
@@ -575,9 +722,11 @@ impl Workbench {
         }
         self.first_frame = false;
         if !ctx.wants_keyboard_input()
+            && !self.rig.confirm_close
             && self.studio.panel.is_none()
             && self.error.is_none()
             && !self.show_help
+            && !self.garage.is_open()
         {
             if ctx.input(|i| i.key_pressed(Key::Space)) {
                 self.toggle_play();
@@ -649,17 +798,24 @@ impl Workbench {
     }
     pub fn show(&mut self, ctx: &Context) {
         self.process(ctx);
+        self.poll_wheel(ctx, ctx.input(|i| i.viewport().close_requested()));
+        self.refresh_validation();
+        self.movie_keys(ctx);
         CentralPanel::default()
             .frame(Frame::NONE.fill(BG))
             .show(ctx, |ui| {
                 let s = ui.max_rect();
                 let (w, h) = (s.width(), s.height());
+                if self.movie.expanded {
+                    self.show_movie(ui, s);
+                    return;
+                }
                 let left = (w * 0.158).clamp(176., 250.);
                 let right = (w * 0.221).clamp(280., 352.);
                 let top = 58.;
                 let foot = 29.;
                 let body = h - top - foot;
-                let signals = (body * 0.353).clamp(214., 370.);
+                let signals = (body * 0.491).clamp(244., 626.).min(body - 274.);
                 let center = w - left - right;
                 let scene_h = body - signals - 49.;
                 let p = ui.painter().clone();
@@ -689,6 +845,8 @@ impl Workbench {
                 }
             });
         self.pickers(ctx);
+        self.garage_window(ctx);
+        self.confirm_wheel_exit(ctx);
         if let Some(message) = self.error.clone() {
             let mut open = true;
             Window::new("처리할 수 없는 요청")
@@ -708,19 +866,20 @@ impl Workbench {
         if self.show_help {
             Window::new("사용 안내").open(&mut self.show_help).collapsible(false).resizable(false)
                 .default_width(470.).show(ctx,|ui|{
-                    for s in ["① 전체 시나리오에서 궁금한 시험을 검색하세요. 속도와 시간은 유지됩니다.","② 차량 그림을 눌러 차종을 고르고 승차감을 바꿔 보세요.","③ 재생으로 움직임을 보고 시험 실행으로 결과를 저장하세요.","④ 비교 탭에 기준을 남긴 뒤 설정을 바꿔 차이를 확인하세요.","세부 설정에서 수치를 클릭하거나 좌우로 끌어 바꿀 수 있습니다.","장면을 끌어 회전하고 마우스 휠로 거리를 바꿉니다.","그래프나 시간 막대를 끌면 같은 시각으로 이동합니다.",
+                    for s in ["① 전체 시나리오에서 궁금한 시험을 검색하세요. 속도와 시간은 유지됩니다.","② 차량 그림을 눌러 차종을 고르고 승차감을 바꿔 보세요.","③ 재생으로 움직임을 보고 시험 실행으로 결과를 저장하세요.","④ 비교 탭에 기준을 남긴 뒤 설정을 바꿔 차이를 확인하세요.","세부 설정에서 수치를 클릭하거나 좌우로 끌어 바꿀 수 있습니다.","장면을 끌어 회전하고 마우스 휠로 거리를 바꿉니다.","영상 확대(F11)에서 시야각, 강수와 센서 표시를 바꿉니다. Esc로 돌아옵니다.","주행 환경에서 주변 차량과 센서를 고른 뒤 실험 탭에서 결과를 확인하세요.","차량 컴퓨터는 제어 주기와 지연을 모사합니다. 핸들과 페달은 보정 후 기록을 적용하세요.","그래프나 시간 막대를 끌면 같은 시각으로 이동합니다.",
                     "Space 재생/정지    ← → 한 단계    Home / End 처음과 끝","Ctrl+O 입력 열기    Ctrl+S 새 이름으로 저장    F5 시험 실행",
                     "단일 시험은 CPU f64로 기록합니다. 배치에서는 GPU 후보를 CPU로 재검산합니다.",
                     "합성 차량과 미리 정한 운전 입력을 사용합니다. 실차 정확도는 검증하지 않았습니다."]{ui.label(s);}
                 });
         }
     }
-    fn viewport(&mut self, ui: &mut Ui, r: Rect) {
+    pub(crate) fn viewport(&mut self, ui: &mut Ui, r: Rect) {
+        self.stage_scene();
         let profile = self.run.case.profile().is_some();
         let can_draw = self.scene.can_show_profile();
         if profile && (self.studio.profile_plot || !can_draw) {
             self.road_graphs(ui, r);
-            if self.draft == self.run.case {
+            if self.calculated() {
                 let area = rect(r.right() - 170., r.top() + 5., 150., 28.);
                 if can_draw {
                     if button(ui, "back-to-road", area, "3D 주행 보기", false, true).clicked() {
@@ -774,6 +933,7 @@ impl Workbench {
                 if self.view == v { MINT } else { WHITE },
             );
             if response.clicked() {
+                self.movie.auto_camera = false;
                 self.view = v;
                 self.scene.set_view(v);
             }
@@ -783,11 +943,18 @@ impl Workbench {
         if icon_button(ui, "camera-reset", a, Icon::Reset, "카메라 초기화", false).clicked() {
             self.scene.set_view(self.view);
         }
+        self.movie_button(ui, r, a);
         if profile
+            && (!self.movie.expanded || r.width() > 835.)
             && button(
                 ui,
                 "plot-road",
-                rect(a.left() - 126., a.top(), 118., 31.),
+                rect(
+                    a.left() - if self.movie.expanded { 126. } else { 234. },
+                    a.top(),
+                    118.,
+                    31.,
+                ),
                 "노면 높이 보기",
                 false,
                 true,
@@ -863,19 +1030,20 @@ impl Workbench {
             bold(14.),
             WHITE,
         );
-        if self.scene.schematic_road {
+        self.scene_status(&p, r);
+        if self.scene.schematic_road || self.scene.schematic_grip {
             let a = rect(r.left() + 16., r.top() + 86., 235., 26.);
             p.rect_filled(a, 4., dark);
             label(
                 &p,
                 a.center(),
                 Align2::CENTER_CENTER,
-                "궤적 중첩으로 노면 폭은 참고용",
+                "바퀴 궤적이 겹쳐 경계는 참고용",
                 bold(13.),
                 WHITE,
             );
         }
-        if self.draft != self.run.case {
+        if !self.calculated() {
             let a = rect(r.left() + 16., r.top() + 54., 178., 26.);
             p.rect_filled(a, 4., dark);
             label(
@@ -890,7 +1058,7 @@ impl Workbench {
     }
     fn footer(&self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
-        let clean = self.run.case == self.draft;
+        let clean = self.calculated();
         let status = if !clean {
             "입력 편집"
         } else if self.run.run_id.is_some() {

@@ -269,7 +269,7 @@ struct Packet {
     gap: vec4f,
     stop: vec4f,
     blend: vec4f,
-    enabled: vec4f,
+    enabled: vec4f, // transient tire, nonlinear suspension, program, drag coefficient (kg/m)
     relaxation: vec4f,
 }
 
@@ -575,7 +575,8 @@ fn evaluate(c: Packet, s: State, time: f32, id: u32) -> Sample {
     let px = m4*(vx - lever*q);
     let py = m4*(vy + lever*p) + offset*r;
     let couple = m4*lever;
-    let bx = sum4(hx) + r*(ms*vy + py);
+    // Still air, drag at the sprung CG. Reverse motion produces positive Fx.
+    let bx = (sum4(hx) - c.enabled.w*vx*abs(vx)) + r*(ms*vy + py);
     let bq = pitch - lever*r*py;
     let inertia = c.inertia.y + couple*lever;
     let det2 = mass*inertia - couple*couple;

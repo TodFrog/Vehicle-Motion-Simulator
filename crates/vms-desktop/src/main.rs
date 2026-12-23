@@ -5,14 +5,24 @@
 
 mod app;
 mod charts;
+mod cockpit;
 mod compare;
 mod controls;
 #[cfg(test)]
+mod form_perf;
+#[cfg(feature = "frame-timing")]
+mod frame_timing;
+mod garage;
+#[cfg(test)]
 mod interaction;
+mod lab_panel;
+mod lab_results;
+mod movie;
 mod scene;
 mod studio;
 mod theme;
 mod vehicle_art;
+mod wheel;
 mod work;
 use app::Workbench;
 use clap::Parser;
@@ -44,7 +54,7 @@ struct Args {
     #[arg(long)]
     fresh: bool,
     /// Open the vehicle or scenario selector, or the detailed settings.
-    #[arg(long, value_parser=["vehicles","scenarios","details","vehicle","controls","solver","tire"])]
+    #[arg(long, value_parser=["vehicles","scenarios","details","vehicle","controls","solver","tire","world","computer","wheel","garage","aero","sensors"])]
     panel: Option<String>,
     #[arg(long, default_value = "runs")]
     runs_dir: PathBuf,
@@ -58,14 +68,25 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 900)]
     height: u32,
-    #[arg(long,default_value="signals",value_parser=["signals","wheels","compare","batch","log"])]
+    #[arg(long,default_value="auto",value_parser=["auto","signals","wheels","compare","batch","log","lab"])]
     tab: String,
     /// Camera for 3D replay, or wheel heights for two-track profiles.
-    #[arg(long,default_value="orbit",value_parser=["orbit","side","top","chase","road"])]
+    #[arg(long,default_value="auto",value_parser=["auto","orbit","side","top","chase","road"])]
     view: String,
+    /// Open a larger native playback view.
+    #[arg(long)]
+    movie: bool,
     /// Exercise a real UI job before capturing the finished view.
     #[arg(long,requires="capture",value_parser=["run","cpu","gpu","compare"])]
     exercise: Option<String>,
+    /// Profile the actual details button in an isolated capture window.
+    #[cfg(feature = "frame-timing")]
+    #[arg(long, requires="capture", conflicts_with_all=["movie", "exercise"])]
+    timings: Option<PathBuf>,
+    /// Bound GPU completion at the start of the following frame.
+    #[cfg(feature = "frame-timing")]
+    #[arg(long, requires = "timings")]
+    wait_for_gpu: bool,
 }
 
 fn main() {
@@ -119,6 +140,11 @@ fn native(args: Args) -> Result<(), String> {
             let workbench = Workbench::new(cc, &args)?;
             Ok(Box::new(Native {
                 workbench,
+                #[cfg(feature = "frame-timing")]
+                timing: args
+                    .timings
+                    .as_ref()
+                    .map(|p| frame_timing::Timing::new(p, args.wait_for_gpu)),
                 options: args,
                 start: Instant::now(),
                 ready: 0,
@@ -139,6 +165,8 @@ fn native(args: Args) -> Result<(), String> {
 }
 
 struct Native {
+    #[cfg(feature = "frame-timing")]
+    timing: Option<frame_timing::Timing>,
     workbench: Workbench,
     options: Args,
     start: Instant,
@@ -153,11 +181,31 @@ impl Native {
     }
 }
 impl eframe::App for Native {
+    #[cfg(feature = "frame-timing")]
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(timing) = &self.timing {
+            timing.input(ctx, raw);
+        }
+    }
+
     fn on_exit(&mut self) {
+        self.workbench.finalize_wheel();
         self.workbench.save_preferences();
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(feature = "frame-timing")]
+        if let Some(timing) = &mut self.timing {
+            match timing.measure(ctx, _frame, &mut self.workbench) {
+                Ok(true) => {
+                    self.timing = None;
+                    ctx.request_repaint();
+                }
+                Ok(false) => ctx.request_repaint(),
+                Err(e) => self.finish(ctx, Err(e)),
+            }
+            return;
+        }
         self.workbench.show(ctx);
         if let Some(out) = &self.options.capture {
             if let Some(msg) = self.workbench.error.as_ref() {

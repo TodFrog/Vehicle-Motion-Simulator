@@ -255,11 +255,13 @@ pub fn load_trace_with_warning(root: &Path, id: &str) -> Result<(Case, Vec<Sampl
     let case = parse_inner(plan["input"].to_string().as_bytes(), profile.as_deref())
         .map_err(Error::integrity)?;
     let previous = (version == "0.2.0" && case.model() == MODEL)
-        || (version == "0.3.0" && matches!(case.model(), MODEL | EXTENDED));
+        || (version == "0.3.0" && matches!(case.model(), MODEL | EXTENDED))
+        || (version == "0.4.0" && matches!(case.model(), MODEL | EXTENDED | DRIVING));
     if !(previous || version == APP_VERSION)
         || plan["model"] != case.model()
         || plan["plan_hash"] != case.hash_for(&version)
         || plan["ticks"] != case.ticks()
+        || case.aero_description().as_ref() != plan.get("aero")
         || case.terrain.as_ref().map(|t| t.describe()).as_ref() != plan.get("profile")
     {
         return Err(Error::integrity(
