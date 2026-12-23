@@ -176,6 +176,28 @@ fn saved_signals_match_the_existing_runner_byte_for_byte() {
 }
 
 #[test]
+fn a_list_of_runs_needs_neither_the_session_nor_the_signals() {
+    let dir = tempdir().unwrap();
+    let mut input = example();
+    input.case.case_id = "follow-1".into();
+    let result = simulate(&input.case, &input.lab, || false).unwrap();
+    let run = session::save_run(dir.path(), &input, &result).unwrap();
+    let manifest = fs::read(run.join("manifest.json")).unwrap();
+    assert!(session::finished(&run, &manifest));
+    assert!(!session::finished(&run, &manifest[1..]));
+    assert_eq!(session::case_id(&run), Some(input.case.case_id));
+    let signals = fs::read(run.join("signals.csv")).unwrap();
+    assert_eq!(session::read_signals(&run).unwrap(), signals);
+
+    fs::write(run.join("signals.csv"), &signals[1..]).unwrap();
+    assert!(session::read_signals(&run).is_err());
+    fs::write(run.join("session.json"), "{}").unwrap();
+    assert_eq!(session::case_id(&run), None);
+    fs::remove_file(run.join("manifest.sha256")).unwrap();
+    assert!(!session::finished(&run, &manifest));
+}
+
+#[test]
 fn incomplete_mixed_or_modified_experiments_are_rejected() {
     let dir = tempdir().unwrap();
     let mut input = example();

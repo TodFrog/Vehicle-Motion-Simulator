@@ -1,9 +1,10 @@
 //! Reads a run folder and compares a new calculation with it.
 use super::{
-    FIRST_MAPS, FIRST_RUNS, FRAME_LIMIT, META_LIMIT, Manifest, SIGNAL_LIMIT, err, frames, signals,
+    FIRST_MAPS, FIRST_RUNS, FRAMES, MANIFEST, Manifest, PREFIX, Part, RUN, RUN_STATS, SCHEMA, SEAL,
+    SESSION, SIGNALS, STATS, SUCCEEDED, err, frames, signals,
 };
 use crate::experiment::Outcome;
-use crate::session::{SESSION_LIMIT, Session};
+use crate::session::Session;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
@@ -14,33 +15,73 @@ use std::{
 use vms_runner::full::models::{self, Model};
 use vms_runner::{digest, read_file};
 
-fn regular(dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let path = dir.join(name);
-    if !path.symlink_metadata().map_err(err)?.is_file() {
-        return Err(format!("expected regular file {name}"));
+impl Part {
+    fn find(&self, dir: &Path) -> Result<PathBuf, String> {
+        let path = dir.join(self.name);
+        if !path.symlink_metadata().map_err(err)?.is_file() {
+            return Err(format!("expected regular file {}", self.name));
+        }
+        Ok(path)
     }
-    Ok(path)
+
+    fn read(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        read_file(&self.find(dir)?, self.limit).map_err(err)
+    }
+
+    /// Reads in pieces, for the parts that are too large to keep.
+    fn verify(&self, dir: &Path, expected: &str, lines: usize) -> Result<(), String> {
+        let mut input = File::open(self.find(dir)?)
+            .map_err(err)?
+            .take(self.limit + 1);
+        let mut buf = [0u8; 65536];
+        let mut hash = Sha256::new();
+        let mut count = 0;
+        loop {
+            let n = input.read(&mut buf).map_err(err)?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buf[..n]);
+            count += buf[..n].iter().filter(|&&b| b == b'\n').count();
+        }
+        if input.limit() == 0 || count != lines || format!("{:x}", hash.finalize()) != expected {
+            return Err(format!(
+                "{} size, line count or checksum mismatch",
+                self.name
+            ));
+        }
+        Ok(())
+    }
 }
 
-fn verify(dir: &Path, name: &str, limit: u64, expected: &str, lines: usize) -> Result<(), String> {
-    let mut input = File::open(regular(dir, name)?)
-        .map_err(err)?
-        .take(limit + 1);
-    let mut buf = [0u8; 65536];
-    let mut hash = Sha256::new();
-    let mut count = 0;
-    loop {
-        let n = input.read(&mut buf).map_err(err)?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buf[..n]);
-        count += buf[..n].iter().filter(|&&b| b == b'\n').count();
+/// Whether the run with this manifest was written to the end. Lists of runs
+/// need no more. Loading a run checks all of its files.
+pub fn finished(dir: &Path, manifest: &[u8]) -> bool {
+    SEAL.read(dir)
+        .is_ok_and(|seal| seal == digest(manifest).as_bytes())
+}
+
+/// The case ID of a run for a list, without the up to 80 MiB of its session.
+/// A session is written without spaces and the ID is among its first entries.
+pub fn case_id(dir: &Path) -> Option<String> {
+    let mut start = Vec::with_capacity(512);
+    let file = File::open(SESSION.find(dir).ok()?).ok()?;
+    file.take(512).read_to_end(&mut start).ok()?;
+    let start = String::from_utf8_lossy(&start);
+    let (_, id) = start.split_once("\"case_id\":")?;
+    let mut values = serde_json::Deserializer::from_str(id).into_iter();
+    values.next()?.ok()
+}
+
+/// The recorded signals.csv of a run after a check of all its files.
+pub fn read_signals(dir: &Path) -> Result<Vec<u8>, String> {
+    let (_, replay) = Session::load_for_replay(dir)?;
+    // The file may have changed since it was checked in pieces.
+    let data = SIGNALS.read(dir)?;
+    if digest(&data) != replay.manifest.signals_sha256 {
+        return Err(format!("{} checksum mismatch", SIGNALS.name));
     }
-    if input.limit() == 0 || count != lines || format!("{:x}", hash.finalize()) != expected {
-        return Err(format!("{name} size, line count or checksum mismatch"));
-    }
-    Ok(())
+    Ok(data)
 }
 
 /// Verify all fixed-name artifacts and return the input for an explicit rerun.
@@ -85,22 +126,21 @@ impl Replay {
 
 impl Session {
     pub fn load_for_replay(dir: &Path) -> Result<(Self, Replay), String> {
-        let read = |name: &str, limit| read_file(&regular(dir, name)?, limit).map_err(err);
-        let data = read("manifest.json", META_LIMIT)?;
-        if read("manifest.sha256", 64)? != digest(&data).as_bytes() {
+        let data = MANIFEST.read(dir)?;
+        if SEAL.read(dir)? != digest(&data).as_bytes() {
             return Err("manifest checksum mismatch".into());
         }
         let m: Manifest = serde_json::from_slice(&data).map_err(err)?;
-        if m.schema_version != "1.0"
-            || m.kind != "vms-lab-run"
-            || m.status != "succeeded"
+        if m.schema_version != SCHEMA
+            || m.kind != RUN
+            || m.status != SUCCEEDED
             || !models::readable(&m.app_version, FIRST_RUNS)
-            || !m.run_id.starts_with("lab-")
+            || !m.run_id.starts_with(PREFIX)
             || dir.file_name().and_then(|s| s.to_str()) != Some(&m.run_id)
         {
             return Err("unsupported experiment version, identity or status".into());
         }
-        let bytes = read("session.json", SESSION_LIMIT)?;
+        let bytes = SESSION.read(dir)?;
         if digest(&bytes) != m.session_sha256 {
             return Err("session checksum mismatch".into());
         }
@@ -117,31 +157,19 @@ impl Session {
         {
             return Err("inconsistent session model, input hash or grid".into());
         }
-        let stats = read("stats.json", META_LIMIT)?;
+        let stats = STATS.read(dir)?;
         if digest(&stats) != m.stats_sha256 {
             return Err("stats checksum mismatch".into());
         }
         let stats: serde_json::Value = serde_json::from_slice(&stats).map_err(err)?;
-        if stats["schema_version"] != "1.0"
-            || stats["kind"] != "vms-lab-stats"
+        if stats["schema_version"] != SCHEMA
+            || stats["kind"] != RUN_STATS
             || !stats["stats"].is_object()
         {
             return Err("unsupported stats format".into());
         }
-        verify(
-            dir,
-            "signals.csv",
-            SIGNAL_LIMIT,
-            &m.signals_sha256,
-            m.samples + 1,
-        )?;
-        verify(
-            dir,
-            "frames.jsonl",
-            FRAME_LIMIT,
-            &m.frames_sha256,
-            m.samples,
-        )?;
+        SIGNALS.verify(dir, &m.signals_sha256, m.samples + 1)?;
+        FRAMES.verify(dir, &m.frames_sha256, m.samples)?;
         let expected_input = Outcome::hash_inputs(&session.case, &session.lab)?;
         Ok((
             session,

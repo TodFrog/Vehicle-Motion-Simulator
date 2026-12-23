@@ -1,5 +1,5 @@
 //! A file of a run folder that is written in pieces.
-use super::err;
+use super::{Part, err};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -32,14 +32,14 @@ impl Write for Artifact {
 
 impl Artifact {
     // Replay uses the same encoders and bounds without creating files.
-    pub(super) fn new(dir: Option<&Path>, name: &str, limit: u64) -> Result<Self, String> {
+    pub(super) fn new(dir: Option<&Path>, part: &Part) -> Result<Self, String> {
         Ok(Self {
             file: dir
-                .map(|d| File::create_new(d.join(name)))
+                .map(|d| File::create_new(d.join(part.name)))
                 .transpose()
                 .map_err(err)?,
             hash: Sha256::new(),
-            remaining: limit,
+            remaining: part.limit,
         })
     }
     pub(super) fn finish(self) -> Result<String, String> {

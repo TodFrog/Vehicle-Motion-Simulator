@@ -1,5 +1,6 @@
-//! The checksum of the manifest is the last file and the completion marker.
-use super::Session;
+//! Run folders: their files in the order in which they are written, their
+//! formats, and the application versions whose runs can be read.
+use super::{SESSION_LIMIT, Session};
 use crate::experiment::{MAX_TARGETS_SHOWN, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -15,11 +16,34 @@ use vms_runner::{APP_VERSION, check_new, digest, write_new};
 mod artifact;
 mod load;
 use artifact::Artifact;
-pub use load::load_run;
+pub use load::{case_id, finished, load_run, read_signals};
 
-const SIGNAL_LIMIT: u64 = 100 * 1024 * 1024;
-const FRAME_LIMIT: u64 = 384 * 1024 * 1024;
-const META_LIMIT: u64 = 1024 * 1024;
+const MIB: u64 = 1024 * 1024;
+
+/// A file of a run folder and the most bytes that it may hold.
+struct Part {
+    name: &'static str,
+    limit: u64,
+}
+
+const fn part(name: &'static str, limit: u64) -> Part {
+    Part { name, limit }
+}
+
+const SESSION: Part = part("session.json", SESSION_LIMIT);
+const SIGNALS: Part = part("signals.csv", 100 * MIB);
+const FRAMES: Part = part("frames.jsonl", 384 * MIB);
+const STATS: Part = part("stats.json", MIB);
+const MANIFEST: Part = part("manifest.json", MIB);
+/// The checksum of the manifest comes last and marks a finished run.
+const SEAL: Part = part("manifest.sha256", 64);
+
+const SCHEMA: &str = "1.0";
+const RUN: &str = "vms-lab-run";
+const RUN_STATS: &str = "vms-lab-stats";
+const SUCCEEDED: &str = "succeeded";
+/// How the folder of a run starts.
+const PREFIX: &str = "lab-";
 /// Application versions that introduced lab runs, and maps in them.
 const FIRST_RUNS: &str = "0.5.0";
 const FIRST_MAPS: &str = "0.6.0";
@@ -46,6 +70,12 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+impl Part {
+    fn write(&self, dir: &Path, bytes: &[u8]) -> Result<(), String> {
+        write_new(&dir.join(self.name), bytes).map_err(err)
+    }
+}
+
 fn reserve(root: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(root).map_err(err)?;
     let nanos = SystemTime::now()
@@ -53,7 +83,7 @@ fn reserve(root: &Path) -> Result<PathBuf, String> {
         .map_err(err)?
         .as_nanos();
     for i in 0..100 {
-        let dir = root.join(format!("lab-{nanos:x}-{:x}-{i}", std::process::id()));
+        let dir = root.join(format!("{PREFIX}{nanos:x}-{:x}-{i}", std::process::id()));
         match fs::create_dir(&dir) {
             Ok(()) => return Ok(dir),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -64,13 +94,13 @@ fn reserve(root: &Path) -> Result<PathBuf, String> {
 }
 
 fn signals(dir: Option<&Path>, model: &Model, outcome: &Outcome) -> Result<String, String> {
-    let artifact = Artifact::new(dir, "signals.csv", SIGNAL_LIMIT)?;
+    let artifact = Artifact::new(dir, &SIGNALS)?;
     let written = full::write_signals(artifact, model, &outcome.samples);
     written.map_err(err)?.finish()
 }
 
 fn frames(dir: Option<&Path>, outcome: &Outcome) -> Result<String, String> {
-    let artifact = Artifact::new(dir, "frames.jsonl", FRAME_LIMIT)?;
+    let artifact = Artifact::new(dir, &FRAMES)?;
     let mut writer = BufWriter::with_capacity(64 * 1024, artifact);
     for frame in &outcome.frames {
         serde_json::to_writer(&mut writer, frame).map_err(err)?;
@@ -107,7 +137,7 @@ fn check_output(session: &Session, outcome: &Outcome) -> Result<(), String> {
 /// result would be lost otherwise. Creates `root`, but leaves no run folder.
 pub fn check_runs_folder(root: &Path) -> Result<(), String> {
     let dir = reserve(root)?;
-    let checked = check_new(&dir.join("session.json")).map_err(err);
+    let checked = check_new(&dir.join(SESSION.name)).map_err(err);
     let _ = fs::remove_dir(dir);
     checked
 }
@@ -118,22 +148,22 @@ pub fn save_run(root: &Path, session: &Session, outcome: &Outcome) -> Result<Pat
     check_output(session, outcome)?;
     let dir = reserve(root)?;
     let session_sha256 = digest(&bytes);
-    write_new(&dir.join("session.json"), &bytes).map_err(err)?;
+    SESSION.write(&dir, &bytes)?;
     drop(bytes);
     let signals_sha256 = signals(Some(&dir), models::of(&session.case), outcome)?;
     let frames_sha256 = frames(Some(&dir), outcome)?;
     let stats=serde_json::to_vec_pretty(&json!({
-        "schema_version":"1.0","kind":"vms-lab-stats","stats":outcome.stats,
+        "schema_version":SCHEMA,"kind":RUN_STATS,"stats":outcome.stats,
         "refinement_limited":outcome.refinement_limited,"warnings":outcome.warnings,"timing":outcome.timing
     })).map_err(err)?;
-    if stats.len() as u64 > META_LIMIT {
+    if stats.len() as u64 > STATS.limit {
         return Err("oversized stats".into());
     }
-    write_new(&dir.join("stats.json"), &stats).map_err(err)?;
+    STATS.write(&dir, &stats)?;
     let manifest = Manifest {
-        schema_version: "1.0".into(),
-        kind: "vms-lab-run".into(),
-        status: "succeeded".into(),
+        schema_version: SCHEMA.into(),
+        kind: RUN.into(),
+        status: SUCCEEDED.into(),
         app_version: APP_VERSION.into(),
         run_id: dir.file_name().unwrap().to_string_lossy().into_owned(),
         model: session.case.model().into(),
@@ -146,7 +176,7 @@ pub fn save_run(root: &Path, session: &Session, outcome: &Outcome) -> Result<Pat
         stats_sha256: digest(&stats),
     };
     let data = serde_json::to_vec_pretty(&manifest).map_err(err)?;
-    write_new(&dir.join("manifest.json"), &data).map_err(err)?;
-    write_new(&dir.join("manifest.sha256"), digest(&data).as_bytes()).map_err(err)?;
+    MANIFEST.write(&dir, &data)?;
+    SEAL.write(&dir, digest(&data).as_bytes())?;
     Ok(dir)
 }
