@@ -4,7 +4,7 @@ use crate::reply::{self, internal, invalid};
 use clap::Args;
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use vms_runner::{self as vms, Error, Result, full};
 use vms_vehicle::catalog::{Design, Driven, Linkage, Power, Ride, VehicleKind};
 
@@ -20,6 +20,7 @@ fn choice<T: Copy + Send + Sync + 'static>(
     })
 }
 
+/// Create a full-car case from catalog choices, on stdout or in a new file.
 #[derive(Args)]
 pub(crate) struct Create {
     /// Scenario id from `vms catalog`. It also becomes the case_id.
@@ -171,7 +172,7 @@ impl Create {
         Ok(case)
     }
 
-    pub(crate) fn execute(self) -> Result<Value> {
+    pub(super) fn run(self, _: &Path) -> Result<Value> {
         let case = self.case()?;
         let body = case.to_json();
         let mut bytes = serde_json::to_vec_pretty(&body).map_err(|e| internal("create", e))?;

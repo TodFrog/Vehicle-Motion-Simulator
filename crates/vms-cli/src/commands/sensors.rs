@@ -5,14 +5,21 @@ use crate::reply::{self, invalid};
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use vms_lab::layouts::{self, Change, Layout, Spot};
 use vms_lab::session::Session;
 use vms_lab::world::{MAX_SENSORS, SensorKind, World};
 use vms_runner::{self as vms, Result};
 
+/// Inspect, place and edit sensors in a session.
+#[derive(Args)]
+pub(crate) struct Sensors {
+    #[command(subcommand)]
+    command: Command,
+}
+
 #[derive(Subcommand)]
-pub(crate) enum Command {
+enum Command {
     /// List layouts with their sources, mounting spots and sensor kinds.
     List,
     /// Show every sensor of a session.
@@ -71,7 +78,7 @@ pub(crate) enum Command {
 }
 
 #[derive(Args)]
-pub(crate) struct Out {
+struct Out {
     /// New session file. Without it, or with -, stdout carries the session itself.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -79,7 +86,7 @@ pub(crate) struct Out {
 
 #[derive(Args)]
 #[group(required = true, multiple = true)]
-pub(crate) struct Values {
+struct Values {
     /// Resets everything except position and direction to the new kind.
     #[arg(long, value_parser = kind())]
     kind: Option<SensorKind>,
@@ -164,75 +171,77 @@ fn describe(s: &Session) -> Value {
         "acc_sensor":world.acc.as_ref().map(|acc| &acc.sensor),"sensors":world.sensors})
 }
 
-pub(crate) fn run(command: Command) -> Result<Value> {
-    let (path, out) = match &command {
-        Command::List => return Ok(list()),
-        Command::Inspect { session } => {
-            let summary = describe(&io::session(session)?);
-            return Ok(reply::body(
-                "sensors",
-                json!({"status":"valid","summary":summary}),
-            ));
+impl Sensors {
+    pub(super) fn run(self, _: &Path) -> Result<Value> {
+        let (path, out) = match &self.command {
+            Command::List => return Ok(list()),
+            Command::Inspect { session } => {
+                let summary = describe(&io::session(session)?);
+                return Ok(reply::body(
+                    "sensors",
+                    json!({"status":"valid","summary":summary}),
+                ));
+            }
+            Command::Apply { session, out, .. }
+            | Command::Add { session, out, .. }
+            | Command::Place { session, out, .. }
+            | Command::Edit { session, out, .. }
+            | Command::Remove { session, out, .. } => (session.clone(), out.out.clone()),
+        };
+        let mut s = io::session(&path)?;
+        let (params, step) = (s.case.params, s.case.step_us);
+        let world = &mut s.lab.world;
+        let followed = world.acc.as_ref().map(|acc| acc.sensor.clone());
+        let mut notes = Vec::new();
+        let id = match self.command {
+            Command::List | Command::Inspect { .. } => Ok(None),
+            Command::Apply { layout, .. } => {
+                layouts::apply(world, &params, step, layout).map(|()| None)
+            }
+            Command::Add { kind, spot, .. } => {
+                layouts::add(world, &params, step, kind, spot).map(|id| {
+                    notes.push(format!("added sensor {id}"));
+                    Some(id)
+                })
+            }
+            Command::Place { id, spot, .. } => {
+                layouts::place(world, &params, step, &id, spot).map(|()| Some(id))
+            }
+            Command::Edit { id, values: v, .. } => {
+                let change = Change {
+                    kind: v.kind,
+                    x_m: v.x,
+                    y_m: v.y,
+                    z_m: v.z,
+                    yaw_deg: v.yaw,
+                    pitch_deg: v.pitch,
+                    horizontal_fov_deg: v.hfov,
+                    vertical_fov_deg: v.vfov,
+                    range_m: v.range,
+                    period_us: v.period_us,
+                    delay_us: v.delay_us,
+                };
+                layouts::edit(world, step, &id, &change).map(|()| Some(id))
+            }
+            Command::Remove { id, .. } => layouts::remove(world, &id).map(|_| Some(id)),
         }
-        Command::Apply { session, out, .. }
-        | Command::Add { session, out, .. }
-        | Command::Place { session, out, .. }
-        | Command::Edit { session, out, .. }
-        | Command::Remove { session, out, .. } => (session.clone(), out.out.clone()),
-    };
-    let mut s = io::session(&path)?;
-    let (params, step) = (s.case.params, s.case.step_us);
-    let world = &mut s.lab.world;
-    let followed = world.acc.as_ref().map(|acc| acc.sensor.clone());
-    let mut notes = Vec::new();
-    let id = match command {
-        Command::List | Command::Inspect { .. } => Ok(None),
-        Command::Apply { layout, .. } => {
-            layouts::apply(world, &params, step, layout).map(|()| None)
+        .map_err(|e| invalid(e).at(path.display()))?;
+        let follows = world.acc.as_ref().map(|acc| acc.sensor.clone());
+        if follows != followed
+            && let Some(now) = follows
+        {
+            notes.push(format!("the ACC now follows sensor {now}"));
         }
-        Command::Add { kind, spot, .. } => {
-            layouts::add(world, &params, step, kind, spot).map(|id| {
-                notes.push(format!("added sensor {id}"));
-                Some(id)
-            })
-        }
-        Command::Place { id, spot, .. } => {
-            layouts::place(world, &params, step, &id, spot).map(|()| Some(id))
-        }
-        Command::Edit { id, values: v, .. } => {
-            let change = Change {
-                kind: v.kind,
-                x_m: v.x,
-                y_m: v.y,
-                z_m: v.z,
-                yaw_deg: v.yaw,
-                pitch_deg: v.pitch,
-                horizontal_fov_deg: v.hfov,
-                vertical_fov_deg: v.vfov,
-                range_m: v.range,
-                period_us: v.period_us,
-                delay_us: v.delay_us,
-            };
-            layouts::edit(world, step, &id, &change).map(|()| Some(id))
-        }
-        Command::Remove { id, .. } => layouts::remove(world, &id).map(|_| Some(id)),
-    }
-    .map_err(|e| invalid(e).at(path.display()))?;
-    let follows = world.acc.as_ref().map(|acc| acc.sensor.clone());
-    if follows != followed
-        && let Some(now) = follows
-    {
-        notes.push(format!("the ACC now follows sensor {now}"));
-    }
 
-    // Limits of the whole session, such as memory, apply to the new list.
-    s.validate().map_err(|e| invalid(e).at(path.display()))?;
-    let bytes = s.encode().map_err(|e| reply::internal("sensors", e))?;
-    io::hand_over(&s, &bytes, out, notes, |file, notes| {
-        reply::body(
-            "sensors",
-            json!({"status":"created","file":file,"sensor":id,"notes":notes,
+        // Limits of the whole session, such as memory, apply to the new list.
+        s.validate().map_err(|e| invalid(e).at(path.display()))?;
+        let bytes = s.encode().map_err(|e| reply::internal("sensors", e))?;
+        io::hand_over(&s, &bytes, out, notes, |file, notes| {
+            reply::body(
+                "sensors",
+                json!({"status":"created","file":file,"sensor":id,"notes":notes,
                 "session_sha256":vms::digest(&bytes),"summary":describe(&s)}),
-        )
-    })
+            )
+        })
+    }
 }

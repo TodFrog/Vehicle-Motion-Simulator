@@ -1,8 +1,20 @@
 //! Everything that `vms create` accepts.
 use crate::reply;
+use clap::Args;
 use serde_json::{Value, json};
-use vms_runner::full;
+use std::path::Path;
+use vms_runner::{Result, full};
 use vms_vehicle::catalog::{self, Design, Driven, Linkage, Power, Ride, VehicleKind};
+
+/// List vehicles, equipment and driving scenarios with recommended values.
+#[derive(Args)]
+pub(crate) struct Catalog;
+
+impl Catalog {
+    pub(super) fn run(self, _: &Path) -> Result<Value> {
+        Ok(catalog())
+    }
+}
 
 fn vehicle_text(kind: VehicleKind) -> [&'static str; 2] {
     match kind {
@@ -58,7 +70,7 @@ fn entries<T: Copy>(
 }
 
 /// Everything `vms create` accepts, with the values it uses when omitted.
-pub(crate) fn catalog() -> Value {
+fn catalog() -> Value {
     let vehicles: Vec<_> = VehicleKind::ALL
         .iter()
         .map(|&kind| {

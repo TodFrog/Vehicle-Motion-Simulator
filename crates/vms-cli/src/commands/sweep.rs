@@ -3,7 +3,7 @@ use crate::{io, reply};
 use clap::Args;
 use serde_json::{Value, json};
 use std::io::{Write, stderr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use vms_compute::{Backend, Budget, Decision, Options, Progress};
 use vms_runner::{self as vms, Error, Result, batch};
@@ -90,6 +90,7 @@ fn budget(name: &str) -> Budget {
     }
 }
 
+/// Run an ordered grid of independent cases on CPU or GPU.
 #[derive(Args)]
 pub(crate) struct Sweep {
     #[command(flatten)]
@@ -110,7 +111,7 @@ pub(crate) struct Sweep {
     grid_hash: Option<String>,
 }
 impl Sweep {
-    pub(crate) fn execute(self) -> Result<Value> {
+    pub(super) fn run(self, _: &Path) -> Result<Value> {
         let grid = self.work.grid()?;
         if self.top == Some(0) {
             return Err(reply::invalid("--top must be positive"));
@@ -154,6 +155,7 @@ impl Sweep {
     }
 }
 
+/// Compare end-to-end timings and errors on the same grid.
 #[derive(Args)]
 pub(crate) struct Benchmark {
     #[command(flatten)]
@@ -165,7 +167,7 @@ pub(crate) struct Benchmark {
     budget: String,
 }
 impl Benchmark {
-    pub(crate) fn execute(self) -> Result<Value> {
+    pub(super) fn run(self, _: &Path) -> Result<Value> {
         let grid = self.work.grid()?;
         self.work.check_out()?;
         let b = vms_compute::benchmark(

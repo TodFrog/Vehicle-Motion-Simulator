@@ -11,6 +11,7 @@ use vms_lab::session::{self, Session};
 use vms_lab::world::{Acc, Example, MAX_SENSORS, Motion, World, default_sensors};
 use vms_runner::{self as vms, Error, Result};
 
+/// Prepare a local experiment with traffic, sensors or recorded controls.
 #[derive(Args)]
 pub(crate) struct LabInit {
     /// Full-car case file, or - for one JSON document on stdin.
@@ -59,6 +60,7 @@ pub(crate) struct LabInit {
     out: Option<PathBuf>,
 }
 
+/// Run a CPU experiment, or verify an existing experiment with --check.
 #[derive(Args)]
 pub(crate) struct Lab {
     /// Session file, - for stdin, or with --check the folder of a completed run.
@@ -211,52 +213,60 @@ fn describe(s: &Session, sha256: &str) -> Value {
         "acc":world.acc.is_some(),"ecu":s.lab.ecu,"driver":s.lab.driver.is_some()})
 }
 
-pub(crate) fn init(args: LabInit) -> Result<Value> {
-    let (session, notes) = args.session()?;
-    let bytes = encode(&session)?;
-    io::hand_over(&session, &bytes, args.out, notes, |file, notes| {
-        reply::body(
-            "lab-init",
-            json!({"status":"created","file":file,"notes":notes,
+impl LabInit {
+    pub(super) fn run(self, _: &Path) -> Result<Value> {
+        let (session, notes) = self.session()?;
+        let bytes = encode(&session)?;
+        io::hand_over(&session, &bytes, self.out, notes, |file, notes| {
+            reply::body(
+                "lab-init",
+                json!({"status":"created","file":file,"notes":notes,
                 "summary":describe(&session, &vms::digest(&bytes))}),
-        )
-    })
+            )
+        })
+    }
 }
 
-pub(crate) fn run(args: Lab, root: &Path) -> Result<Value> {
-    if args.input.is_dir() {
-        if !args.check {
-            return Err(
-                Error::new(2, "INVALID_ARGUMENT", "parse", "a run folder needs --check")
-                    .at(args.input.display()),
-            );
-        }
-        let session = session::load_run(&args.input)
-            .map_err(|e| Error::new(6, "INTEGRITY_ERROR", "verify", e).at(args.input.display()))?;
-        return Ok(reply::body(
-            "lab",
-            json!({"status":"intact","run_dir":args.input.display().to_string(),
+impl Lab {
+    pub(super) fn run(self, runs: &Path) -> Result<Value> {
+        if self.input.is_dir() {
+            if !self.check {
+                return Err(Error::new(
+                    2,
+                    "INVALID_ARGUMENT",
+                    "parse",
+                    "a run folder needs --check",
+                )
+                .at(self.input.display()));
+            }
+            let session = session::load_run(&self.input).map_err(|e| {
+                Error::new(6, "INTEGRITY_ERROR", "verify", e).at(self.input.display())
+            })?;
+            return Ok(reply::body(
+                "lab",
+                json!({"status":"intact","run_dir":self.input.display().to_string(),
                 "summary":describe(&session, &vms::digest(&encode(&session)?))}),
-        ));
-    }
-    let session = io::session(&args.input)?;
-    let summary = describe(&session, &vms::digest(&encode(&session)?));
-    if args.check {
-        return Ok(reply::body(
+            ));
+        }
+        let session = io::session(&self.input)?;
+        let summary = describe(&session, &vms::digest(&encode(&session)?));
+        if self.check {
+            return Ok(reply::body(
+                "lab",
+                json!({"status":"valid","summary":summary}),
+            ));
+        }
+        let outcome = experiment::simulate(&session.case, &session.lab, || false)
+            .map_err(|e| Error::new(5, "MODEL_RANGE", "simulate", e))?;
+        let dir = session::save_run(runs, &session, &outcome)
+            .map_err(|e| Error::new(6, "IO_ERROR", "storage", e).at(runs.display()))?;
+        Ok(reply::body(
             "lab",
-            json!({"status":"valid","summary":summary}),
-        ));
-    }
-    let outcome = experiment::simulate(&session.case, &session.lab, || false)
-        .map_err(|e| Error::new(5, "MODEL_RANGE", "simulate", e))?;
-    let dir = session::save_run(root, &session, &outcome)
-        .map_err(|e| Error::new(6, "IO_ERROR", "storage", e).at(root.display()))?;
-    Ok(reply::body(
-        "lab",
-        json!({"status":"succeeded","run_dir":dir.display().to_string(),
+            json!({"status":"succeeded","run_dir":dir.display().to_string(),
             "backend":"cpu","precision":"f64",
             "stats":outcome.stats,"warnings":outcome.warnings,
             "refinement_limited":outcome.refinement_limited,"timing":outcome.timing,
             "summary":summary}),
-    ))
+        ))
+    }
 }

@@ -1,7 +1,65 @@
-//! One file per group of commands.
-pub(crate) mod catalog;
-pub(crate) mod create;
-pub(crate) mod lab;
-pub(crate) mod map;
-pub(crate) mod sensors;
-pub(crate) mod sweep;
+//! One file per group of commands. A command is a struct with its arguments
+//! and `run`. The comment on the struct is its help text.
+use clap::Subcommand;
+use serde_json::Value;
+use std::path::Path;
+use vms_runner::Result;
+
+mod case;
+mod catalog;
+mod create;
+mod exchange;
+mod lab;
+mod map;
+mod models;
+mod program;
+mod results;
+mod road;
+mod sensors;
+mod sweep;
+mod tire;
+
+macro_rules! commands {
+    ($($file:ident::$name:ident,)+) => {
+        #[derive(Subcommand)]
+        pub(crate) enum Command {
+            $($name($file::$name),)+
+        }
+        impl Command {
+            /// Runs the command. Experiments are stored below `runs`.
+            pub(crate) fn run(self, runs: &Path) -> Result<Value> {
+                match self {
+                    $(Self::$name(command) => command.run(runs),)+
+                }
+            }
+        }
+    };
+}
+
+// Every command, in the order of `vms --help`. LabInit is `vms lab-init`.
+commands! {
+    sensors::Sensors,
+    map::Map,
+    program::Version,
+    program::Devices,
+    models::Models,
+    catalog::Catalog,
+    create::Create,
+    lab::LabInit,
+    lab::Lab,
+    road::Road,
+    tire::Tire,
+    models::Schema,
+    case::Validate,
+    case::Plan,
+    case::Run,
+    sweep::Sweep,
+    sweep::Benchmark,
+    results::Result,
+    exchange::Columns,
+    exchange::Import,
+    exchange::Inspect,
+    results::Export,
+    road::ExportRoad,
+    results::Compare,
+}
