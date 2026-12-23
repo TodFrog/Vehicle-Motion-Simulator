@@ -9,6 +9,19 @@ use std::f64::consts::PI;
 
 const ZERO: [f64; 4] = [0.0; 4];
 
+/// Changes within one interval that halve it, with the transient tire only.
+/// The GPU shader repeats these numbers.
+pub mod split {
+    /// Relaxation rate times interval from which its change matters.
+    pub const STIFF: f64 = 0.5;
+    /// Relative change of a relaxation rate or of the load.
+    pub const CHANGE: f64 = 0.10;
+    /// Change of the contact radius seen by the longitudinal deflection, m.
+    pub const COUPLING: f64 = 0.02;
+    /// Change of the spin rate slope times interval.
+    pub const SLOPE: f64 = 0.35;
+}
+
 struct Evaluation {
     rate: State,
     /// Nonpositive approximation of d(spin rate)/d(spin).
@@ -29,7 +42,7 @@ impl Evaluation {
     fn needs_split(&self, predicted: &Self, h: f64) -> bool {
         let fast_change = |a: f64, b: f64| {
             let largest = a.max(b);
-            h * largest > 0.5 && (b - a).abs() > 0.10 * largest
+            h * largest > split::STIFF && (b - a).abs() > split::CHANGE * largest
         };
         (0..4).any(|i| {
             let a = self.observations.tire_fz_n[i];
@@ -38,14 +51,14 @@ impl Evaluation {
                 .max(self.decay_y[i])
                 .max(predicted.decay_x[i])
                 .max(predicted.decay_y[i])
-                > 0.5;
+                > split::STIFF;
             fast_change(self.decay_x[i],predicted.decay_x[i])
                 || fast_change(self.decay_y[i],predicted.decay_y[i])
                 // The relaxation load has a floor, but contact and the
                 // force limiter still vary all the way down to zero.
-                || (stiff && ((a-b).abs()>0.1*a.max(b)
-                    || (self.deflection_spin[i]-predicted.deflection_spin[i]).abs()>0.02))
-                || h*(predicted.spin_slope[i]-self.spin_slope[i]).abs()>0.35
+                || (stiff && ((a-b).abs()>split::CHANGE*a.max(b)
+                    || (self.deflection_spin[i]-predicted.deflection_spin[i]).abs()>split::COUPLING))
+                || h*(predicted.spin_slope[i]-self.spin_slope[i]).abs()>split::SLOPE
         })
     }
     /// Solves (I - g A) k = `rhs` in place. A couples each wheel spin with its

@@ -1,6 +1,8 @@
 use super::*;
 use vms_vehicle::{Controls, Road, Track, initial, observe, step};
 
+mod shader;
+
 /// Optional throughput probe. Device initialization and pipeline compilation
 /// are timed separately. Dispatch timing includes packing and readback.
 #[test]

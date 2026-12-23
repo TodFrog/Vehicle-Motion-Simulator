@@ -25,7 +25,7 @@ pub fn ioniq5() -> Params {
 
 pub use check::{check_state, validate, validate_rk4};
 pub use model::{
-    MAX_SUBDIVISIONS, StepReport, observe_with, step_counted, step_rk4_with, step_with,
+    MAX_SUBDIVISIONS, StepReport, observe_with, split, step_counted, step_rk4_with, step_with,
     try_step_rk4_with, try_step_with,
 };
 pub use model::{initial, observe, rk4_substeps, step, step_rk4};

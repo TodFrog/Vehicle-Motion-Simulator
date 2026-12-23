@@ -342,3 +342,6 @@ impl Gpu {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

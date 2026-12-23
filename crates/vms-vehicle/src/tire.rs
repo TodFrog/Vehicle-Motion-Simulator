@@ -12,7 +12,7 @@ pub const LOAD_FLOOR: f64 = 0.05;
 /// Spin over which rolling resistance changes sign, rad/s.
 pub const ROLLING_SPIN: f64 = 0.5;
 /// Normalized slip below which the shape function equals its limit, 1.
-const SMALL_SLIP: f64 = 1e-4;
+pub const SMALL_SLIP: f64 = 1e-4;
 
 /// Tire coefficients of one axle. The defaults are synthetic, not measured.
 ///

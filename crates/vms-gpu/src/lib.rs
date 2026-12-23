@@ -1,6 +1,7 @@
 //! Independent 14-DOF trajectories in hardware compute. Run on a worker thread.
 //! A command finishes before another is issued, providing regular opportunities
 //! for cancellation and limiting the amount of queued non-interactive work.
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 use vms_vehicle::{Input, Params, State, check_state, profile::Profile, validate};
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
@@ -14,6 +15,8 @@ use program::ProgramPacket;
 const TILE: usize = 8192;
 const MAX_TICKS: u32 = 128;
 const MAX_CASE_STEPS: u32 = 262144;
+/// `@workgroup_size` of the shader.
+const WORKGROUP: u32 = 64;
 
 /// Full-car f32 time stays below the 16 s binade boundary. The dispatch
 /// layer requires an independent f64 check of every lane above 10 s.
@@ -219,6 +222,20 @@ impl Features {
     fn key(self) -> usize {
         usize::from(self.advanced) + 2 * usize::from(self.programmed)
     }
+
+    /// One value for every `override` of the shader.
+    fn constants(self) -> HashMap<String, f64> {
+        use vms_vehicle::powertrain::{SPIN_FLOOR, WHEEL_TORQUE_MAX_NM};
+        [
+            ("ADVANCED", f64::from(self.advanced)),
+            ("PROGRAMMED", f64::from(self.programmed)),
+            ("SPIN_FLOOR", SPIN_FLOOR),
+            ("TORQUE_CAP", WHEEL_TORQUE_MAX_NM),
+            ("SUBDIVISIONS", f64::from(vms_vehicle::MAX_SUBDIVISIONS)),
+        ]
+        .map(|(name, value)| (name.to_owned(), value))
+        .into()
+    }
 }
 
 impl Gpu {
@@ -263,19 +280,7 @@ impl Gpu {
                 module: &self.module,
                 entry_point: Some("main"),
                 compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &std::collections::HashMap::from([
-                        ("ADVANCED".to_owned(), f64::from(features.advanced)),
-                        ("PROGRAMMED".to_owned(), f64::from(features.programmed)),
-                        ("SPIN_FLOOR".to_owned(), vms_vehicle::powertrain::SPIN_FLOOR),
-                        (
-                            "TORQUE_CAP".to_owned(),
-                            vms_vehicle::powertrain::WHEEL_TORQUE_MAX_NM,
-                        ),
-                        (
-                            "SUBDIVISIONS".to_owned(),
-                            f64::from(vms_vehicle::MAX_SUBDIVISIONS),
-                        ),
-                    ]),
+                    constants: &features.constants(),
                     ..Default::default()
                 },
                 cache: None,
@@ -437,7 +442,7 @@ impl Gpu {
                     let mut pass = encoder.begin_compute_pass(&Default::default());
                     pass.set_pipeline(pipeline);
                     pass.set_bind_group(0, &group, &[]);
-                    pass.dispatch_workgroups(count.div_ceil(64), 1, 1);
+                    pass.dispatch_workgroups(count.div_ceil(WORKGROUP), 1, 1);
                 }
                 start += ticks;
                 if start == steps {
