@@ -132,7 +132,7 @@ Intel Core i5-14400F, 논리 스레드 16개, NVIDIA GeForce RTX 4060 8 GB, Vulk
 ```powershell
 cargo fmt --all -- --check
 cargo clippy --release --workspace --locked --all-targets -- -D warnings
-cargo test --release --workspace --locked
+python -B tools/run_tests.py
 cargo test --release --locked -p vms-compute -p vms-gpu -- --ignored --test-threads=1 --nocapture
 cargo build --locked --release -p vms-cli -p vms-desktop -p vms-fmi2
 python -B tools/check_full.py target/release/vms.exe --out target/check-full-new.json
