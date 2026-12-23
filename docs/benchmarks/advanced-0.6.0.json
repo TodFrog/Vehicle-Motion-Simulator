@@ -1,0 +1,2222 @@
+{
+  "started_utc": "2026-12-23T08:40:26.721391+00:00",
+  "repeat_after_cold": 3,
+  "results": [
+    {
+      "case": "advanced",
+      "step_us": 500,
+      "count": 1,
+      "axes": [
+        "/speed_kmh=54"
+      ],
+      "started_utc": "2026-12-23T08:40:27.163770+00:00",
+      "source_sha256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
+      "steps_per_case": 4800,
+      "total_steps_per_pass": 4800,
+      "paired_cli_wall_ms": 717.8219999768771,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 1,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 10.9817,
+        "cpu_median_ms": 12.4715,
+        "cpu_ms": [
+          11.9203,
+          12.6546,
+          12.4715
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 313.69780000000003,
+        "gpu_cold_ms": 375.1213,
+        "gpu_first_dispatch_ms": 61.4235,
+        "gpu_median_ms": 54.231300000000005,
+        "gpu_ms": [
+          49.200599999999994,
+          54.231300000000005,
+          54.5407
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.0693182611294574e-05,
+          "final_tire_deformation_m": 2.3324363319227048e-08,
+          "final_yaw_rate_radps": 4.698954260418109e-07,
+          "max_compression_m": 3.407430525237398e-09,
+          "max_scaled_error": 0.0020175219403621683,
+          "min_fz_n": 0.0015935363649077772,
+          "peak_az_mps2": 4.439380083542943e-07,
+          "peak_heave_m": 3.977634322610557e-09,
+          "peak_pitch_rad": 1.8062147975200782e-09,
+          "peak_roll_rad": 2.640247270813134e-09
+        },
+        "max_interval_ms": 13.2381,
+        "outside_indices": [],
+        "speedup_cold": 0.029275063826021075,
+        "speedup_warm": 0.22996867122860784,
+        "step_us": 500,
+        "steps_per_case": 4800,
+        "submissions": 600,
+        "within_tolerance": true
+      },
+      "grid_hash": "c05a98b65a20f4df38c4b3b4adb0f3f8e365f585ce9b76176b307536d11e62e0",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 36.0,
+        "nodes": 721,
+        "sha256": "8095893baf3f717bf461de822cd913a419c5adfea965d548bd25e3077be891ca",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            54.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 718.0816999753006
+    },
+    {
+      "case": "advanced",
+      "step_us": 500,
+      "count": 128,
+      "axes": [
+        "/speed_kmh=36:54:8",
+        "/vehicle/suspension/0/spring_n_per_m=26000:36000:4",
+        "/vehicle/tire/1/stiffness_y=12:18:4"
+      ],
+      "started_utc": "2026-12-23T08:40:27.882123+00:00",
+      "source_sha256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
+      "steps_per_case": 4800,
+      "total_steps_per_pass": 614400,
+      "paired_cli_wall_ms": 1367.3654999874998,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 128,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 178.52599999999998,
+        "cpu_median_ms": 186.6132,
+        "cpu_ms": [
+          168.52100000000002,
+          186.6132,
+          186.7568
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 280.5954,
+        "gpu_cold_ms": 346.1681,
+        "gpu_first_dispatch_ms": 65.5727,
+        "gpu_median_ms": 53.1291,
+        "gpu_ms": [
+          53.1291,
+          53.302299999999995,
+          50.6674
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.5155029639179113e-05,
+          "final_tire_deformation_m": 3.300856518670468e-08,
+          "final_yaw_rate_radps": 4.684335516424998e-07,
+          "max_compression_m": 2.9308708675290784e-08,
+          "max_scaled_error": 0.0032701366010499428,
+          "min_fz_n": 0.014771568906326138,
+          "peak_az_mps2": 1.366944675007531e-06,
+          "peak_heave_m": 9.918789298582475e-09,
+          "peak_pitch_rad": 1.0391014289463929e-08,
+          "peak_roll_rad": 9.80821121682185e-08
+        },
+        "max_interval_ms": 15.7145,
+        "outside_indices": [],
+        "speedup_cold": 0.5157205415519223,
+        "speedup_warm": 3.5124479804852706,
+        "step_us": 500,
+        "steps_per_case": 4800,
+        "submissions": 600,
+        "within_tolerance": true
+      },
+      "grid_hash": "1ade92e22b3db6a13cb0c2daedc822c0a438087ebf8e369db2c0af169346f626",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 36.0,
+        "nodes": 721,
+        "sha256": "8095893baf3f717bf461de822cd913a419c5adfea965d548bd25e3077be891ca",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            38.57142857142857,
+            41.14285714285714,
+            43.714285714285715,
+            46.285714285714285,
+            48.85714285714286,
+            51.42857142857143,
+            54.0
+          ]
+        },
+        {
+          "path": "/vehicle/suspension/0/spring_n_per_m",
+          "values": [
+            26000.0,
+            29333.333333333332,
+            32666.666666666664,
+            36000.0
+          ]
+        },
+        {
+          "path": "/vehicle/tire/1/stiffness_y",
+          "values": [
+            12.0,
+            14.0,
+            16.0,
+            18.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1367.606900021201
+    },
+    {
+      "case": "advanced",
+      "step_us": 500,
+      "count": 1024,
+      "axes": [
+        "/speed_kmh=36:54:16",
+        "/vehicle/suspension/0/spring_n_per_m=26000:36000:8",
+        "/vehicle/tire/1/stiffness_y=12:18:8"
+      ],
+      "started_utc": "2026-12-23T08:40:29.250471+00:00",
+      "source_sha256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
+      "steps_per_case": 4800,
+      "total_steps_per_pass": 4915200,
+      "paired_cli_wall_ms": 6214.039200014668,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 1024,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 1305.0833,
+        "cpu_median_ms": 1336.2774,
+        "cpu_ms": [
+          1336.2774,
+          1366.9023,
+          1281.4321
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 242.7889,
+        "gpu_cold_ms": 325.2117,
+        "gpu_first_dispatch_ms": 82.42280000000001,
+        "gpu_median_ms": 159.8481,
+        "gpu_ms": [
+          72.63749999999999,
+          189.79950000000002,
+          159.8481
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.6143304516424722e-05,
+          "final_tire_deformation_m": 4.00491388158797e-08,
+          "final_yaw_rate_radps": 5.265165811674244e-07,
+          "max_compression_m": 3.240918169944429e-08,
+          "max_scaled_error": 0.004014021010839148,
+          "min_fz_n": 0.017104782235946914,
+          "peak_az_mps2": 1.820094301718811e-06,
+          "peak_heave_m": 1.0222480411638257e-08,
+          "peak_pitch_rad": 1.1532588511768693e-08,
+          "peak_roll_rad": 8.067232421665738e-08
+        },
+        "max_interval_ms": 14.2836,
+        "outside_indices": [],
+        "speedup_cold": 4.013026899093728,
+        "speedup_warm": 8.35967021190743,
+        "step_us": 500,
+        "steps_per_case": 4800,
+        "submissions": 1200,
+        "within_tolerance": true
+      },
+      "grid_hash": "ca8c0242c76456dbcbb7bbad200291b5809c4b465d3d6a2edf61b7f6ab577a3d",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 36.0,
+        "nodes": 721,
+        "sha256": "8095893baf3f717bf461de822cd913a419c5adfea965d548bd25e3077be891ca",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            37.2,
+            38.4,
+            39.6,
+            40.8,
+            42.0,
+            43.2,
+            44.4,
+            45.6,
+            46.8,
+            48.0,
+            49.2,
+            50.4,
+            51.6,
+            52.8,
+            54.0
+          ]
+        },
+        {
+          "path": "/vehicle/suspension/0/spring_n_per_m",
+          "values": [
+            26000.0,
+            27428.571428571428,
+            28857.142857142855,
+            30285.714285714286,
+            31714.285714285714,
+            33142.857142857145,
+            34571.42857142857,
+            36000.0
+          ]
+        },
+        {
+          "path": "/vehicle/tire/1/stiffness_y",
+          "values": [
+            12.0,
+            12.857142857142858,
+            13.714285714285714,
+            14.571428571428571,
+            15.428571428571429,
+            16.285714285714285,
+            17.142857142857142,
+            18.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "fresh_cli": {
+        "cpu": {
+          "wall_ms": 1502.167000027839,
+          "compute": {
+            "adapter": null,
+            "backend": "cpu",
+            "cases": 1024,
+            "cpu_rechecks": [],
+            "cpu_threads": 14,
+            "precision": "f64",
+            "reason": "explicit",
+            "rechecks_passed": null,
+            "requested": {
+              "backend": "cpu",
+              "budget": "balanced"
+            },
+            "selected_index": 7,
+            "step_us": 500,
+            "steps_per_case": 4800,
+            "timings": {
+              "compute_ms": 1384.8077,
+              "device_setup_ms": 0.0,
+              "discarded_gpu_ms": 0.0,
+              "elapsed_ms": 1396.3790000000001,
+              "estimated_auto_gpu_ms": null,
+              "estimated_cpu_direct_ms": null,
+              "gpu_submissions": 0,
+              "max_gpu_interval_ms": 0.0,
+              "pilot_cases": 0,
+              "pilot_cpu_ms": 0.0,
+              "pilot_gpu_ms": 0.0,
+              "verification_ms": 0.0,
+              "yields": 0
+            }
+          },
+          "candidate": {
+            "index": 7,
+            "metrics": {
+              "max_compression_m": 0.03663111341108072,
+              "min_fz_n": 734.6810870632785,
+              "peak_az_mps2": 1.6760078726802883,
+              "peak_heave_m": 0.006820739624436026,
+              "peak_pitch_rad": 0.006971435526432098,
+              "peak_roll_rad": 0.01766831984065738
+            },
+            "values": [
+              36.0,
+              26000.0,
+              18.0
+            ]
+          }
+        },
+        "gpu": {
+          "wall_ms": 546.1055999912787,
+          "compute": {
+            "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+            "backend": "gpu",
+            "cases": 1024,
+            "cpu_rechecks": [
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.036624913021798634,
+                  "min_fz_n": 718.7366770890862,
+                  "peak_az_mps2": 1.6760736159237664,
+                  "peak_heave_m": 0.006820110301543805,
+                  "peak_pitch_rad": 0.006989024524899439,
+                  "peak_roll_rad": 0.019290470080520206
+                },
+                "delta": {
+                  "final_position_m": 6.375541592645438e-06,
+                  "final_tire_deformation_m": 2.160343609731996e-08,
+                  "final_yaw_rate_radps": 2.2135285801527793e-07,
+                  "max_compression_m": 2.6926274800109784e-08,
+                  "max_scaled_error": 0.0009405883171588963,
+                  "min_fz_n": 0.005720057836242631,
+                  "peak_az_mps2": 4.223736564945568e-07,
+                  "peak_heave_m": 1.6996070419106335e-09,
+                  "peak_pitch_rad": 3.6706647435144624e-09,
+                  "peak_roll_rad": 2.0982767634514232e-08
+                },
+                "index": 0
+              },
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.03663111341108072,
+                  "min_fz_n": 734.6810870632785,
+                  "peak_az_mps2": 1.6760078726802883,
+                  "peak_heave_m": 0.006820739624436026,
+                  "peak_pitch_rad": 0.006971435526432098,
+                  "peak_roll_rad": 0.01766831984065738
+                },
+                "delta": {
+                  "final_position_m": 7.4647763289724275e-06,
+                  "final_tire_deformation_m": 2.5188052689591178e-08,
+                  "final_yaw_rate_radps": 1.5817273160689815e-07,
+                  "max_compression_m": 1.725662934770611e-08,
+                  "max_scaled_error": 0.0013680107265139608,
+                  "min_fz_n": 0.001155422653482674,
+                  "peak_az_mps2": 9.478534641615965e-07,
+                  "peak_heave_m": 4.744742984792716e-09,
+                  "peak_pitch_rad": 1.4919325696735597e-09,
+                  "peak_roll_rad": 2.2326337958955556e-08
+                },
+                "index": 7
+              },
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.04118805638477065,
+                  "min_fz_n": 472.5170398275736,
+                  "peak_az_mps2": 1.766172921625349,
+                  "peak_heave_m": 0.005174607792820353,
+                  "peak_pitch_rad": 0.00528039684118928,
+                  "peak_roll_rad": 0.02826224131836083
+                },
+                "delta": {
+                  "final_position_m": 9.171435594805728e-06,
+                  "final_tire_deformation_m": 1.1189105796408083e-08,
+                  "final_yaw_rate_radps": 3.324311279029324e-07,
+                  "max_compression_m": 8.5778548569726e-09,
+                  "max_scaled_error": 0.001129704245553013,
+                  "min_fz_n": 0.0070300619486260985,
+                  "peak_az_mps2": 3.9335844226329186e-07,
+                  "peak_heave_m": 7.73924173792101e-09,
+                  "peak_pitch_rad": 9.912043659812686e-10,
+                  "peak_roll_rad": 5.45228877324444e-08
+                },
+                "index": 512
+              },
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.04172661054720623,
+                  "min_fz_n": 566.2038439526668,
+                  "peak_az_mps2": 1.903099877385736,
+                  "peak_heave_m": 0.0067606973054207715,
+                  "peak_pitch_rad": 0.004041526962485957,
+                  "peak_roll_rad": 0.02989425845071575
+                },
+                "delta": {
+                  "final_position_m": 9.944145683416285e-06,
+                  "final_tire_deformation_m": 2.2722229105209824e-08,
+                  "final_yaw_rate_radps": 3.214328400946709e-07,
+                  "max_compression_m": 1.0074164211171244e-09,
+                  "max_scaled_error": 0.0013797770242122897,
+                  "min_fz_n": 0.001939655791829864,
+                  "peak_az_mps2": 3.7476575331929496e-07,
+                  "peak_heave_m": 1.3562239560560574e-09,
+                  "peak_pitch_rad": 1.4272004845300446e-09,
+                  "peak_roll_rad": 1.4524905889157225e-08
+                },
+                "index": 1023
+              }
+            ],
+            "cpu_threads": 14,
+            "precision": "f32",
+            "reason": "explicit",
+            "rechecks_passed": true,
+            "requested": {
+              "backend": "gpu",
+              "budget": "balanced"
+            },
+            "selected_index": 7,
+            "step_us": 500,
+            "steps_per_case": 4800,
+            "timings": {
+              "compute_ms": 83.95710000000001,
+              "device_setup_ms": 269.1696,
+              "discarded_gpu_ms": 0.0,
+              "elapsed_ms": 431.3083,
+              "estimated_auto_gpu_ms": null,
+              "estimated_cpu_direct_ms": null,
+              "gpu_submissions": 300,
+              "max_gpu_interval_ms": 9.159199999999998,
+              "pilot_cases": 0,
+              "pilot_cpu_ms": 0.0,
+              "pilot_gpu_ms": 0.0,
+              "verification_ms": 44.6113,
+              "yields": 8
+            }
+          },
+          "candidate": {
+            "index": 7,
+            "metrics": {
+              "max_compression_m": 0.03663109615445137,
+              "min_fz_n": 734.679931640625,
+              "peak_az_mps2": 1.6760088205337524,
+              "peak_heave_m": 0.00682074436917901,
+              "peak_pitch_rad": 0.006971437018364668,
+              "peak_roll_rad": 0.01766829751431942
+            },
+            "values": [
+              36.0,
+              26000.0,
+              18.0
+            ]
+          }
+        },
+        "auto": {
+          "wall_ms": 768.4426000050735,
+          "compute": {
+            "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+            "backend": "gpu",
+            "cases": 1024,
+            "cpu_rechecks": [
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.036624913021798634,
+                  "min_fz_n": 718.7366770890862,
+                  "peak_az_mps2": 1.6760736159237664,
+                  "peak_heave_m": 0.006820110301543805,
+                  "peak_pitch_rad": 0.006989024524899439,
+                  "peak_roll_rad": 0.019290470080520206
+                },
+                "delta": {
+                  "final_position_m": 6.375541592645438e-06,
+                  "final_tire_deformation_m": 2.160343609731996e-08,
+                  "final_yaw_rate_radps": 2.2135285801527793e-07,
+                  "max_compression_m": 2.6926274800109784e-08,
+                  "max_scaled_error": 0.0009405883171588963,
+                  "min_fz_n": 0.005720057836242631,
+                  "peak_az_mps2": 4.223736564945568e-07,
+                  "peak_heave_m": 1.6996070419106335e-09,
+                  "peak_pitch_rad": 3.6706647435144624e-09,
+                  "peak_roll_rad": 2.0982767634514232e-08
+                },
+                "index": 0
+              },
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.03663111341108072,
+                  "min_fz_n": 734.6810870632785,
+                  "peak_az_mps2": 1.6760078726802883,
+                  "peak_heave_m": 0.006820739624436026,
+                  "peak_pitch_rad": 0.006971435526432098,
+                  "peak_roll_rad": 0.01766831984065738
+                },
+                "delta": {
+                  "final_position_m": 7.4647763289724275e-06,
+                  "final_tire_deformation_m": 2.5188052689591178e-08,
+                  "final_yaw_rate_radps": 1.5817273160689815e-07,
+                  "max_compression_m": 1.725662934770611e-08,
+                  "max_scaled_error": 0.0013680107265139608,
+                  "min_fz_n": 0.001155422653482674,
+                  "peak_az_mps2": 9.478534641615965e-07,
+                  "peak_heave_m": 4.744742984792716e-09,
+                  "peak_pitch_rad": 1.4919325696735597e-09,
+                  "peak_roll_rad": 2.2326337958955556e-08
+                },
+                "index": 7
+              },
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.04118805638477065,
+                  "min_fz_n": 472.5170398275736,
+                  "peak_az_mps2": 1.766172921625349,
+                  "peak_heave_m": 0.005174607792820353,
+                  "peak_pitch_rad": 0.00528039684118928,
+                  "peak_roll_rad": 0.02826224131836083
+                },
+                "delta": {
+                  "final_position_m": 9.171435594805728e-06,
+                  "final_tire_deformation_m": 1.1189105796408083e-08,
+                  "final_yaw_rate_radps": 3.324311279029324e-07,
+                  "max_compression_m": 8.5778548569726e-09,
+                  "max_scaled_error": 0.001129704245553013,
+                  "min_fz_n": 0.0070300619486260985,
+                  "peak_az_mps2": 3.9335844226329186e-07,
+                  "peak_heave_m": 7.73924173792101e-09,
+                  "peak_pitch_rad": 9.912043659812686e-10,
+                  "peak_roll_rad": 5.45228877324444e-08
+                },
+                "index": 512
+              },
+              {
+                "cpu_f64": {
+                  "max_compression_m": 0.04172661054720623,
+                  "min_fz_n": 566.2038439526668,
+                  "peak_az_mps2": 1.903099877385736,
+                  "peak_heave_m": 0.0067606973054207715,
+                  "peak_pitch_rad": 0.004041526962485957,
+                  "peak_roll_rad": 0.02989425845071575
+                },
+                "delta": {
+                  "final_position_m": 9.944145683416285e-06,
+                  "final_tire_deformation_m": 2.2722229105209824e-08,
+                  "final_yaw_rate_radps": 3.214328400946709e-07,
+                  "max_compression_m": 1.0074164211171244e-09,
+                  "max_scaled_error": 0.0013797770242122897,
+                  "min_fz_n": 0.001939655791829864,
+                  "peak_az_mps2": 3.7476575331929496e-07,
+                  "peak_heave_m": 1.3562239560560574e-09,
+                  "peak_pitch_rad": 1.4272004845300446e-09,
+                  "peak_roll_rad": 1.4524905889157225e-08
+                },
+                "index": 1023
+              }
+            ],
+            "cpu_threads": 14,
+            "precision": "f32",
+            "reason": "pilot_within_tolerance_estimated_gpu_advantage",
+            "rechecks_passed": true,
+            "requested": {
+              "backend": "auto",
+              "budget": "balanced"
+            },
+            "selected_index": 7,
+            "step_us": 500,
+            "steps_per_case": 4800,
+            "timings": {
+              "compute_ms": 70.4755,
+              "device_setup_ms": 246.6033,
+              "discarded_gpu_ms": 0.0,
+              "elapsed_ms": 639.4562000000001,
+              "estimated_auto_gpu_ms": 1017.9767749999999,
+              "estimated_cpu_direct_ms": 1341.3919999999998,
+              "gpu_submissions": 450,
+              "max_gpu_interval_ms": 10.908199999999999,
+              "pilot_cases": 128,
+              "pilot_cpu_ms": 167.67399999999998,
+              "pilot_gpu_ms": 58.926899999999996,
+              "verification_ms": 50.8674,
+              "yields": 13
+            }
+          },
+          "candidate": {
+            "index": 7,
+            "metrics": {
+              "max_compression_m": 0.03663109615445137,
+              "min_fz_n": 734.679931640625,
+              "peak_az_mps2": 1.6760088205337524,
+              "peak_heave_m": 0.00682074436917901,
+              "peak_pitch_rad": 0.006971437018364668,
+              "peak_roll_rad": 0.01766829751431942
+            },
+            "values": [
+              36.0,
+              26000.0,
+              18.0
+            ]
+          }
+        }
+      },
+      "elapsed_ms": 9031.634399987524
+    },
+    {
+      "case": "rough",
+      "step_us": 500,
+      "count": 32,
+      "axes": [
+        "/speed_kmh=54:72:8",
+        "/vehicle/suspension/0/spring_n_per_m=26000:36000:4"
+      ],
+      "started_utc": "2026-12-23T08:40:38.282517+00:00",
+      "source_sha256": "2d41583fe8355d5cdbee2bd0b5968f486b625191e0fb2f2d3359cb8173e4833a",
+      "steps_per_case": 15000,
+      "total_steps_per_pass": 480000,
+      "paired_cli_wall_ms": 1587.418200011598,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 32,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 164.40660000000003,
+        "cpu_median_ms": 169.5265,
+        "cpu_ms": [
+          170.2923,
+          160.2877,
+          169.5265
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 259.7478,
+        "gpu_cold_ms": 405.8088,
+        "gpu_first_dispatch_ms": 146.061,
+        "gpu_median_ms": 129.1961,
+        "gpu_ms": [
+          133.55780000000001,
+          129.1961,
+          127.3502
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.5134315761774808e-05,
+          "final_tire_deformation_m": 1.4848842822180351e-08,
+          "final_yaw_rate_radps": 9.196745826152951e-08,
+          "max_compression_m": 4.362256053602742e-08,
+          "max_scaled_error": 0.002373023859796397,
+          "min_fz_n": 0.019912446860644195,
+          "peak_az_mps2": 1.0101661003236728e-05,
+          "peak_heave_m": 1.6552416395865244e-08,
+          "peak_pitch_rad": 1.141324130864152e-08,
+          "peak_roll_rad": 1.352199856599623e-08
+        },
+        "max_interval_ms": 9.0317,
+        "outside_indices": [],
+        "speedup_cold": 0.40513315630415114,
+        "speedup_warm": 1.3121642216754221,
+        "step_us": 500,
+        "steps_per_case": 15000,
+        "submissions": 1876,
+        "within_tolerance": true
+      },
+      "grid_hash": "37415981942703a625de86f2c4eb58aa7f918b49b54a5a45e6918e9c4f43b216",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 152.0,
+        "nodes": 3041,
+        "sha256": "352f5f7a23d235ad3d20d0fb7d6a25d85656c1503fd7d5c77a5e97183ec12434",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            54.0,
+            56.57142857142857,
+            59.14285714285714,
+            61.714285714285715,
+            64.28571428571428,
+            66.85714285714286,
+            69.42857142857143,
+            72.0
+          ]
+        },
+        {
+          "path": "/vehicle/suspension/0/spring_n_per_m",
+          "values": [
+            26000.0,
+            29333.333333333332,
+            32666.666666666664,
+            36000.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 1587.5884999986738
+    },
+    {
+      "case": "contact",
+      "step_us": 250,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=66,72",
+        "/controls/brake_nm=1500,1800"
+      ],
+      "started_utc": "2026-12-23T08:40:39.870056+00:00",
+      "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+      "steps_per_case": 2000,
+      "total_steps_per_pass": 8000,
+      "paired_cli_wall_ms": 485.78509999788366,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 6.7322,
+        "cpu_median_ms": 7.0383,
+        "cpu_ms": [
+          7.1231,
+          7.0383,
+          6.3738
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 237.7377,
+        "gpu_cold_ms": 271.1879,
+        "gpu_first_dispatch_ms": 33.4502,
+        "gpu_median_ms": 22.8684,
+        "gpu_ms": [
+          25.388399999999997,
+          22.8684,
+          22.3909
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.3492993355189538e-06,
+          "final_tire_deformation_m": 1.1017471593897932e-08,
+          "final_yaw_rate_radps": 5.028615792934676e-07,
+          "max_compression_m": 2.3471214027903642e-08,
+          "max_scaled_error": 0.0020074122345165473,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 3.464303913069955e-06,
+          "peak_heave_m": 1.4692463702267733e-08,
+          "peak_pitch_rad": 4.067391470852222e-08,
+          "peak_roll_rad": 4.737810534866105e-08
+        },
+        "max_interval_ms": 8.6881,
+        "outside_indices": [],
+        "speedup_cold": 0.02482485391125489,
+        "speedup_warm": 0.307774046282206,
+        "step_us": 250,
+        "steps_per_case": 2000,
+        "submissions": 252,
+        "within_tolerance": true
+      },
+      "grid_hash": "252659e20c7f2c72d0efd8dd9afdd2fbf2eb0d0fb052eade808724bf851fe730",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 3.5,
+        "nodes": 71,
+        "sha256": "2b7e7ec3a3b6aa4562ad1f5aebcf2178a09f11527e470bdf482d826c12ae9c12",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            66.0,
+            72.0
+          ]
+        },
+        {
+          "path": "/controls/brake_nm",
+          "values": [
+            1500.0,
+            1800.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 486.00899998564273
+    },
+    {
+      "case": "contact",
+      "step_us": 1000,
+      "count": 4,
+      "axes": [
+        "/speed_kmh=66,72",
+        "/controls/brake_nm=1500,1800"
+      ],
+      "started_utc": "2026-12-23T08:40:40.356760+00:00",
+      "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+      "steps_per_case": 500,
+      "total_steps_per_pass": 2000,
+      "paired_cli_wall_ms": 425.92000000877306,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 4,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 3.4213,
+        "cpu_median_ms": 3.3049,
+        "cpu_ms": [
+          3.3049,
+          3.4788,
+          2.7986999999999997
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 240.0855,
+        "gpu_cold_ms": 261.3516,
+        "gpu_first_dispatch_ms": 21.266099999999998,
+        "gpu_median_ms": 10.884400000000001,
+        "gpu_ms": [
+          10.884400000000001,
+          11.1295,
+          10.7476
+        ],
+        "max_abs_error": {
+          "final_position_m": 8.375976818448385e-07,
+          "final_tire_deformation_m": 6.410466053818897e-09,
+          "final_yaw_rate_radps": 3.4914814369541025e-07,
+          "max_compression_m": 2.0090056979116255e-08,
+          "max_scaled_error": 0.0016825255482356225,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 2.2672785435773335e-06,
+          "peak_heave_m": 1.2334747053616146e-08,
+          "peak_pitch_rad": 3.1618797725896375e-08,
+          "peak_roll_rad": 4.458537135668128e-08
+        },
+        "max_interval_ms": 9.0718,
+        "outside_indices": [],
+        "refinement_warnings": [
+          {
+            "cpu_intervals_at_limit": 5,
+            "gpu_intervals_at_limit": 5,
+            "index": 2
+          },
+          {
+            "cpu_intervals_at_limit": 8,
+            "gpu_intervals_at_limit": 8,
+            "index": 3
+          }
+        ],
+        "speedup_cold": 0.013090794163877319,
+        "speedup_warm": 0.30363639704531253,
+        "step_us": 1000,
+        "steps_per_case": 500,
+        "submissions": 64,
+        "within_tolerance": true
+      },
+      "grid_hash": "9001ed898bd211737d34bb7f362dc59a65dbd2b6bec0914923e806a39d4f8bef",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 3.5,
+        "nodes": 71,
+        "sha256": "2b7e7ec3a3b6aa4562ad1f5aebcf2178a09f11527e470bdf482d826c12ae9c12",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            66.0,
+            72.0
+          ]
+        },
+        {
+          "path": "/controls/brake_nm",
+          "values": [
+            1500.0,
+            1800.0
+          ]
+        }
+      ],
+      "warnings": [
+        {
+          "cpu_intervals_at_limit": 5,
+          "gpu_intervals_at_limit": 5,
+          "index": 2
+        },
+        {
+          "cpu_intervals_at_limit": 8,
+          "gpu_intervals_at_limit": 8,
+          "index": 3
+        }
+      ],
+      "outside_indices_clipped": false,
+      "status": "warning",
+      "elapsed_ms": 426.09169997740537
+    },
+    {
+      "case": "lateral",
+      "step_us": 500,
+      "count": 32,
+      "axes": [
+        "/speed_kmh=36:54:8",
+        "/controls/front_steer_deg=-2,-1,1,2"
+      ],
+      "started_utc": "2026-12-23T08:40:40.783229+00:00",
+      "source_sha256": "6ca236d725880736a63faa610a3038534f1b7241b8f7ed77370b4b328b1f05e1",
+      "steps_per_case": 4800,
+      "total_steps_per_pass": 153600,
+      "paired_cli_wall_ms": 705.8268999971915,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 32,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 48.4553,
+        "cpu_median_ms": 44.8363,
+        "cpu_ms": [
+          44.7566,
+          45.557,
+          44.8363
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 236.5943,
+        "gpu_cold_ms": 284.1472,
+        "gpu_first_dispatch_ms": 47.5529,
+        "gpu_median_ms": 39.2633,
+        "gpu_ms": [
+          38.4742,
+          39.8265,
+          39.2633
+        ],
+        "max_abs_error": {
+          "final_position_m": 2.8161498869988312e-05,
+          "final_tire_deformation_m": 9.562563435712435e-08,
+          "final_yaw_rate_radps": 1.2500141314264468e-06,
+          "max_compression_m": 3.1785513929238896e-08,
+          "max_scaled_error": 0.003939842941204409,
+          "min_fz_n": 0.010943426460471528,
+          "peak_az_mps2": 7.505920253780829e-06,
+          "peak_heave_m": 7.279342555815971e-09,
+          "peak_pitch_rad": 1.4680241027138774e-08,
+          "peak_roll_rad": 1.8230255393464345e-07
+        },
+        "max_interval_ms": 8.5192,
+        "outside_indices": [],
+        "speedup_cold": 0.170528866728231,
+        "speedup_warm": 1.1419391645633454,
+        "step_us": 500,
+        "steps_per_case": 4800,
+        "submissions": 600,
+        "within_tolerance": true
+      },
+      "grid_hash": "c819dd3e8b0dfb9a7b01bba4a1e55ac698e41ea566924ea3dbe8e1bdc9c6d66f",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 36.0,
+        "nodes": 721,
+        "sha256": "8095893baf3f717bf461de822cd913a419c5adfea965d548bd25e3077be891ca",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            36.0,
+            38.57142857142857,
+            41.14285714285714,
+            43.714285714285715,
+            46.285714285714285,
+            48.85714285714286,
+            51.42857142857143,
+            54.0
+          ]
+        },
+        {
+          "path": "/controls/front_steer_deg",
+          "values": [
+            -2.0,
+            -1.0,
+            1.0,
+            2.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 706.0082999814767
+    },
+    {
+      "case": "slip",
+      "step_us": 500,
+      "count": 8,
+      "axes": [
+        "/speed_kmh=40,50,60,70",
+        "/controls/front_steer_deg=-2,2"
+      ],
+      "started_utc": "2026-12-23T08:40:41.489687+00:00",
+      "source_sha256": "2a8a79df469e80c307f69cd75e0254c94586ce1013aa1d3b61bc7cff09e2777d",
+      "steps_per_case": 4800,
+      "total_steps_per_pass": 38400,
+      "paired_cli_wall_ms": 625.82200000179,
+      "comparison": {
+        "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+        "budget": "balanced",
+        "cases": 8,
+        "cases_outside_tolerance": 0,
+        "cpu_cold_ms": 16.5274,
+        "cpu_median_ms": 16.7869,
+        "cpu_ms": [
+          16.7869,
+          16.0365,
+          17.640800000000002
+        ],
+        "cpu_threads": 14,
+        "device_setup_ms": 246.5807,
+        "gpu_cold_ms": 298.01390000000004,
+        "gpu_first_dispatch_ms": 51.4332,
+        "gpu_median_ms": 43.8336,
+        "gpu_ms": [
+          43.124500000000005,
+          43.8336,
+          45.9432
+        ],
+        "max_abs_error": {
+          "final_position_m": 1.6073918122936696e-05,
+          "final_tire_deformation_m": 3.9769396691774744e-08,
+          "final_yaw_rate_radps": 7.093101460631246e-07,
+          "max_compression_m": 5.1690859446951176e-08,
+          "max_scaled_error": 0.0032708434191563458,
+          "min_fz_n": 0.014433927389291057,
+          "peak_az_mps2": 3.4591788451443506e-06,
+          "peak_heave_m": 1.0483162156058046e-08,
+          "peak_pitch_rad": 6.667618849404144e-09,
+          "peak_roll_rad": 1.1105651454013099e-07
+        },
+        "max_interval_ms": 8.6098,
+        "outside_indices": [],
+        "speedup_cold": 0.05545848700345856,
+        "speedup_warm": 0.3829687728135494,
+        "step_us": 500,
+        "steps_per_case": 4800,
+        "submissions": 600,
+        "within_tolerance": true
+      },
+      "grid_hash": "530b132220e9b6dbb396feeb091cb744144b7b004350340be4afc85deae7c0c6",
+      "profile": {
+        "after": "hold_last",
+        "before": "zero",
+        "distance_origin": "initial_front_axle",
+        "interpolation": "cubic_hermite",
+        "length_m": 36.0,
+        "nodes": 721,
+        "sha256": "8095893baf3f717bf461de822cd913a419c5adfea965d548bd25e3077be891ca",
+        "spacing_m": 0.05,
+        "tracks": "vehicle_left_right"
+      },
+      "expanded_axes": [
+        {
+          "path": "/speed_kmh",
+          "values": [
+            40.0,
+            50.0,
+            60.0,
+            70.0
+          ]
+        },
+        {
+          "path": "/controls/front_steer_deg",
+          "values": [
+            -2.0,
+            2.0
+          ]
+        }
+      ],
+      "warnings": [],
+      "outside_indices_clipped": false,
+      "status": "passed",
+      "elapsed_ms": 626.0835999855772
+    }
+  ],
+  "failures": [],
+  "scope": "full-car-14@1.1.0 grid summaries and endpoint state",
+  "timing": "Alternating CPU/GPU passes. GPU cold includes setup. Warm includes upload, wait and readback. Paired CLI wall includes all passes. Fresh CLI trials are single observations.",
+  "tolerance": "vms-compute Deviation::within_limits, max_scaled_error <= 1 over all cases and passes. Refinement warnings tracked separately.",
+  "exe_sha256": "9d84cf4ffd17b29862550f648305e3ab32af3bbaa52db736c0dbd196e01815b1",
+  "version": "0.6.0",
+  "devices": {
+    "cpu_logical_threads": 16,
+    "gpu": {
+      "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
+      "available": true,
+      "diagnostic": null,
+      "precision": "f32",
+      "qualification": "use_benchmark",
+      "scope": "sweep_and_benchmark"
+    },
+    "hardware_probe": true,
+    "kind": "devices",
+    "qualified": [
+      "cpu/f64"
+    ],
+    "schema_version": "1.0"
+  },
+  "contact": {
+    "common_step_us": 1000,
+    "samples": 501,
+    "reference": "same force law, CPU f64 RK4 25 us",
+    "runs": [
+      {
+        "step_us": 25,
+        "method": "rk4",
+        "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+        "run_wall_ms": 293.46409998834133,
+        "samples": 20001,
+        "plan_hash": "7c95e563eb2f102fe4df606085758c6912ed60bf33de7ada231634d9b27ebef6",
+        "summary": {
+          "max_compression_m": 0.10821831769950783,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 5.746614734765342,
+          "peak_az_time_s": 0.146475,
+          "peak_heave_m": 0.009251346633715381,
+          "peak_pitch_rad": 0.05080013053510026,
+          "peak_roll_rad": 0.02939459549239378,
+          "profile_end_exceeded": true,
+          "profile_max_station_m": 9.203808706305873,
+          "tire_fz_n_at_peak": [
+            4000.9651591219813,
+            4483.852421869747,
+            1399.2226552962745,
+            1966.2428244976486
+          ],
+          "wheel_order": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ]
+        },
+        "trace_sha256": "3856e25814c1acdcea233f4a762bd7931089814f43170bef412933136a6b5586"
+      },
+      {
+        "step_us": 1000,
+        "method": "ros2w",
+        "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+        "run_wall_ms": 109.86259998753667,
+        "samples": 501,
+        "plan_hash": "1de5f06a576d934143cf836bdba6c36ad4df3b032efa499c94fc73f78e92983c",
+        "summary": {
+          "integration": {
+            "accepted_internal_steps": 989,
+            "finest_divisor": 64,
+            "intervals_at_limit": 8,
+            "max_substeps_per_interval": 41,
+            "split_intervals": 103
+          },
+          "max_compression_m": 0.1081819333401188,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 5.725867388330587,
+          "peak_az_time_s": 0.146,
+          "peak_heave_m": 0.009252271308211841,
+          "peak_pitch_rad": 0.05079362649831753,
+          "peak_roll_rad": 0.029385622704531322,
+          "profile_end_exceeded": true,
+          "profile_max_station_m": 9.203714366866498,
+          "tire_fz_n_at_peak": [
+            4251.509924240605,
+            4366.75222659542,
+            1413.0181750777974,
+            1960.7871895825947
+          ],
+          "warning": "integration refinement hit its limit. Compare a smaller step before interpreting contact loads",
+          "wheel_order": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ]
+        },
+        "trace_sha256": "1c67013984f6e15707e9abdc73df68fa3fbf5e6458c4cb8a722a06346f8bea76",
+        "intervals_at_limit": 8,
+        "common_grid": {
+          "body_az_mps2": {
+            "max_abs_error": 0.02705678727382832,
+            "at_ms": 152,
+            "rms_error": 0.004181088167311817,
+            "abs_peak": 5.725867388330587,
+            "reference_abs_peak": 5.731300934230103,
+            "abs_peak_difference": 0.005433545899515835
+          },
+          "fl_tire_fz_n": {
+            "max_abs_error": 24.042817785349143,
+            "at_ms": 187,
+            "rms_error": 6.0322673433194405,
+            "abs_peak": 15346.588483243622,
+            "reference_abs_peak": 15350.854908365423,
+            "abs_peak_difference": 4.266425121801149
+          },
+          "fr_tire_fz_n": {
+            "max_abs_error": 13.300917403945277,
+            "at_ms": 216,
+            "rms_error": 3.916607912314742,
+            "abs_peak": 9997.28483478053,
+            "reference_abs_peak": 10001.454452446935,
+            "abs_peak_difference": 4.16961766640452
+          },
+          "rl_tire_fz_n": {
+            "max_abs_error": 7.932374983228328,
+            "at_ms": 287,
+            "rms_error": 2.395694472760489,
+            "abs_peak": 11409.921079052514,
+            "reference_abs_peak": 11411.830072359517,
+            "abs_peak_difference": 1.9089933070026746
+          },
+          "rr_tire_fz_n": {
+            "max_abs_error": 6.266046308396653,
+            "at_ms": 386,
+            "rms_error": 1.5212521841860158,
+            "abs_peak": 5549.19154260588,
+            "reference_abs_peak": 5550.327476234614,
+            "abs_peak_difference": 1.1359336287332553
+          },
+          "fl_tire_fx_n": {
+            "max_abs_error": 18.020450873348295,
+            "at_ms": 188,
+            "rms_error": 4.347328606332342,
+            "abs_peak": 9170.52184436183,
+            "reference_abs_peak": 9175.361728555887,
+            "abs_peak_difference": 4.83988419405614
+          },
+          "fr_tire_fx_n": {
+            "max_abs_error": 10.121262240318629,
+            "at_ms": 216,
+            "rms_error": 2.840195721405674,
+            "abs_peak": 6257.244294241163,
+            "reference_abs_peak": 6258.165286999554,
+            "abs_peak_difference": 0.9209927583915487
+          },
+          "rl_tire_fx_n": {
+            "max_abs_error": 11.648652411625335,
+            "at_ms": 286,
+            "rms_error": 2.1784155191081434,
+            "abs_peak": 6925.399334061753,
+            "reference_abs_peak": 6926.151040054239,
+            "abs_peak_difference": 0.7517059924866771
+          },
+          "rr_tire_fx_n": {
+            "max_abs_error": 6.0710972162569306,
+            "at_ms": 336,
+            "rms_error": 1.341115380948851,
+            "abs_peak": 3813.0326201171674,
+            "reference_abs_peak": 3813.021872381482,
+            "abs_peak_difference": 0.010747735685527005
+          },
+          "fl_tire_fy_n": {
+            "max_abs_error": 0.8738435105861981,
+            "at_ms": 147,
+            "rms_error": 0.1769283326600215,
+            "abs_peak": 575.8955566057142,
+            "reference_abs_peak": 575.7122673696464,
+            "abs_peak_difference": 0.18328923606782155
+          },
+          "fr_tire_fy_n": {
+            "max_abs_error": 0.4238095624523339,
+            "at_ms": 99,
+            "rms_error": 0.1001033756505853,
+            "abs_peak": 388.6919974689083,
+            "reference_abs_peak": 388.54196220511676,
+            "abs_peak_difference": 0.1500352637915512
+          },
+          "rl_tire_fy_n": {
+            "max_abs_error": 0.10164940023292246,
+            "at_ms": 285,
+            "rms_error": 0.025210495277955873,
+            "abs_peak": 62.07433396260946,
+            "reference_abs_peak": 62.0525906072576,
+            "abs_peak_difference": 0.021743355351858895
+          },
+          "rr_tire_fy_n": {
+            "max_abs_error": 0.05587617394623834,
+            "at_ms": 77,
+            "rms_error": 0.01948173196687988,
+            "abs_peak": 62.461844393834504,
+            "reference_abs_peak": 62.44050540056199,
+            "abs_peak_difference": 0.021338993272514983
+          },
+          "fl_spin_rad_s": {
+            "max_abs_error": 0.056869671190852955,
+            "at_ms": 152,
+            "rms_error": 0.014324938423949503,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fr_spin_rad_s": {
+            "max_abs_error": 0.059708456242924424,
+            "at_ms": 153,
+            "rms_error": 0.014163177158441441,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rl_spin_rad_s": {
+            "max_abs_error": 0.10007252765147534,
+            "at_ms": 282,
+            "rms_error": 0.021243666148541698,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rr_spin_rad_s": {
+            "max_abs_error": 0.06300840059162427,
+            "at_ms": 131,
+            "rms_error": 0.010496915488621139,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fl_compression_m": {
+            "max_abs_error": 0.00011438106024621447,
+            "at_ms": 229,
+            "rms_error": 4.0991692145254306e-05,
+            "abs_peak": 0.1081819333401188,
+            "reference_abs_peak": 0.10820844050724021,
+            "abs_peak_difference": 2.6507167121408992e-05
+          },
+          "fr_compression_m": {
+            "max_abs_error": 6.188931682961363e-05,
+            "at_ms": 256,
+            "rms_error": 2.0723183569316826e-05,
+            "abs_peak": 0.07697863307756837,
+            "reference_abs_peak": 0.07698826249704241,
+            "abs_peak_difference": 9.62941947403595e-06
+          },
+          "rl_compression_m": {
+            "max_abs_error": 5.4212017476545915e-05,
+            "at_ms": 459,
+            "rms_error": 1.8609322838158412e-05,
+            "abs_peak": 0.07591449248311176,
+            "reference_abs_peak": 0.07592292377691859,
+            "abs_peak_difference": 8.431293806829276e-06
+          },
+          "rr_compression_m": {
+            "max_abs_error": 2.5019121512995235e-05,
+            "at_ms": 429,
+            "rms_error": 1.2428946652586544e-05,
+            "abs_peak": 0.06456047897763398,
+            "reference_abs_peak": 0.06455084169522506,
+            "abs_peak_difference": 9.637282408922476e-06
+          },
+          "fl_road_m": {
+            "max_abs_error": 2.713711251475792e-06,
+            "at_ms": 163,
+            "rms_error": 5.443237482742067e-07,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "fr_road_m": {
+            "max_abs_error": 1.2077639691358139e-06,
+            "at_ms": 164,
+            "rms_error": 2.36364655854271e-07,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          },
+          "rl_road_m": {
+            "max_abs_error": 7.78187880785125e-06,
+            "at_ms": 315,
+            "rms_error": 1.9126867684671795e-06,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "rr_road_m": {
+            "max_abs_error": 4.0298129040140795e-06,
+            "at_ms": 314,
+            "rms_error": 9.964823189093571e-07,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          }
+        },
+        "max_abs_error": {
+          "body_az_mps2": 0.02705678727382832,
+          "tire_fz_n": 24.042817785349143,
+          "tire_fx_n": 18.020450873348295,
+          "tire_fy_n": 0.8738435105861981,
+          "spin_rad_s": 0.10007252765147534,
+          "compression_m": 0.00011438106024621447,
+          "road_m": 7.78187880785125e-06
+        }
+      },
+      {
+        "step_us": 500,
+        "method": "ros2w",
+        "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+        "run_wall_ms": 116.24719999963418,
+        "samples": 1001,
+        "plan_hash": "8cd3e54cde334e9d8c3f1b192c14d1ed1acc05504cfc4b02802ad56dc7f3c9bd",
+        "summary": {
+          "integration": {
+            "accepted_internal_steps": 1460,
+            "finest_divisor": 64,
+            "intervals_at_limit": 0,
+            "max_substeps_per_interval": 40,
+            "split_intervals": 87
+          },
+          "max_compression_m": 0.10819805110278805,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 5.743648588873374,
+          "peak_az_time_s": 0.1465,
+          "peak_heave_m": 0.009252220215326543,
+          "peak_pitch_rad": 0.050798897077581215,
+          "peak_roll_rad": 0.02939143507555146,
+          "profile_end_exceeded": true,
+          "profile_max_station_m": 9.203773598171276,
+          "tire_fz_n_at_peak": [
+            3985.465671475603,
+            4490.9887179605685,
+            1398.3334894904642,
+            1966.4431302384908
+          ],
+          "wheel_order": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ]
+        },
+        "trace_sha256": "102b76ccb7b9594ed29d80aa009579c35ecf3c2518344999fc8f1d9d9a16b800",
+        "intervals_at_limit": 0,
+        "common_grid": {
+          "body_az_mps2": {
+            "max_abs_error": 0.008832405823168799,
+            "at_ms": 153,
+            "rms_error": 0.0013493754588301393,
+            "abs_peak": 5.729026617289771,
+            "reference_abs_peak": 5.731300934230103,
+            "abs_peak_difference": 0.0022743169403325325
+          },
+          "fl_tire_fz_n": {
+            "max_abs_error": 7.784218157045416,
+            "at_ms": 187,
+            "rms_error": 1.8895981367739099,
+            "abs_peak": 15349.441757354736,
+            "reference_abs_peak": 15350.854908365423,
+            "abs_peak_difference": 1.4131510106872156
+          },
+          "fr_tire_fz_n": {
+            "max_abs_error": 4.043589428721134,
+            "at_ms": 216,
+            "rms_error": 1.182021354598541,
+            "abs_peak": 9999.771647543328,
+            "reference_abs_peak": 10001.454452446935,
+            "abs_peak_difference": 1.682804903606666
+          },
+          "rl_tire_fz_n": {
+            "max_abs_error": 2.882143684311359,
+            "at_ms": 417,
+            "rms_error": 0.8067373512219481,
+            "abs_peak": 11410.744970802261,
+            "reference_abs_peak": 11411.830072359517,
+            "abs_peak_difference": 1.085101557255257
+          },
+          "rr_tire_fz_n": {
+            "max_abs_error": 1.9311075123900991,
+            "at_ms": 386,
+            "rms_error": 0.4860509044985517,
+            "abs_peak": 5549.879841334168,
+            "reference_abs_peak": 5550.327476234614,
+            "abs_peak_difference": 0.4476349004453368
+          },
+          "fl_tire_fx_n": {
+            "max_abs_error": 15.717636917156995,
+            "at_ms": 187,
+            "rms_error": 1.4871066008048024,
+            "abs_peak": 9174.602407188859,
+            "reference_abs_peak": 9175.361728555887,
+            "abs_peak_difference": 0.759321367027951
+          },
+          "fr_tire_fx_n": {
+            "max_abs_error": 3.0797801623853047,
+            "at_ms": 215,
+            "rms_error": 0.8709531108137959,
+            "abs_peak": 6257.650260863976,
+            "reference_abs_peak": 6258.165286999554,
+            "abs_peak_difference": 0.5150261355784096
+          },
+          "rl_tire_fx_n": {
+            "max_abs_error": 4.153799711920328,
+            "at_ms": 290,
+            "rms_error": 0.7507134049885096,
+            "abs_peak": 6925.613957836291,
+            "reference_abs_peak": 6926.151040054239,
+            "abs_peak_difference": 0.5370822179484094
+          },
+          "rr_tire_fx_n": {
+            "max_abs_error": 1.8286628494120123,
+            "at_ms": 341,
+            "rms_error": 0.4479095006147324,
+            "abs_peak": 3812.9093520647575,
+            "reference_abs_peak": 3813.021872381482,
+            "abs_peak_difference": 0.11252031672438534
+          },
+          "fl_tire_fy_n": {
+            "max_abs_error": 0.30150629067554746,
+            "at_ms": 147,
+            "rms_error": 0.048242162002059504,
+            "abs_peak": 575.7063315907972,
+            "reference_abs_peak": 575.7122673696464,
+            "abs_peak_difference": 0.005935778849220696
+          },
+          "fr_tire_fy_n": {
+            "max_abs_error": 0.10827650312506876,
+            "at_ms": 99,
+            "rms_error": 0.02586001571393036,
+            "abs_peak": 388.57941005897965,
+            "reference_abs_peak": 388.54196220511676,
+            "abs_peak_difference": 0.037447853862886404
+          },
+          "rl_tire_fy_n": {
+            "max_abs_error": 0.031190435335638256,
+            "at_ms": 284,
+            "rms_error": 0.007622381041081199,
+            "abs_peak": 62.05797322784806,
+            "reference_abs_peak": 62.0525906072576,
+            "abs_peak_difference": 0.005382620590459908
+          },
+          "rr_tire_fy_n": {
+            "max_abs_error": 0.014269041379741054,
+            "at_ms": 77,
+            "rms_error": 0.005538957826215034,
+            "abs_peak": 62.44578639892007,
+            "reference_abs_peak": 62.44050540056199,
+            "abs_peak_difference": 0.00528099835808149
+          },
+          "fl_spin_rad_s": {
+            "max_abs_error": 0.014857511269703139,
+            "at_ms": 153,
+            "rms_error": 0.0036747189837706144,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fr_spin_rad_s": {
+            "max_abs_error": 0.020556513280329813,
+            "at_ms": 156,
+            "rms_error": 0.004768288891486197,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rl_spin_rad_s": {
+            "max_abs_error": 0.029867037931375462,
+            "at_ms": 130,
+            "rms_error": 0.006128261610507973,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rr_spin_rad_s": {
+            "max_abs_error": 0.03210816163128616,
+            "at_ms": 131,
+            "rms_error": 0.0034348908550388807,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fl_compression_m": {
+            "max_abs_error": 3.7892076325651836e-05,
+            "at_ms": 170,
+            "rms_error": 1.3550895081269198e-05,
+            "abs_peak": 0.10819805110278805,
+            "reference_abs_peak": 0.10820844050724021,
+            "abs_peak_difference": 1.038940445216574e-05
+          },
+          "fr_compression_m": {
+            "max_abs_error": 1.8870441731821952e-05,
+            "at_ms": 257,
+            "rms_error": 6.409087949537688e-06,
+            "abs_peak": 0.07698608391594722,
+            "reference_abs_peak": 0.07698826249704241,
+            "abs_peak_difference": 2.178581095191312e-06
+          },
+          "rl_compression_m": {
+            "max_abs_error": 1.7959260424998957e-05,
+            "at_ms": 459,
+            "rms_error": 6.901519277458189e-06,
+            "abs_peak": 0.07592041885651725,
+            "reference_abs_peak": 0.07592292377691859,
+            "abs_peak_difference": 2.5049204013388726e-06
+          },
+          "rr_compression_m": {
+            "max_abs_error": 9.645666290310217e-06,
+            "at_ms": 272,
+            "rms_error": 4.479929537261018e-06,
+            "abs_peak": 0.06455573124334556,
+            "reference_abs_peak": 0.06455084169522506,
+            "abs_peak_difference": 4.8895481205013525e-06
+          },
+          "fl_road_m": {
+            "max_abs_error": 8.765581004654965e-07,
+            "at_ms": 164,
+            "rms_error": 1.7344070566651915e-07,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "fr_road_m": {
+            "max_abs_error": 4.028099015659925e-07,
+            "at_ms": 164,
+            "rms_error": 7.838073662371438e-08,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          },
+          "rl_road_m": {
+            "max_abs_error": 2.8239372121888207e-06,
+            "at_ms": 315,
+            "rms_error": 6.90047400730508e-07,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "rr_road_m": {
+            "max_abs_error": 1.4287215598235425e-06,
+            "at_ms": 314,
+            "rms_error": 3.513647589042569e-07,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          }
+        },
+        "max_abs_error": {
+          "body_az_mps2": 0.008832405823168799,
+          "tire_fz_n": 7.784218157045416,
+          "tire_fx_n": 15.717636917156995,
+          "tire_fy_n": 0.30150629067554746,
+          "spin_rad_s": 0.03210816163128616,
+          "compression_m": 3.7892076325651836e-05,
+          "road_m": 2.8239372121888207e-06
+        }
+      },
+      {
+        "step_us": 250,
+        "method": "ros2w",
+        "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+        "run_wall_ms": 124.23330001183785,
+        "samples": 2001,
+        "plan_hash": "b15d962f310f906bd48ba56420e51fc886ecd96b25ef850af7d0e2a0429ca123",
+        "summary": {
+          "integration": {
+            "accepted_internal_steps": 2369,
+            "finest_divisor": 32,
+            "intervals_at_limit": 0,
+            "max_substeps_per_interval": 31,
+            "split_intervals": 73
+          },
+          "max_compression_m": 0.10821551701222903,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 5.745840468290365,
+          "peak_az_time_s": 0.1465,
+          "peak_heave_m": 0.009251564092885592,
+          "peak_pitch_rad": 0.050800061571002274,
+          "peak_roll_rad": 0.029393769511476042,
+          "profile_end_exceeded": true,
+          "profile_max_station_m": 9.203798290761348,
+          "tire_fz_n_at_peak": [
+            3986.8021917091737,
+            4490.45686789315,
+            1398.4315978344493,
+            1966.5028889633438
+          ],
+          "wheel_order": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ]
+        },
+        "trace_sha256": "fa647f9bc27f6d4ce6ebf70f33b07553851e9ae6ec91bb749fb76c0f52de4c93",
+        "intervals_at_limit": 0,
+        "common_grid": {
+          "body_az_mps2": {
+            "max_abs_error": 0.002407036043751809,
+            "at_ms": 153,
+            "rms_error": 0.0003639144450751486,
+            "abs_peak": 5.730751749180754,
+            "reference_abs_peak": 5.731300934230103,
+            "abs_peak_difference": 0.000549185049349532
+          },
+          "fl_tire_fz_n": {
+            "max_abs_error": 2.1219122192733266,
+            "at_ms": 187,
+            "rms_error": 0.5122776945856755,
+            "abs_peak": 15350.475985472964,
+            "reference_abs_peak": 15350.854908365423,
+            "abs_peak_difference": 0.378922892459741
+          },
+          "fr_tire_fz_n": {
+            "max_abs_error": 1.0833452576271156,
+            "at_ms": 215,
+            "rms_error": 0.3138755785799754,
+            "abs_peak": 10001.007363968542,
+            "reference_abs_peak": 10001.454452446935,
+            "abs_peak_difference": 0.4470884783931979
+          },
+          "rl_tire_fz_n": {
+            "max_abs_error": 0.7817691784698582,
+            "at_ms": 417,
+            "rms_error": 0.21951213483628984,
+            "abs_peak": 11411.49796360451,
+            "reference_abs_peak": 11411.830072359517,
+            "abs_peak_difference": 0.3321087550066295
+          },
+          "rr_tire_fz_n": {
+            "max_abs_error": 0.5160195550993194,
+            "at_ms": 389,
+            "rms_error": 0.13350336458064865,
+            "abs_peak": 5550.182271866013,
+            "reference_abs_peak": 5550.327476234614,
+            "abs_peak_difference": 0.145204368600389
+          },
+          "fl_tire_fx_n": {
+            "max_abs_error": 4.599046602985254,
+            "at_ms": 187,
+            "rms_error": 0.41831807780923735,
+            "abs_peak": 9175.174825267562,
+            "reference_abs_peak": 9175.361728555887,
+            "abs_peak_difference": 0.18690328832417435
+          },
+          "fr_tire_fx_n": {
+            "max_abs_error": 0.8281497364573625,
+            "at_ms": 214,
+            "rms_error": 0.23320223392434003,
+            "abs_peak": 6258.027127020936,
+            "reference_abs_peak": 6258.165286999554,
+            "abs_peak_difference": 0.13815997861820506
+          },
+          "rl_tire_fx_n": {
+            "max_abs_error": 1.1149675728017883,
+            "at_ms": 293,
+            "rms_error": 0.21334742548006821,
+            "abs_peak": 6925.979401574345,
+            "reference_abs_peak": 6926.151040054239,
+            "abs_peak_difference": 0.17163847989468195
+          },
+          "rr_tire_fx_n": {
+            "max_abs_error": 0.47530060786948525,
+            "at_ms": 390,
+            "rms_error": 0.12478317824924544,
+            "abs_peak": 3812.9716330576593,
+            "reference_abs_peak": 3813.021872381482,
+            "abs_peak_difference": 0.05023932382255225
+          },
+          "fl_tire_fy_n": {
+            "max_abs_error": 0.0773416566968308,
+            "at_ms": 147,
+            "rms_error": 0.01264744215933884,
+            "abs_peak": 575.7070201783874,
+            "reference_abs_peak": 575.7122673696464,
+            "abs_peak_difference": 0.0052471912589453495
+          },
+          "fr_tire_fy_n": {
+            "max_abs_error": 0.027384582812203462,
+            "at_ms": 99,
+            "rms_error": 0.0065919005080615906,
+            "abs_peak": 388.5513216507164,
+            "reference_abs_peak": 388.54196220511676,
+            "abs_peak_difference": 0.009359445599613991
+          },
+          "rl_tire_fy_n": {
+            "max_abs_error": 0.00902414782470018,
+            "at_ms": 284,
+            "rms_error": 0.0021781942288555687,
+            "abs_peak": 62.05392968650504,
+            "reference_abs_peak": 62.0525906072576,
+            "abs_peak_difference": 0.0013390792474439195
+          },
+          "rr_tire_fy_n": {
+            "max_abs_error": 0.003618927183758558,
+            "at_ms": 77,
+            "rms_error": 0.0015852919612376116,
+            "abs_peak": 62.441818979425946,
+            "reference_abs_peak": 62.44050540056199,
+            "abs_peak_difference": 0.001313578863957332
+          },
+          "fl_spin_rad_s": {
+            "max_abs_error": 0.005010841970845337,
+            "at_ms": 187,
+            "rms_error": 0.0009824362275397292,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fr_spin_rad_s": {
+            "max_abs_error": 0.0059207561339789105,
+            "at_ms": 187,
+            "rms_error": 0.001353802141864059,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rl_spin_rad_s": {
+            "max_abs_error": 0.00926052932647281,
+            "at_ms": 130,
+            "rms_error": 0.0016844210658515067,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rr_spin_rad_s": {
+            "max_abs_error": 0.009814972070753214,
+            "at_ms": 131,
+            "rms_error": 0.0009656312811310185,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fl_compression_m": {
+            "max_abs_error": 1.0147197740367764e-05,
+            "at_ms": 171,
+            "rms_error": 3.702518221163456e-06,
+            "abs_peak": 0.10820588877830672,
+            "reference_abs_peak": 0.10820844050724021,
+            "abs_peak_difference": 2.55172893348643e-06
+          },
+          "fr_compression_m": {
+            "max_abs_error": 5.203401014203246e-06,
+            "at_ms": 256,
+            "rms_error": 1.7378325181757374e-06,
+            "abs_peak": 0.07698788019192801,
+            "reference_abs_peak": 0.07698826249704241,
+            "abs_peak_difference": 3.82305114399184e-07
+          },
+          "rl_compression_m": {
+            "max_abs_error": 5.047919766798525e-06,
+            "at_ms": 336,
+            "rms_error": 2.1099469292212804e-06,
+            "abs_peak": 0.07592249862487109,
+            "reference_abs_peak": 0.07592292377691859,
+            "abs_peak_difference": 4.2515204749793423e-07
+          },
+          "rr_compression_m": {
+            "max_abs_error": 2.7860434806542544e-06,
+            "at_ms": 273,
+            "rms_error": 1.3002708119358164e-06,
+            "abs_peak": 0.06455237080550393,
+            "reference_abs_peak": 0.06455084169522506,
+            "abs_peak_difference": 1.5291102788694833e-06
+          },
+          "fl_road_m": {
+            "max_abs_error": 2.3801921330418585e-07,
+            "at_ms": 164,
+            "rms_error": 4.704126542463627e-08,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "fr_road_m": {
+            "max_abs_error": 1.1168719991558329e-07,
+            "at_ms": 164,
+            "rms_error": 2.1701782639615643e-08,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          },
+          "rl_road_m": {
+            "max_abs_error": 7.946481517945303e-07,
+            "at_ms": 315,
+            "rms_error": 1.93621603343416e-07,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "rr_road_m": {
+            "max_abs_error": 4.1116233322549545e-07,
+            "at_ms": 314,
+            "rms_error": 1.0081378655931144e-07,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          }
+        },
+        "max_abs_error": {
+          "body_az_mps2": 0.002407036043751809,
+          "tire_fz_n": 2.1219122192733266,
+          "tire_fx_n": 4.599046602985254,
+          "tire_fy_n": 0.0773416566968308,
+          "spin_rad_s": 0.009814972070753214,
+          "compression_m": 1.0147197740367764e-05,
+          "road_m": 7.946481517945303e-07
+        }
+      },
+      {
+        "step_us": 125,
+        "method": "ros2w",
+        "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+        "run_wall_ms": 158.484400017187,
+        "samples": 4001,
+        "plan_hash": "3624a7cc17f1671a8e779c56079611ae1879c236771a2dbcd2e925b528701ac9",
+        "summary": {
+          "integration": {
+            "accepted_internal_steps": 4296,
+            "finest_divisor": 16,
+            "intervals_at_limit": 0,
+            "max_substeps_per_interval": 16,
+            "split_intervals": 71
+          },
+          "max_compression_m": 0.10821760751224785,
+          "min_fz_n": 0.0,
+          "peak_az_mps2": 5.746376284689331,
+          "peak_az_time_s": 0.1465,
+          "peak_heave_m": 0.009251400444035659,
+          "peak_pitch_rad": 0.05080011816648494,
+          "peak_roll_rad": 0.02939438079446685,
+          "profile_end_exceeded": true,
+          "profile_max_station_m": 9.203805849124695,
+          "tire_fz_n_at_peak": [
+            3987.180594556062,
+            4490.310241508374,
+            1398.458960948477,
+            1966.5230371382402
+          ],
+          "wheel_order": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ]
+        },
+        "trace_sha256": "21e58f5631327de6ee00660a6e7e2fab380489ff3058c86c36051a4556ffb48c",
+        "intervals_at_limit": 0,
+        "common_grid": {
+          "body_az_mps2": {
+            "max_abs_error": 0.0005937710376469063,
+            "at_ms": 153,
+            "rms_error": 9.094686081130755e-05,
+            "abs_peak": 5.731162030861632,
+            "reference_abs_peak": 5.731300934230103,
+            "abs_peak_difference": 0.00013890336847133256
+          },
+          "fl_tire_fz_n": {
+            "max_abs_error": 0.534351966412487,
+            "at_ms": 187,
+            "rms_error": 0.12896555390369696,
+            "abs_peak": 15350.758884396755,
+            "reference_abs_peak": 15350.854908365423,
+            "abs_peak_difference": 0.09602396866830532
+          },
+          "fr_tire_fz_n": {
+            "max_abs_error": 0.2844435052479639,
+            "at_ms": 215,
+            "rms_error": 0.08203268133509484,
+            "abs_peak": 10001.335739248181,
+            "reference_abs_peak": 10001.454452446935,
+            "abs_peak_difference": 0.11871319875353947
+          },
+          "rl_tire_fz_n": {
+            "max_abs_error": 0.202220178760399,
+            "at_ms": 417,
+            "rms_error": 0.056834340793651496,
+            "abs_peak": 11411.741567386642,
+            "reference_abs_peak": 11411.830072359517,
+            "abs_peak_difference": 0.08850497287494363
+          },
+          "rr_tire_fz_n": {
+            "max_abs_error": 0.14117334241791468,
+            "at_ms": 388,
+            "rms_error": 0.03570113883750621,
+            "abs_peak": 5550.287484372892,
+            "reference_abs_peak": 5550.327476234614,
+            "abs_peak_difference": 0.039991861721318855
+          },
+          "fl_tire_fx_n": {
+            "max_abs_error": 1.1508315978346104,
+            "at_ms": 187,
+            "rms_error": 0.10621279744481155,
+            "abs_peak": 9175.314579308179,
+            "reference_abs_peak": 9175.361728555887,
+            "abs_peak_difference": 0.04714924770814832
+          },
+          "fr_tire_fx_n": {
+            "max_abs_error": 0.21732843869040153,
+            "at_ms": 214,
+            "rms_error": 0.0608575809448833,
+            "abs_peak": 6258.127825514038,
+            "reference_abs_peak": 6258.165286999554,
+            "abs_peak_difference": 0.03746148551635997
+          },
+          "rl_tire_fx_n": {
+            "max_abs_error": 0.28019028413757496,
+            "at_ms": 294,
+            "rms_error": 0.05600757601495945,
+            "abs_peak": 6926.104382376138,
+            "reference_abs_peak": 6926.151040054239,
+            "abs_peak_difference": 0.046657678100928024
+          },
+          "rr_tire_fx_n": {
+            "max_abs_error": 0.13232349565652157,
+            "at_ms": 389,
+            "rms_error": 0.03339415487286237,
+            "abs_peak": 3813.006819284745,
+            "reference_abs_peak": 3813.021872381482,
+            "abs_peak_difference": 0.015053096737119631
+          },
+          "fl_tire_fy_n": {
+            "max_abs_error": 0.01912703575061414,
+            "at_ms": 147,
+            "rms_error": 0.0031623799687724775,
+            "abs_peak": 575.7112203917004,
+            "reference_abs_peak": 575.7122673696464,
+            "abs_peak_difference": 0.0010469779459754136
+          },
+          "fr_tire_fy_n": {
+            "max_abs_error": 0.00688694233122078,
+            "at_ms": 99,
+            "rms_error": 0.001659116694477647,
+            "abs_peak": 388.5443017633018,
+            "reference_abs_peak": 388.54196220511676,
+            "abs_peak_difference": 0.0023395581850422786
+          },
+          "rl_tire_fy_n": {
+            "max_abs_error": 0.00226480014478625,
+            "at_ms": 284,
+            "rms_error": 0.0005476283744597692,
+            "abs_peak": 62.05292456207353,
+            "reference_abs_peak": 62.0525906072576,
+            "abs_peak_difference": 0.0003339548159289052
+          },
+          "rr_tire_fy_n": {
+            "max_abs_error": 0.000911569246696331,
+            "at_ms": 77,
+            "rms_error": 0.0003929619485571394,
+            "abs_peak": 62.440832966522905,
+            "reference_abs_peak": 62.44050540056199,
+            "abs_peak_difference": 0.00032756596091587653
+          },
+          "fl_spin_rad_s": {
+            "max_abs_error": 0.0015506590586334967,
+            "at_ms": 187,
+            "rms_error": 0.0002304383939222884,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fr_spin_rad_s": {
+            "max_abs_error": 0.001618569291796046,
+            "at_ms": 187,
+            "rms_error": 0.0003606320234620133,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rl_spin_rad_s": {
+            "max_abs_error": 0.002537023689382467,
+            "at_ms": 130,
+            "rms_error": 0.0004388367763869716,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "rr_spin_rad_s": {
+            "max_abs_error": 0.0026670425106865014,
+            "at_ms": 131,
+            "rms_error": 0.00025058483636685174,
+            "abs_peak": 62.5,
+            "reference_abs_peak": 62.5,
+            "abs_peak_difference": 0.0
+          },
+          "fl_compression_m": {
+            "max_abs_error": 2.5422828754534388e-06,
+            "at_ms": 170,
+            "rms_error": 9.362659977145367e-07,
+            "abs_peak": 0.108207792352995,
+            "reference_abs_peak": 0.10820844050724021,
+            "abs_peak_difference": 6.48154245205812e-07
+          },
+          "fr_compression_m": {
+            "max_abs_error": 1.3784071304506762e-06,
+            "at_ms": 256,
+            "rms_error": 4.5832947467622743e-07,
+            "abs_peak": 0.07698816843360265,
+            "reference_abs_peak": 0.07698826249704241,
+            "abs_peak_difference": 9.406343975948417e-08
+          },
+          "rl_compression_m": {
+            "max_abs_error": 1.3443697243348263e-06,
+            "at_ms": 336,
+            "rms_error": 5.595985393479749e-07,
+            "abs_peak": 0.0759228269482458,
+            "reference_abs_peak": 0.07592292377691859,
+            "abs_peak_difference": 9.682867278815177e-08
+          },
+          "rr_compression_m": {
+            "max_abs_error": 7.483295860685746e-07,
+            "at_ms": 273,
+            "rms_error": 3.5301336730249685e-07,
+            "abs_peak": 0.0645512574746542,
+            "reference_abs_peak": 0.06455084169522506,
+            "abs_peak_difference": 4.157794291498318e-07
+          },
+          "fl_road_m": {
+            "max_abs_error": 6.408928605178277e-08,
+            "at_ms": 164,
+            "rms_error": 1.2629548502580138e-08,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "fr_road_m": {
+            "max_abs_error": 2.978239933316973e-08,
+            "at_ms": 164,
+            "rms_error": 5.7808334822929736e-09,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          },
+          "rl_road_m": {
+            "max_abs_error": 2.2305403320210804e-07,
+            "at_ms": 315,
+            "rms_error": 5.437124359721243e-08,
+            "abs_peak": 0.085,
+            "reference_abs_peak": 0.085,
+            "abs_peak_difference": 0.0
+          },
+          "rr_road_m": {
+            "max_abs_error": 1.1114141638957076e-07,
+            "at_ms": 314,
+            "rms_error": 2.723084622031805e-08,
+            "abs_peak": 0.035,
+            "reference_abs_peak": 0.035,
+            "abs_peak_difference": 0.0
+          }
+        },
+        "max_abs_error": {
+          "body_az_mps2": 0.0005937710376469063,
+          "tire_fz_n": 0.534351966412487,
+          "tire_fx_n": 1.1508315978346104,
+          "tire_fy_n": 0.01912703575061414,
+          "spin_rad_s": 0.0026670425106865014,
+          "compression_m": 2.5422828754534388e-06,
+          "road_m": 2.2305403320210804e-07
+        }
+      }
+    ],
+    "status": "passed"
+  },
+  "performance": {
+    "target": "GPU faster than CPU (speedup > 1), per grid",
+    "grids": 8,
+    "misses": {
+      "speedup_cold": 7,
+      "speedup_warm": 4
+    }
+  },
+  "finished_utc": "2026-12-23T08:40:44.212209+00:00",
+  "elapsed_s": 17.4911869999778,
+  "status": "warning"
+}

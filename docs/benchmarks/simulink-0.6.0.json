@@ -1,0 +1,152 @@
+{
+  "replay": [
+    {
+      "labels": "bump",
+      "rows": 2401,
+      "signals": 71,
+      "errorScaled": 0,
+      "stepUs": 1000,
+      "sourceSHA256": "0e8940f6c1cd829c359f04f0ca4ffcd84f80a1cc5bd5560e59e11126e16967ac",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "advanced",
+      "rows": 4801,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 500,
+      "sourceSHA256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "rig",
+      "rows": 4001,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 500,
+      "sourceSHA256": "27d3fdf10e13750b1d895038f0e2ef2547e7b9c2a230a37f83124e0c6e72e111",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "rough",
+      "rows": 15001,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 500,
+      "sourceSHA256": "2d41583fe8355d5cdbee2bd0b5968f486b625191e0fb2f2d3359cb8173e4833a",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "lateral",
+      "rows": 4801,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 500,
+      "sourceSHA256": "6ca236d725880736a63faa610a3038534f1b7241b8f7ed77370b4b328b1f05e1",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "slip",
+      "rows": 4801,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 500,
+      "sourceSHA256": "2a8a79df469e80c307f69cd75e0254c94586ce1013aa1d3b61bc7cff09e2777d",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "contact",
+      "rows": 2001,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 250,
+      "sourceSHA256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "driving",
+      "rows": 2401,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 1000,
+      "sourceSHA256": "8d16e958f2aff26435f3bd013badb83fcf830431937910d57d6ecceccc62eb34",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "aero",
+      "rows": 5001,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 1000,
+      "sourceSHA256": "c1e61c21ff7f2c4c746c9354f2043a898442d40c0e6399f2f7f8201892c0dda3",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "ioniq5",
+      "rows": 9001,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 1000,
+      "sourceSHA256": "841e76fcd69d3fa13c05b4f1018ffd87da332220876e721fb779fd41f9f005b4",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    },
+    {
+      "labels": "rk4",
+      "rows": 901,
+      "signals": 79,
+      "errorScaled": 0,
+      "stepUs": 500,
+      "sourceSHA256": "1b38d5b47b44eee2c4eb87bd295a74d98ed351187c07536c5eca3122b9209fbe",
+      "timeError_s": 0,
+      "steerError_rad": 0,
+      "wheelTorqueError_Nm": 0
+    }
+  ],
+  "samples": 55111,
+  "maxScaledError": 0,
+  "matlab": "24.1.0.2837808 (R2024a) Update 7",
+  "simulink": "24.1",
+  "ports": {
+    "feedbackError_N": 5.6843418860808015E-14,
+    "maxCommand_N": 239.33300115075343,
+    "restartIdentical": true,
+    "rejected": 5,
+    "modes": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "aero": {
+    "endSpeed_mps": 13.157337023298947,
+    "zeroCdEndSpeed_mps": 13.410857913840829,
+    "labSessionRejected": true,
+    "externalZeroCommands": true
+  },
+  "version": "0.6.0",
+  "exe_sha256": "9d84cf4ffd17b29862550f648305e3ab32af3bbaa52db736c0dbd196e01815b1",
+  "mex_sha256": "8708496aff48c968b255eef96afab9bf0700d9b2bf9969b1adddd00304325038",
+  "model_sha256": "7c442c88264bd0e476e6d17dc366496a4d0fc30175290324283ad4e03494d197",
+  "status": "passed"
+}

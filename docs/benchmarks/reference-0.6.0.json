@@ -1,0 +1,1795 @@
+{
+  "comparisons": [
+    {
+      "case": {
+        "case_hash": "863307ba06c467e56f55533eba34375f7adb09bcf0e9639a671b2d2feea3443a",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 3000000,
+        "scenario": "bump-both",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 6.495008052236836e-7,
+        "final_tire_deformation_m": 1.1211771194476671e-8,
+        "final_yaw_rate_radps": 1.0094820535044846e-9,
+        "max_compression_m": 3.863291117567336e-9,
+        "max_scaled_error": 0.0010396310193542078,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 1.9408683926691594e-6,
+        "peak_heave_m": 1.896992123280594e-9,
+        "peak_pitch_rad": 5.260778458693327e-9,
+        "peak_roll_rad": 4.353421442782057e-11
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "2e06dc6c0c16793185cc10769e241c7a305fcfbc03469e744013f1bfb5d9ac77",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 3000000,
+        "scenario": "bump-left",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.3245334363078024e-6,
+        "final_tire_deformation_m": 8.249484786471487e-9,
+        "final_yaw_rate_radps": 1.706305855055855e-10,
+        "max_compression_m": 9.770656055063665e-9,
+        "max_scaled_error": 0.0007630078938877384,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 3.851694136969286e-7,
+        "peak_heave_m": 7.79625365567721e-10,
+        "peak_pitch_rad": 9.96593415431013e-10,
+        "peak_roll_rad": 1.97933212875423e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "73108060edf5c0d8ec86d8d7efb42a5b6fe88e00630999a03dbb75bf1d88bf64",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 3000000,
+        "scenario": "bump-right",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.3447886034944776e-6,
+        "final_tire_deformation_m": 9.76281210577799e-9,
+        "final_yaw_rate_radps": 6.798573224672835e-9,
+        "max_compression_m": 9.770656055063665e-9,
+        "max_scaled_error": 0.0009053080136504412,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 3.851694139189732e-7,
+        "peak_heave_m": 7.79625365567721e-10,
+        "peak_pitch_rad": 4.003904464922048e-10,
+        "peak_roll_rad": 1.97933212875423e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "2acd8668a9533607791a5f53c9575892a306d4e94d26e16accc25690f462301f",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 4000000,
+        "scenario": "steer-four-wheel",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00001649297800273336,
+        "final_tire_deformation_m": 1.810367682326952e-8,
+        "final_yaw_rate_radps": 2.0289963320596627e-8,
+        "max_compression_m": 6.2820703153332325e-9,
+        "max_scaled_error": 0.001649297800273336,
+        "min_fz_n": 0.0007747319959889865,
+        "peak_az_mps2": 5.1850611720860584e-8,
+        "peak_heave_m": 1.9998142665499444e-9,
+        "peak_pitch_rad": 2.1200486331751645e-10,
+        "peak_roll_rad": 8.708260133827306e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "6e22c17f96ce1ebedeeb02c2df2cc272f268cab3654c552c8ae03cd4ffb08114",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 4000000,
+        "scenario": "brake-straight",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 8.773675074557331e-6,
+        "final_tire_deformation_m": 1.2662828528797743e-9,
+        "final_yaw_rate_radps": 2.0705882841642875e-10,
+        "max_compression_m": 2.4768796597074427e-9,
+        "max_scaled_error": 0.0008773675074557331,
+        "min_fz_n": 0.0002041721531895746,
+        "peak_az_mps2": 3.782843735478103e-8,
+        "peak_heave_m": 5.380308568461722e-10,
+        "peak_pitch_rad": 3.565566314422952e-10,
+        "peak_roll_rad": 2.862933223823916e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "a4a1df71d0e075beda6177001af775d8511e2434a502fc6683be697e97023a82",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "cruise-flat",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00001758704654264425,
+        "final_tire_deformation_m": 1.2753924371336966e-8,
+        "final_yaw_rate_radps": 5.598703466981603e-13,
+        "max_compression_m": 1.4633545220141177e-8,
+        "max_scaled_error": 0.001758704654264425,
+        "min_fz_n": 0.000573184803215554,
+        "peak_az_mps2": 1.996974828989001e-8,
+        "peak_heave_m": 2.2788941829055974e-9,
+        "peak_pitch_rad": 1.0021998245152803e-8,
+        "peak_roll_rad": 4.156262140009304e-12
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "6ce501722ef9a5964506fa3eeb359caf3ac075fdcb806c8285107ac2220d904d",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 3000000,
+        "scenario": "pothole-left",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.5892705693902283e-6,
+        "final_tire_deformation_m": 1.3058097327202757e-8,
+        "final_yaw_rate_radps": 6.055950187234425e-9,
+        "max_compression_m": 1.2941327162674376e-8,
+        "max_scaled_error": 0.001211189996211131,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 4.4644623775624837e-7,
+        "peak_heave_m": 4.097408551340109e-9,
+        "peak_pitch_rad": 9.006272397998893e-9,
+        "peak_roll_rad": 1.3616554030149164e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "f8687e99305c52fe6289fdf201569da0568fbd2b1bb2763a136fe18560c55c32",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 4000000,
+        "scenario": "step-up",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 7.064195988534978e-7,
+        "final_tire_deformation_m": 1.3751093339800947e-8,
+        "final_yaw_rate_radps": 1.015606834742222e-10,
+        "max_compression_m": 7.16376912651695e-9,
+        "max_scaled_error": 0.0012751589787829897,
+        "min_fz_n": 0.0005161928561392415,
+        "peak_az_mps2": 1.4721518226679109e-8,
+        "peak_heave_m": 6.2099427058925905e-9,
+        "peak_pitch_rad": 8.967118818314912e-10,
+        "peak_roll_rad": 3.537383053142662e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "2b30a9ae4b200a34d9153f75a46f9c14d5bcfe384b6b00add4a389e8cd5b672f",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "speed-hump",
+        "seed": 42,
+        "speed_kmh": 25.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.4216218221798395e-6,
+        "final_tire_deformation_m": 1.292673477889519e-9,
+        "final_yaw_rate_radps": 1.210236577620094e-9,
+        "max_compression_m": 1.7044499950324976e-8,
+        "max_scaled_error": 0.00024216218221798395,
+        "min_fz_n": 0.002598055539692723,
+        "peak_az_mps2": 3.4315927130990076e-6,
+        "peak_heave_m": 1.3466131112971347e-8,
+        "peak_pitch_rad": 8.930474817980816e-9,
+        "peak_roll_rad": 3.1103122855036247e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "11b0a0c3d996d31529b5b8d46e4bd5d2879ab3db86bdd1d1bde4525e620d6b86",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "bump-series",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.6172034685247467e-6,
+        "final_tire_deformation_m": 7.429755081810431e-9,
+        "final_yaw_rate_radps": 3.3384484413034876e-12,
+        "max_compression_m": 1.9707906209753823e-9,
+        "max_scaled_error": 0.000856538340647261,
+        "min_fz_n": 0.004956454149578349,
+        "peak_az_mps2": 1.303579803657584e-6,
+        "peak_heave_m": 1.059498550524951e-9,
+        "peak_pitch_rad": 5.994337439613195e-10,
+        "peak_roll_rad": 1.3735088622013336e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "515f152bb36c499e41a8453a7c0b9cb285ee5c710a5a4d5df380f0e7609cf3be",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "washboard",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 4.148541425277729e-6,
+        "final_tire_deformation_m": 4.406188895841011e-9,
+        "final_yaw_rate_radps": 1.937390178841092e-11,
+        "max_compression_m": 5.029344850304707e-9,
+        "max_scaled_error": 0.003908790691901467,
+        "min_fz_n": 0.005484461657033535,
+        "peak_az_mps2": 6.317434224634155e-7,
+        "peak_heave_m": 7.520348952946843e-10,
+        "peak_pitch_rad": 1.150140611872949e-9,
+        "peak_roll_rad": 5.326987739806555e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "8fb4b75f43ef7af8d8df53a509f5ee82a5fe30e1bcc0e5e0fb67b5da76d67c03",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 8000000,
+        "scenario": "wave-long",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00001654065287999032,
+        "final_tire_deformation_m": 7.0030797850182194e-9,
+        "final_yaw_rate_radps": 4.1811729079022086e-10,
+        "max_compression_m": 2.900626794311023e-9,
+        "max_scaled_error": 0.0018031565590494428,
+        "min_fz_n": 0.009350629344226036,
+        "peak_az_mps2": 4.2731224727532435e-6,
+        "peak_heave_m": 2.730498181724439e-8,
+        "peak_pitch_rad": 8.87881365652099e-11,
+        "peak_roll_rad": 3.6525873436943357e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "8b3fe633e5a3b83427316710c01f1fa600e8704281567e2df34bfe99891b45bc",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 8000000,
+        "scenario": "wave-roll",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000013502895347155739,
+        "final_tire_deformation_m": 2.2018898922026393e-8,
+        "final_yaw_rate_radps": 3.479632722236392e-8,
+        "max_compression_m": 7.254508653520286e-9,
+        "max_scaled_error": 0.0020407995802458763,
+        "min_fz_n": 0.0009199321243613667,
+        "peak_az_mps2": 7.414247893411385e-8,
+        "peak_heave_m": 2.3054306371936284e-9,
+        "peak_pitch_rad": 2.1063363726814277e-12,
+        "peak_roll_rad": 1.911370247145716e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "e012bf56b99e83380dcd306f25bc4e53820d414a076bf78f2637e5084ab56bde",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 7000000,
+        "scenario": "wave-pitch",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.450291646299354e-6,
+        "final_tire_deformation_m": 6.046936156133193e-9,
+        "final_yaw_rate_radps": 2.8190689782547906e-9,
+        "max_compression_m": 1.2093897133746978e-8,
+        "max_scaled_error": 0.0005704392264929093,
+        "min_fz_n": 0.0023553284472654923,
+        "peak_az_mps2": 1.690235076345914e-7,
+        "peak_heave_m": 2.724596433884008e-9,
+        "peak_pitch_rad": 3.0826997898802944e-10,
+        "peak_roll_rad": 7.553516923053394e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "97686d53e44646ccc262f53a92a8f4624620b13cded039c879314e2f96f79b5c",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 9000000,
+        "scenario": "road-sweep",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 9.72686399573931e-6,
+        "final_tire_deformation_m": 7.445376531311143e-9,
+        "final_yaw_rate_radps": 3.138578286154825e-11,
+        "max_compression_m": 3.752828588166057e-8,
+        "max_scaled_error": 0.0016402599908293424,
+        "min_fz_n": 0.01680109214839831,
+        "peak_az_mps2": 0.00001122214063498106,
+        "peak_heave_m": 3.7108091720944314e-9,
+        "peak_pitch_rad": 8.451717624369248e-11,
+        "peak_roll_rad": 4.852907853347688e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "c5a9c450b88213ec86893cf24473ec993af47c65c083237537d93974f7472884",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 8000000,
+        "scenario": "rough-paved",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00001195745291868291,
+        "final_tire_deformation_m": 4.134894720511043e-9,
+        "final_yaw_rate_radps": 8.442918827500194e-9,
+        "max_compression_m": 2.0945275253786422e-8,
+        "max_scaled_error": 0.002391476073934431,
+        "min_fz_n": 0.005127100023855746,
+        "peak_az_mps2": 1.0482974222014718e-7,
+        "peak_heave_m": 1.0958436311159225e-9,
+        "peak_pitch_rad": 1.9774747742062893e-9,
+        "peak_roll_rad": 4.095916945022482e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "fcf4a60098c119e98144d79648d5904824f5c3d7c1239bc048bf3ce9a151ac54",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 8000000,
+        "scenario": "rough-broken",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 4.178214666000725e-6,
+        "final_tire_deformation_m": 5.040824201194699e-9,
+        "final_yaw_rate_radps": 1.138468515456386e-8,
+        "max_compression_m": 1.758526047002107e-8,
+        "max_scaled_error": 0.0020967727829487495,
+        "min_fz_n": 0.003901812103777047,
+        "peak_az_mps2": 2.2014490257404873e-6,
+        "peak_heave_m": 9.245537543889348e-9,
+        "peak_pitch_rad": 1.1645693211853603e-9,
+        "peak_roll_rad": 7.86893467746852e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "ed346432a488cc6b203cd01b0a6415be68ca8b0c608f45b7c0aa9e0735e22f90",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 4000000,
+        "scenario": "bump-oblique",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.114983477404428e-6,
+        "final_tire_deformation_m": 7.88740244948502e-9,
+        "final_yaw_rate_radps": 1.8891698711048476e-8,
+        "max_compression_m": 1.6453608378541595e-8,
+        "max_scaled_error": 0.0007294885019567994,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 8.267036344378198e-8,
+        "peak_heave_m": 1.4927655327123812e-9,
+        "peak_pitch_rad": 2.32195255210621e-10,
+        "peak_roll_rad": 2.4940221797498108e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "df38e327bc8bdf9f06cfe34723c805b820fab303c8371ec0d31c630208a6c9f3",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "bridge-joints",
+        "seed": 42,
+        "speed_kmh": 100.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000019562390521709056,
+        "final_tire_deformation_m": 1.909753516486862e-8,
+        "final_yaw_rate_radps": 2.9449265942504965e-11,
+        "max_compression_m": 7.417519116287297e-9,
+        "max_scaled_error": 0.0019562390521709054,
+        "min_fz_n": 0.015689299855694117,
+        "peak_az_mps2": 5.1992899541275506e-8,
+        "peak_heave_m": 1.5279582705422096e-9,
+        "peak_pitch_rad": 5.480263633736784e-9,
+        "peak_roll_rad": 2.2766453167122336e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "fbac4006aba3f077bb9278796c99de7208c470f3e6a7faba757844ad22d94d6d",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "launch",
+        "seed": 42,
+        "speed_kmh": 0.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 8.37559084362458e-6,
+        "final_tire_deformation_m": 1.0913717132278455e-8,
+        "final_yaw_rate_radps": 1.713782338264025e-9,
+        "max_compression_m": 3.837395304295832e-9,
+        "max_scaled_error": 0.0008375590843624581,
+        "min_fz_n": 0.0005876606119272765,
+        "peak_az_mps2": 8.222892800002768e-8,
+        "peak_heave_m": 9.620476134480915e-10,
+        "peak_pitch_rad": 4.137206488855072e-9,
+        "peak_roll_rad": 1.6604630170835577e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "f266315a5ecdcf90fde641b878b39172b3f37fdef311e62cb8ddc2fbfdcd5be5",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 8000000,
+        "scenario": "accel-full",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 8.747572867716371e-6,
+        "final_tire_deformation_m": 3.3994403033851817e-8,
+        "final_yaw_rate_radps": 4.3584833658849575e-11,
+        "max_compression_m": 9.622863152147776e-9,
+        "max_scaled_error": 0.00301380753739919,
+        "min_fz_n": 0.000011402588825148996,
+        "peak_az_mps2": 2.2609603383960675e-8,
+        "peak_heave_m": 1.0920224299479364e-9,
+        "peak_pitch_rad": 4.25148690558208e-9,
+        "peak_roll_rad": 4.4439066315682396e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "b69f95cc8b4f2ade84c27ea7409c0cca623643b38ea73851432249fbd8f7d533",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "pedal-tip",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.6969426980227303e-7,
+        "final_tire_deformation_m": 2.4821547135441078e-8,
+        "final_yaw_rate_radps": 3.574873687003932e-13,
+        "max_compression_m": 4.4756565120707137e-10,
+        "max_scaled_error": 0.002296391010184531,
+        "min_fz_n": 0.0005910165009481716,
+        "peak_az_mps2": 1.151966324969278e-7,
+        "peak_heave_m": 3.309706595160805e-10,
+        "peak_pitch_rad": 9.864034936080124e-10,
+        "peak_roll_rad": 5.7382338464195826e-11
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "bbde312fc49d9820a3b8d024e8bb7a51f0dfd51f4efa2908da1f62b484a3d701",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "brake-hard",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 7.590164723744347e-6,
+        "final_tire_deformation_m": 9.817163975598146e-11,
+        "final_yaw_rate_radps": 1.0783987418327978e-11,
+        "max_compression_m": 1.7052567968800503e-9,
+        "max_scaled_error": 0.0007590164723744347,
+        "min_fz_n": 0.0003115156123385532,
+        "peak_az_mps2": 1.344551630921842e-6,
+        "peak_heave_m": 3.933539183612056e-9,
+        "peak_pitch_rad": 5.225854297907784e-9,
+        "peak_roll_rad": 5.680900194704464e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "3192acc8e0e10d8c1fa7b3b5bb158e7df0e31a712bab9247e261a61da74d81c4",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "brake-release",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 4.121879897046628e-6,
+        "final_tire_deformation_m": 6.223803491702722e-9,
+        "final_yaw_rate_radps": 2.437240296734866e-12,
+        "max_compression_m": 1.1349757564338425e-8,
+        "max_scaled_error": 0.0005772568229775869,
+        "min_fz_n": 0.00023595351422045496,
+        "peak_az_mps2": 1.599086466852473e-7,
+        "peak_heave_m": 9.0547040178246e-10,
+        "peak_pitch_rad": 9.759033210016144e-9,
+        "peak_roll_rad": 2.08283931768527e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "5d5c491edf9abb4eceb635d7f90c45ead3a7d2c6bba5781ba21cee7b9c985aca",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 7000000,
+        "scenario": "accel-brake",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.491225210122787e-6,
+        "final_tire_deformation_m": 3.2740339699609006e-10,
+        "final_yaw_rate_radps": 1.661658727281079e-10,
+        "max_compression_m": 1.5846468082170162e-8,
+        "max_scaled_error": 0.0002491225210122787,
+        "min_fz_n": 0.0004229961377859581,
+        "peak_az_mps2": 5.180677262184297e-8,
+        "peak_heave_m": 1.3193813507006436e-9,
+        "peak_pitch_rad": 1.5295915471724708e-8,
+        "peak_roll_rad": 1.8946538782316225e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "62f88b2906978c0ef106652e96438b03d3cca7ee9b7bc7331fb3f34ca6119457",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "lane-single",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00004058475794040445,
+        "final_tire_deformation_m": 1.8835443187407378e-8,
+        "final_yaw_rate_radps": 5.427393321134525e-10,
+        "max_compression_m": 3.529005196054036e-8,
+        "max_scaled_error": 0.004058475794040445,
+        "min_fz_n": 0.0027912909572478384,
+        "peak_az_mps2": 6.263188408184295e-8,
+        "peak_heave_m": 8.667180096018356e-9,
+        "peak_pitch_rad": 1.4850473020354069e-9,
+        "peak_roll_rad": 5.6226327115049823e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "09ff742e3de4132d1353fa81c4dbe96f419b604e11365fa141a8934c32d1a435",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 9000000,
+        "scenario": "lane-double",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00007146585960692063,
+        "final_tire_deformation_m": 2.7935439843578425e-8,
+        "final_yaw_rate_radps": 1.5894385546552446e-8,
+        "max_compression_m": 3.529005196054036e-8,
+        "max_scaled_error": 0.007146585960692063,
+        "min_fz_n": 0.0027912909572478384,
+        "peak_az_mps2": 6.263188408184295e-8,
+        "peak_heave_m": 8.667180096018356e-9,
+        "peak_pitch_rad": 1.4850473020354069e-9,
+        "peak_roll_rad": 5.6226327115049823e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "651e2038228bc9086d4862ffbd6c7420c79588fca48ffaa4ace5dc9453284bb2",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "sine-dwell",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00003719310031018172,
+        "final_tire_deformation_m": 1.3534577760328454e-8,
+        "final_yaw_rate_radps": 1.1246620558526576e-9,
+        "max_compression_m": 8.884986811563689e-8,
+        "max_scaled_error": 0.003719310031018172,
+        "min_fz_n": 0.004084767505446507,
+        "peak_az_mps2": 2.2490278901721172e-7,
+        "peak_heave_m": 8.278785414584516e-9,
+        "peak_pitch_rad": 2.4823494159742845e-9,
+        "peak_roll_rad": 1.0332944522239984e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "3d1af1eab14704226022585b3a6768e09f149e5e69ee91ae9aaea6fd7321ff8e",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 10000000,
+        "scenario": "slalom",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00005716558905673841,
+        "final_tire_deformation_m": 2.3578218612844905e-8,
+        "final_yaw_rate_radps": 8.727200765456736e-8,
+        "max_compression_m": 3.784307455595437e-8,
+        "max_scaled_error": 0.005716558905673841,
+        "min_fz_n": 0.0028464529641496483,
+        "peak_az_mps2": 1.957777093497537e-7,
+        "peak_heave_m": 2.448859741290693e-9,
+        "peak_pitch_rad": 3.744005793327593e-10,
+        "peak_roll_rad": 5.263136263616852e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "e9bc65baa4a026e5c014d3700f7debeb9777360097f4fc7b4167862507dbdcbd",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "steer-step",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000174644086561966,
+        "final_tire_deformation_m": 1.1088950432891487e-7,
+        "final_yaw_rate_radps": 1.0296665128306515e-6,
+        "max_compression_m": 2.0865347184068073e-7,
+        "max_scaled_error": 0.0174644086561966,
+        "min_fz_n": 0.010613873908823734,
+        "peak_az_mps2": 6.801223340069384e-7,
+        "peak_heave_m": 1.4777824461961048e-8,
+        "peak_pitch_rad": 3.177765977929129e-9,
+        "peak_roll_rad": 2.957458501914867e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "3a94f0ddd632f7da090ace0d7dced43494f163637bed887c6ce63a521ec7cc78",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "steer-pulse",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00004052844470292491,
+        "final_tire_deformation_m": 6.158530056526914e-9,
+        "final_yaw_rate_radps": 8.022107041125134e-10,
+        "max_compression_m": 1.16752938430012e-7,
+        "max_scaled_error": 0.004052844470292491,
+        "min_fz_n": 0.006543646813042869,
+        "peak_az_mps2": 6.586920100609683e-7,
+        "peak_heave_m": 9.875244498655164e-9,
+        "peak_pitch_rad": 4.316029981896391e-9,
+        "peak_roll_rad": 1.681276755004235e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "b3d611192aa2449dc7f9c8fda658ca9b75471a6ba59f30b04856fadb301d16ec",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 13000000,
+        "scenario": "steer-sweep",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.0001440492080538182,
+        "final_tire_deformation_m": 3.0609707623732116e-8,
+        "final_yaw_rate_radps": 2.0062504698250045e-7,
+        "max_compression_m": 1.3979493769696039e-7,
+        "max_scaled_error": 0.014404920805381818,
+        "min_fz_n": 0.00761660698299238,
+        "peak_az_mps2": 8.847979865306277e-7,
+        "peak_heave_m": 9.544817115500481e-9,
+        "peak_pitch_rad": 2.16487437175515e-9,
+        "peak_roll_rad": 1.9912734196964044e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "5d97a891210982e8a81e660049428e287871124c28639b8590ea00ba08599b5a",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "steer-rear",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000015792865263221743,
+        "final_tire_deformation_m": 2.9067356979717296e-8,
+        "final_yaw_rate_radps": 3.1690904031544953e-7,
+        "max_compression_m": 4.5433409263939684e-8,
+        "max_scaled_error": 0.0015792865263221743,
+        "min_fz_n": 0.0028653684184973827,
+        "peak_az_mps2": 1.9284002740482808e-7,
+        "peak_heave_m": 1.7252591052833999e-9,
+        "peak_pitch_rad": 1.4618014063214231e-9,
+        "peak_roll_rad": 5.989633448250098e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "d3b901e6dd837ae018c6dfab8c8c9dce88bc1ff4ac22edb7e036b54eeffac703",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 10000000,
+        "scenario": "circle-steady",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000025810722537460108,
+        "final_tire_deformation_m": 6.015002741374675e-8,
+        "final_yaw_rate_radps": 3.2251437312447173e-7,
+        "max_compression_m": 1.8975230296758294e-8,
+        "max_scaled_error": 0.002581072253746011,
+        "min_fz_n": 0.001861131975601893,
+        "peak_az_mps2": 4.9204441660011256e-8,
+        "peak_heave_m": 1.2015701313702193e-9,
+        "peak_pitch_rad": 7.143023548952104e-10,
+        "peak_roll_rad": 3.9083325124866786e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "cb4593d75b64f6d864e706103b3ed73bba694b17cadeba2334e436e4d7c18836",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 9000000,
+        "scenario": "circle-tighten",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.0002629503359138989,
+        "final_tire_deformation_m": 1.1281054332692997e-7,
+        "final_yaw_rate_radps": 1.0172500881922009e-6,
+        "max_compression_m": 2.4369940056223616e-7,
+        "max_scaled_error": 0.026295033591389887,
+        "min_fz_n": 0.012839257169616758,
+        "peak_az_mps2": 1.1826139566196645e-7,
+        "peak_heave_m": 6.217269310601799e-9,
+        "peak_pitch_rad": 4.345710421724269e-9,
+        "peak_roll_rad": 3.476965954665734e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "e026817138a9d05f76529106db9202ad9c6908e929c374cad5c5ff5bff0ce63e",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 8000000,
+        "scenario": "turn-corner",
+        "seed": 42,
+        "speed_kmh": 20.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 7.262584250853781e-6,
+        "final_tire_deformation_m": 5.829345585829215e-9,
+        "final_yaw_rate_radps": 8.52861155283948e-8,
+        "max_compression_m": 1.3920896102526115e-8,
+        "max_scaled_error": 0.0007262584250853781,
+        "min_fz_n": 0.0012259173595339234,
+        "peak_az_mps2": 2.0828321711796605e-7,
+        "peak_heave_m": 5.281152805651154e-10,
+        "peak_pitch_rad": 4.5690994911196103e-10,
+        "peak_roll_rad": 1.4861898538220952e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "52ce833b9238c134014bcb0b4b1c2fb8cf89befb8f64aebc912dfcec2c21f07f",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "lane-in-phase",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000026021740952190015,
+        "final_tire_deformation_m": 2.408689503519243e-8,
+        "final_yaw_rate_radps": 1.9550933566113394e-9,
+        "max_compression_m": 5.952045278173612e-8,
+        "max_scaled_error": 0.0026021740952190016,
+        "min_fz_n": 0.004169900733813847,
+        "peak_az_mps2": 8.13184402835565e-7,
+        "peak_heave_m": 6.329739933802828e-9,
+        "peak_pitch_rad": 6.424987207846386e-10,
+        "peak_roll_rad": 1.0768680097639205e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "ae972130f6215eea864cf9b60d7da35ab2d738870e093e6e9a96c613e1088be5",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 9000000,
+        "scenario": "turn-counter-phase",
+        "seed": 42,
+        "speed_kmh": 15.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 8.37014382671135e-6,
+        "final_tire_deformation_m": 3.259587905146688e-8,
+        "final_yaw_rate_radps": 4.839835460179742e-7,
+        "max_compression_m": 1.4985560310015744e-9,
+        "max_scaled_error": 0.0009361585422413534,
+        "min_fz_n": 0.00036023790926265065,
+        "peak_az_mps2": 1.670172592241337e-8,
+        "peak_heave_m": 9.715097628280878e-11,
+        "peak_pitch_rad": 2.779811320366421e-10,
+        "peak_roll_rad": 5.402733434245466e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "f751b4e18da7992fc6682f2c226ba3df8ddeba5af6c20d3b279d9a06544bc602",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "brake-in-turn",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00009149444121332129,
+        "final_tire_deformation_m": 7.077453337799022e-9,
+        "final_yaw_rate_radps": 1.8204227558715758e-7,
+        "max_compression_m": 8.234363826908897e-8,
+        "max_scaled_error": 0.00914944412133213,
+        "min_fz_n": 0.003579228434318793,
+        "peak_az_mps2": 2.6219731982801697e-7,
+        "peak_heave_m": 9.078413368279747e-11,
+        "peak_pitch_rad": 2.344973482754087e-9,
+        "peak_roll_rad": 1.3025384964365783e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "dbd63267c51fb57b2658872dc04b49f853d2fa3de6bb776e1827e8ddb52ad5ae",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "turn-in-braking",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000031224179473747575,
+        "final_tire_deformation_m": 8.128772433814435e-9,
+        "final_yaw_rate_radps": 4.829063530997768e-8,
+        "max_compression_m": 3.323712811920121e-9,
+        "max_scaled_error": 0.0031224179473747574,
+        "min_fz_n": 0.0006652298343396978,
+        "peak_az_mps2": 1.7726538802109726e-7,
+        "peak_heave_m": 2.1862670684241747e-9,
+        "peak_pitch_rad": 2.071764114430774e-10,
+        "peak_roll_rad": 1.0537787080433514e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "ac8f1e10bbb298b5562dd62ac35c973de3d9249b49b8deeb14fc744c6c9426e5",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 7000000,
+        "scenario": "power-in-turn",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000022574684318924448,
+        "final_tire_deformation_m": 1.988303133942937e-8,
+        "final_yaw_rate_radps": 1.108519330772495e-7,
+        "max_compression_m": 1.8248170891022042e-8,
+        "max_scaled_error": 0.002257468431892445,
+        "min_fz_n": 0.0013037061389695737,
+        "peak_az_mps2": 1.3747087070081765e-7,
+        "peak_heave_m": 1.3838352811747223e-9,
+        "peak_pitch_rad": 8.674016886700553e-11,
+        "peak_roll_rad": 2.964084661050137e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "1ea217dafbb3074a926dfcc384f514540ae11d84c0728e635520a5e7f896eea8",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 7000000,
+        "scenario": "lift-in-turn",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000127938197777951,
+        "final_tire_deformation_m": 2.3724960549880445e-8,
+        "final_yaw_rate_radps": 2.5383655127830806e-7,
+        "max_compression_m": 8.016657263715254e-8,
+        "max_scaled_error": 0.012793819777795099,
+        "min_fz_n": 0.0040969633892018464,
+        "peak_az_mps2": 1.8457325867693442e-7,
+        "peak_heave_m": 1.8596017919980667e-9,
+        "peak_pitch_rad": 1.0037056177511494e-9,
+        "peak_roll_rad": 9.660110869558203e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "34b06d6fe96912a97bc2b843e9ccade987066928532e554b09d14888397a6696",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 4000000,
+        "scenario": "brake-over-bump",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 9.712470546744103e-7,
+        "final_tire_deformation_m": 2.39115717677596e-10,
+        "final_yaw_rate_radps": 1.2605273769228376e-10,
+        "max_compression_m": 1.0629146549034907e-8,
+        "max_scaled_error": 0.00009712470546744103,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 1.958060755313795e-6,
+        "peak_heave_m": 1.4026399972055792e-9,
+        "peak_pitch_rad": 9.507906430922253e-9,
+        "peak_roll_rad": 2.763238804437407e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "b5b64ecd05e7d026447b3c20e7ac89393054397817888233a9eb00297e9d8d0f",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "turn-over-pothole",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00004074357566304139,
+        "final_tire_deformation_m": 2.91053678415365e-8,
+        "final_yaw_rate_radps": 2.6038324058008655e-7,
+        "max_compression_m": 4.103698461599414e-8,
+        "max_scaled_error": 0.004074357566304139,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 5.063646324465765e-8,
+        "peak_heave_m": 1.5009400234841652e-8,
+        "peak_pitch_rad": 1.2236460791674453e-8,
+        "peak_roll_rad": 5.987776142274415e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "dfbee82d55345bf4d981114860718dd472e4c6ab1f112a1a9abafa47ad651720",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "slippery-brake",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 8.54853921389413e-6,
+        "final_tire_deformation_m": 1.097091177886672e-9,
+        "final_yaw_rate_radps": 4.667065067742726e-10,
+        "max_compression_m": 3.1337153739985357e-9,
+        "max_scaled_error": 0.0008548539213894129,
+        "min_fz_n": 0.0006055285648471909,
+        "peak_az_mps2": 1.66422008368583e-7,
+        "peak_heave_m": 3.6550810815494383e-10,
+        "peak_pitch_rad": 4.6587666224784385e-9,
+        "peak_roll_rad": 1.5199155822820387e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "7607cc8ad0a56fb0d6a03f53ea5f2677c70ffb5dca4f5bec415b0adb93e2bb07",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "slippery-launch",
+        "seed": 42,
+        "speed_kmh": 5.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.5909311226358965e-6,
+        "final_tire_deformation_m": 9.276134773473317e-9,
+        "final_yaw_rate_radps": 2.4418208882832915e-13,
+        "max_compression_m": 3.4370255096866087e-9,
+        "max_scaled_error": 0.0008577885544742678,
+        "min_fz_n": 0.0005032764411225799,
+        "peak_az_mps2": 5.175232044296596e-8,
+        "peak_heave_m": 7.612598008563398e-11,
+        "peak_pitch_rad": 2.451575251832816e-9,
+        "peak_roll_rad": 1.1567576063686857e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "8da51a792cc1f8285c47c9a596391ae928acc8bd50f00f8fabede6b29868a92b",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "slippery-lane",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00003803411100820729,
+        "final_tire_deformation_m": 1.6851197342544885e-8,
+        "final_yaw_rate_radps": 1.7214293109092274e-9,
+        "max_compression_m": 4.4975522570100956e-8,
+        "max_scaled_error": 0.0038034111008207285,
+        "min_fz_n": 0.002768842821751605,
+        "peak_az_mps2": 5.3321320650501214e-8,
+        "peak_heave_m": 8.862037502270492e-9,
+        "peak_pitch_rad": 9.369983983045609e-10,
+        "peak_roll_rad": 5.123103475473956e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "b8bd74fa2a717b05a4f90f122e306274d9ff2a6e2784cba249adc0ed9314a470",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "split-brake",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000010838763862407817,
+        "final_tire_deformation_m": 6.746215065744909e-9,
+        "final_yaw_rate_radps": 1.9254731406515013e-8,
+        "max_compression_m": 3.787259436616175e-9,
+        "max_scaled_error": 0.0010838763862407817,
+        "min_fz_n": 0.00001860667498476687,
+        "peak_az_mps2": 9.409900719736797e-8,
+        "peak_heave_m": 2.662184265568579e-9,
+        "peak_pitch_rad": 3.3145627839625824e-9,
+        "peak_roll_rad": 5.035879123427289e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "6bb52f57e246b3da6594d4e8ad9382795dd4d1cdb80cc4e8303bc5b04497be83",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 5000000,
+        "scenario": "split-launch",
+        "seed": 42,
+        "speed_kmh": 5.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000020531076120803102,
+        "final_tire_deformation_m": 5.08690538232907e-9,
+        "final_yaw_rate_radps": 2.7706375934841154e-9,
+        "max_compression_m": 3.969488626687223e-10,
+        "max_scaled_error": 0.0020531076120803102,
+        "min_fz_n": 0.0005302256431605201,
+        "peak_az_mps2": 4.937939421245652e-8,
+        "peak_heave_m": 1.0201209169925785e-10,
+        "peak_pitch_rad": 1.86959558425015e-9,
+        "peak_roll_rad": 2.0537741949808175e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "5b442d119f1855f7d1582e026c1b70e1dd4883633207bd9270094e1dc91659b5",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 6000000,
+        "scenario": "brake-to-ice",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00001357787731303494,
+        "final_tire_deformation_m": 7.492552429183563e-10,
+        "final_yaw_rate_radps": 1.6397572188964205e-10,
+        "max_compression_m": 2.7581021910805248e-9,
+        "max_scaled_error": 0.001357787731303494,
+        "min_fz_n": 0.00005613116718450328,
+        "peak_az_mps2": 1.6469940752883439e-7,
+        "peak_heave_m": 2.6771933741079335e-9,
+        "peak_pitch_rad": 1.1082216602731343e-9,
+        "peak_roll_rad": 1.8696190429157156e-10
+      },
+      "prefix": false
+    }
+  ],
+  "errors": [],
+  "exclusions": [],
+  "fleet": [
+    {
+      "driven": "rear",
+      "kind": "suv",
+      "linkage": [
+        "mac_pherson",
+        "multi_link"
+      ],
+      "power": "electric",
+      "ride": "balanced",
+      "variant": "ioniq5-kr-lr-rwd-19-v1"
+    }
+  ],
+  "summary": {
+    "adapters": [
+      "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88"
+    ],
+    "arch": "x86_64",
+    "budget": "background",
+    "candidate": "GPU f32",
+    "catalog": "vms-catalog@1",
+    "cpu_full": 50,
+    "designs": 1,
+    "elapsed_s": 13.1423396,
+    "errors": 0,
+    "gpu_full": 50,
+    "gpu_full_excluded": 0,
+    "gpu_prefix": 0,
+    "max_errors": {
+      "final_position_m": 0.0002629503359138989,
+      "final_tire_deformation_m": 1.1281054332692997e-7,
+      "final_yaw_rate_radps": 1.0296665128306515e-6,
+      "max_compression_m": 2.4369940056223616e-7,
+      "max_scaled_error": 0.026295033591389887,
+      "min_fz_n": 0.01680109214839831,
+      "peak_az_mps2": 0.00001122214063498106,
+      "peak_heave_m": 2.730498181724439e-8,
+      "peak_pitch_rad": 1.5295915471724708e-8,
+      "peak_roll_rad": 3.476965954665734e-7
+    },
+    "model": "full-car-14@1.4.0",
+    "os": "windows",
+    "passed_within_scope": true,
+    "reference": "CPU f64",
+    "requested": 50,
+    "scaled_limit": 1.0,
+    "scenarios": 50,
+    "scope": "synthetic open-loop numerical comparison, not real-vehicle validation",
+    "standard_designs": 0,
+    "started_unix_s": 1798015371,
+    "vehicle_kinds": 1,
+    "version": "0.6.0",
+    "warning_rows": 0,
+    "worst": {
+      "case": {
+        "case_hash": "cb4593d75b64f6d864e706103b3ed73bba694b17cadeba2334e436e4d7c18836",
+        "design": {
+          "driven": "rear",
+          "kind": "suv",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "electric",
+          "ride": "balanced",
+          "variant": "ioniq5-kr-lr-rwd-19-v1"
+        },
+        "duration_us": 9000000,
+        "scenario": "circle-tighten",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.0002629503359138989,
+        "final_tire_deformation_m": 1.1281054332692997e-7,
+        "final_yaw_rate_radps": 1.0172500881922009e-6,
+        "max_compression_m": 2.4369940056223616e-7,
+        "max_scaled_error": 0.026295033591389887,
+        "min_fz_n": 0.012839257169616758,
+        "peak_az_mps2": 1.1826139566196645e-7,
+        "peak_heave_m": 6.217269310601799e-9,
+        "peak_pitch_rad": 4.345710421724269e-9,
+        "peak_roll_rad": 3.476965954665734e-7
+      },
+      "prefix": false
+    }
+  },
+  "warnings": []
+}
