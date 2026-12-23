@@ -147,4 +147,7 @@ impl Observations {
         }
         out
     }
+    pub fn is_finite(&self) -> bool {
+        self.channels().iter().all(|value| value.is_finite())
+    }
 }

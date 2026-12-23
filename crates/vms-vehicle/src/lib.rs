@@ -11,6 +11,7 @@ mod model;
 pub mod ports;
 pub mod powertrain;
 pub mod profile;
+mod run;
 pub mod suspension;
 pub mod tire;
 mod types;
@@ -30,6 +31,7 @@ pub use model::{
 };
 pub use model::{initial, observe, rk4_substeps, step, step_rk4};
 pub use ports::Environment;
+pub use run::{Method, Outcome, Stage, Stepper};
 pub use suspension::Suspension;
 pub use tire::Tire;
 pub use types::{Aero, Controls, Input, Observations, Params, Road, State, Track, idx};

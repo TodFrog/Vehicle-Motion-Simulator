@@ -22,7 +22,7 @@ pub mod split {
     pub const SLOPE: f64 = 0.35;
 }
 
-struct Evaluation {
+pub(crate) struct Evaluation {
     rate: State,
     /// Nonpositive approximation of d(spin rate)/d(spin).
     spin_slope: [f64; 4],
@@ -33,7 +33,7 @@ struct Evaluation {
     deflection_spin: [f64; 4],
     decay_x: [f64; 4],
     decay_y: [f64; 4],
-    observations: Observations,
+    pub(crate) observations: Observations,
 }
 
 impl Evaluation {
@@ -138,8 +138,9 @@ pub fn step_counted(
     state: &mut State,
     env: Environment<'_>,
 ) -> u32 {
-    integrate(params, input, time_s, dt_s, state, env, |_| Ok(()))
-        .expect("unrestricted integration has no fallible callback")
+    let first = evaluate(params, input, env, time_s, state);
+    integrate::<false>(first, params, input, time_s, dt_s, state, env)
+        .expect("unchecked integration cannot fail")
         .accepted
 }
 
@@ -163,61 +164,76 @@ pub fn try_step_with(
     state: &mut State,
     env: Environment<'_>,
 ) -> Result<StepReport, String> {
-    let mut next = *state;
-    let report = integrate(params, input, time_s, dt_s, &mut next, env, |s| {
-        crate::check_state(s)?;
-        env.check_step(params, s, dt_s)
-    })?;
+    let first = evaluate(params, input, env, time_s, state);
+    let (next, report) = ros2w_from(first, params, input, time_s, dt_s, state, env)?;
     *state = next;
     Ok(report)
 }
 
-fn integrate(
+/// The checked step of [`try_step_with`]. `first` is the evaluation of
+/// `state` at `time_s` in `env`, which is also the first stage.
+pub(crate) fn ros2w_from(
+    first: Evaluation,
+    params: &Params,
+    input: &Input,
+    time_s: f64,
+    dt_s: f64,
+    state: &State,
+    env: Environment<'_>,
+) -> Result<(State, StepReport), String> {
+    let mut next = *state;
+    let report = integrate::<true>(first, params, input, time_s, dt_s, &mut next, env)?;
+    Ok((next, report))
+}
+
+fn integrate<const CHECK: bool>(
+    mut first: Evaluation,
     params: &Params,
     input: &Input,
     time_s: f64,
     dt_s: f64,
     state: &mut State,
     env: Environment<'_>,
-    mut check: impl FnMut(&State) -> Result<(), String>,
 ) -> Result<StepReport, String> {
     let mut at = 0;
     let mut span = MAX_SUBDIVISIONS;
     let mut report = StepReport::default();
     let slice = dt_s / f64::from(MAX_SUBDIVISIONS);
-    while at < MAX_SUBDIVISIONS {
+    loop {
         let t = time_s + f64::from(at) * slice;
-        let first = evaluate(params, input, env, t, state);
-        loop {
-            let h = f64::from(span) * slice;
-            let g = GAMMA * h;
-            let mut k1 = first.rate;
-            first.solve(params, g, &mut k1);
-            let stage: State = std::array::from_fn(|i| state[i] + h * k1[i]);
-            let second = evaluate(params, input, env, t + h, &stage);
-            if params.tire.is_some() && first.needs_split(&second, h) {
-                if span > 1 {
-                    span /= 2;
-                    continue;
-                }
-                report.limit_reached = true;
+        let h = f64::from(span) * slice;
+        let g = GAMMA * h;
+        let mut k1 = first.rate;
+        first.solve(params, g, &mut k1);
+        let stage: State = std::array::from_fn(|i| state[i] + h * k1[i]);
+        let second = evaluate(params, input, env, t + h, &stage);
+        if params.tire.is_some() && first.needs_split(&second, h) {
+            if span > 1 {
+                span /= 2;
+                continue;
             }
-            let mut k2: State = std::array::from_fn(|i| second.rate[i] - 2.0 * k1[i]);
-            first.solve(params, g, &mut k2);
-            for i in 0..state.len() {
-                state[i] += h * (1.5 * k1[i] + 0.5 * k2[i]);
-            }
-            check(state)?;
-            report.accepted += 1;
-            report.finest_divisor = report.finest_divisor.max(MAX_SUBDIVISIONS / span);
-            at += span;
-            if at.is_multiple_of(2 * span) {
-                span *= 2;
-            }
-            break;
+            report.limit_reached = true;
         }
+        let mut k2: State = std::array::from_fn(|i| second.rate[i] - 2.0 * k1[i]);
+        first.solve(params, g, &mut k2);
+        for i in 0..state.len() {
+            state[i] += h * (1.5 * k1[i] + 0.5 * k2[i]);
+        }
+        if CHECK {
+            crate::check_state(state)?;
+            env.check_step(params, state, dt_s)?;
+        }
+        report.accepted += 1;
+        report.finest_divisor = report.finest_divisor.max(MAX_SUBDIVISIONS / span);
+        at += span;
+        if at == MAX_SUBDIVISIONS {
+            return Ok(report);
+        }
+        if at.is_multiple_of(2 * span) {
+            span *= 2;
+        }
+        first = evaluate(params, input, env, time_s + f64::from(at) * slice, state);
     }
-    Ok(report)
 }
 
 /// Number of equal internal steps [`step_rk4`] takes for one outer step.
@@ -325,7 +341,7 @@ fn rk4_interval<const CHECK: bool>(
     Ok(())
 }
 
-fn evaluate(
+pub(crate) fn evaluate(
     params: &Params,
     input: &Input,
     env: Environment<'_>,
