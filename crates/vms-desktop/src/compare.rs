@@ -2,9 +2,8 @@
 //! recorded samples: nothing is resampled, aligned or extrapolated.
 use crate::{
     app::Workbench,
-    charts,
     signals::Signal,
-    ui::{names, theme::*, widgets::*},
+    ui::{names, plot, theme::*, widgets::*},
     work::Run,
 };
 use eframe::egui::{
@@ -486,7 +485,7 @@ fn number(v: f64) -> String {
     if v != 0. && v.abs() < 0.0005 {
         "<0.001".into()
     } else {
-        charts::value(v)
+        plot::value(v)
     }
 }
 fn signed(v: f64) -> String {
@@ -495,11 +494,7 @@ fn signed(v: f64) -> String {
     } else if v.abs() < 0.0005 {
         "약 0".into()
     } else {
-        format!(
-            "{}{}",
-            if v > 0. { "+" } else { "−" },
-            charts::value(v.abs())
-        )
+        format!("{}{}", if v > 0. { "+" } else { "−" }, plot::value(v.abs()))
     }
 }
 /// Single line cut with an ellipsis. Returns the drawn width.
@@ -774,7 +769,7 @@ impl Workbench {
         }
         let span = c.base.duration().max(c.now.duration()).max(1e-9);
         let mut t = self.time;
-        if charts::scrub(ui, "compare-curve", a, &mut t, span) {
+        if plot::scrub(ui, "compare-curve", a, &mut t, span) {
             self.time = t.min(self.duration());
             self.playing = false;
         }
@@ -784,7 +779,7 @@ impl Workbench {
             lo = lo.min(*v);
             hi = hi.max(*v);
         }
-        let (lo, hi) = charts::bounds(&[lo, hi]);
+        let (lo, hi) = plot::bounds(&[lo, hi]);
         let xpos = |t: f64| a.left() + (t / span) as f32 * a.width();
         let ypos = |v: f64| a.bottom() - ((v - lo) / (hi - lo)) as f32 * a.height();
         let step = tick_step(span, if a.width() > 330. { 6. } else { 3. });
@@ -826,7 +821,7 @@ impl Workbench {
         let pixels = a.width().ceil().max(1.) as usize;
         for (t, stroke) in traces.into_iter().zip(strokes()) {
             let v = &t.series[i];
-            let points = charts::trace_points(v, pixels)
+            let points = plot::trace_points(v, pixels)
                 .into_iter()
                 .map(|k| pos2(xpos(k as f64 * t.step_s), ypos(v[k])))
                 .collect();

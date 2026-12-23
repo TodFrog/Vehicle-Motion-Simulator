@@ -3,7 +3,7 @@ use crate::{
     pages::{Extra, PAGES, Section},
     results::Tab,
     studio::{self, Panel},
-    ui::{icons::*, names, theme::*, widgets::*},
+    ui::{form::*, icons::*, names, theme::*, widgets::*},
     vehicle_art,
     work::{Request, SweepConfig},
 };
@@ -20,7 +20,6 @@ mod equipment;
 mod pickers;
 mod simple;
 mod tire;
-use simple::*;
 
 fn heading(p: &Painter, y: f32, text: &str) {
     label(p, pos2(19., y), Align2::LEFT_CENTER, text, bold(13.), DIM);
@@ -643,172 +642,6 @@ impl Workbench {
     }
 }
 
-fn group(ui: &mut Ui, title: &str) {
-    ui.add_space(3.);
-    ui.label(RichText::new(title).font(bold(14.)).color(MINT));
-    let rect = ui.allocate_space(vec2(ui.available_width(), 1.)).1;
-    line(
-        ui.painter(),
-        rect.left_center(),
-        rect.right_center(),
-        BORDER,
-    );
-    ui.add_space(1.);
-}
-fn note(ui: &mut Ui, s: &str) {
-    ui.label(RichText::new(s).font(font(12.)).color(DIM));
-}
-/// Keeps the turn of a number box that is scrolled out of view in the Tab
-/// order without building it. `None` asks for the real one: it is being
-/// edited or dragged, or must still take over the text it was given.
-fn resting(ui: &Ui, r: Rect) -> Option<Response> {
-    if ui.is_rect_visible(r) {
-        return None;
-    }
-    let response = ui.interact(r, ui.next_auto_id(), Sense::click_and_drag());
-    let in_use = response.has_focus()
-        || response.lost_focus()
-        || response.is_pointer_button_down_on()
-        || response.dragged()
-        || response.drag_stopped()
-        || response.clicked();
-    (!in_use).then_some(response)
-}
-/// Rows whose automatic ids do not depend on what is above them. A message or
-/// button that appears after the first typed digit or dragged point would
-/// otherwise take the focus or the drag away. `name` is unique in `ui`.
-fn steady<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let builder = UiBuilder::new()
-        .layer_id(ui.layer_id())
-        .max_rect(ui.available_rect_before_wrap())
-        .layout(*ui.layout())
-        .style(ui.style().clone());
-    let mut child = Ui::new(ui.ctx().clone(), ui.id().with(("steady", name)), builder);
-    child.set_clip_rect(ui.clip_rect());
-    if !ui.is_enabled() {
-        child.disable();
-    }
-    let result = add(&mut child);
-    ui.advance_cursor_after_rect(child.min_rect());
-    result
-}
-/// Scrolls to a control that the Tab key moved to.
-fn follow(response: &Response) {
-    if response.gained_focus() {
-        response.scroll_to_me(None);
-    }
-}
-fn pair(ui: &mut Ui, key: &str, value: &str) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.), Sense::hover());
-    if !ui.is_rect_visible(r) {
-        return;
-    }
-    label(
-        ui.painter(),
-        r.left_center(),
-        Align2::LEFT_CENTER,
-        key,
-        font(13.),
-        SOFT,
-    );
-    label(
-        ui.painter(),
-        r.right_center(),
-        Align2::RIGHT_CENTER,
-        value,
-        bold(13.),
-        WHITE,
-    );
-}
-fn field<T: emath::Numeric>(
-    ui: &mut Ui,
-    name: &str,
-    value: &mut T,
-    speed: f64,
-    unit: &str,
-    dec: usize,
-) -> Response {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.), Sense::hover());
-    let suffix = if unit.is_empty() {
-        0.
-    } else if unit.len() > 5 {
-        48.
-    } else {
-        40.
-    };
-    let input = rect(r.right() - suffix - 79., r.top(), 79., r.height());
-    // Detached: the row above already has the space.
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(input)
-            .layout(Layout::centered_and_justified(Direction::TopDown)),
-    );
-    if let Some(response) = resting(&child, input) {
-        return response;
-    }
-    let response = child.add(DragValue::new(value).speed(speed).fixed_decimals(dec));
-    follow(&response);
-    let p = ui.painter();
-    label(
-        p,
-        r.left_center(),
-        Align2::LEFT_CENTER,
-        name,
-        font(13.),
-        SOFT,
-    );
-    label(
-        p,
-        r.right_center(),
-        Align2::RIGHT_CENTER,
-        unit,
-        font(12.),
-        DIM,
-    );
-    response
-}
-fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], current: &mut T) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 29.), Sense::hover());
-    let w = r.width() / values.len() as f32;
-    let visible = ui.is_rect_visible(r);
-    for (i, (v, s)) in values.iter().enumerate() {
-        let a = rect(r.left() + i as f32 * w, r.top(), w - 3., r.height());
-        let selected = *current == *v;
-        let response = click(ui, (id, i), a);
-        response.widget_info(|| {
-            WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, *s)
-        });
-        if response.clicked() {
-            *current = *v;
-        }
-        follow(&response);
-        if !visible {
-            continue;
-        }
-        ui.painter().rect_filled(
-            a,
-            4.,
-            if selected {
-                ACTIVE
-            } else if response.hovered() || response.has_focus() {
-                BORDER
-            } else {
-                RAISED
-            },
-        );
-        if selected {
-            outline(ui.painter(), a, rgb(44, 119, 114));
-        }
-        label(
-            ui.painter(),
-            a.center(),
-            Align2::CENTER_CENTER,
-            s,
-            bold(12.5),
-            if selected { MINT } else { SOFT },
-        );
-    }
-}
 fn bump(ui: &mut Ui, c: &mut Case) {
     steady(ui, "bump", |ui| bump_rows(ui, c));
 }

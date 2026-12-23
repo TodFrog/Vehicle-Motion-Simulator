@@ -502,39 +502,3 @@ impl Workbench {
         }
     }
 }
-
-pub(super) fn card_button(
-    ui: &mut Ui,
-    id: impl std::hash::Hash,
-    card: Rect,
-    title: &str,
-    selected: bool,
-) -> Response {
-    let hit = click(ui, id, card);
-    hit.widget_info(|| {
-        WidgetInfo::selected(
-            WidgetType::SelectableLabel,
-            ui.is_enabled(),
-            selected,
-            title,
-        )
-    });
-    let active = hit.hovered() || hit.has_focus();
-    ui.painter().rect_filled(
-        card,
-        7.,
-        if selected {
-            ACTIVE
-        } else if active {
-            rgb(38, 52, 67)
-        } else {
-            RAISED
-        },
-    );
-    outline(
-        ui.painter(),
-        card,
-        if active || selected { MINT } else { BORDER },
-    );
-    hit
-}
