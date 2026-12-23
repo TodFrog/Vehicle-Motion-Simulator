@@ -5,7 +5,7 @@
 //! `VMS_FIXTURES_OUT=<new folder> cargo test --release -p vms-desktop write_fixtures -- --ignored`
 use super::*;
 use crate::{
-    signals::Signal,
+    results::signals::Signal,
     work::{self, Request, Setup},
     workspace::preferences::{EQUIPMENT_PAGES, TEST_PAGES},
 };

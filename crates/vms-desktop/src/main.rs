@@ -5,7 +5,6 @@
 
 mod app;
 mod args;
-mod charts;
 mod compare;
 #[cfg(test)]
 mod form_perf;
@@ -19,10 +18,8 @@ mod movie;
 mod native;
 mod pages;
 mod pickers;
-mod preparation;
 mod results;
 mod scene;
-mod signals;
 #[cfg(test)]
 mod testkit;
 mod ui;

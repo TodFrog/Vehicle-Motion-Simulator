@@ -2,7 +2,7 @@
 //! recorded samples: nothing is resampled, aligned or extrapolated.
 use crate::{
     app::Workbench,
-    signals::Signal,
+    results::signals::Signal,
     ui::{names, plot, theme::*, widgets::*},
     work::Run,
 };

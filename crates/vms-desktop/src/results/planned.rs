@@ -7,7 +7,7 @@ use eframe::egui::*;
 use vms_lab::map::Map;
 
 impl Workbench {
-    pub(crate) fn preparation(&self, ui: &mut Ui, r: Rect) {
+    pub(super) fn preparation(&self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         if self.pose_pending {
             label(

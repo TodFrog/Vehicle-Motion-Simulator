@@ -8,6 +8,12 @@ use crate::{
 };
 use eframe::egui::*;
 
+mod batch_table;
+mod log;
+mod planned;
+pub mod signals;
+mod wheel_table;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Signals,
@@ -45,7 +51,7 @@ pub struct Row {
 }
 
 /// Around a result, below the bar.
-pub const MARGIN: Margin = Margin {
+const MARGIN: Margin = Margin {
     left: 15,
     right: 15,
     top: 48,
@@ -271,16 +277,6 @@ impl Workbench {
             self.playing = false;
             self.time = self.run.samples[at].time_s;
         }
-    }
-    fn log_result(&mut self, ui: &mut Ui, r: Rect) {
-        let mut list = ui.new_child(UiBuilder::new().id_salt("log").max_rect(r));
-        list.set_clip_rect(r);
-        ScrollArea::vertical().show(&mut list, |ui| {
-            ui.label(RichText::new(format!("실행 폴더    {}", self.root.display())).color(DIM));
-            for item in &self.log {
-                ui.label(RichText::new(item).color(SOFT));
-            }
-        });
     }
 }
 

@@ -3,7 +3,7 @@
 use crate::{
     pages::{Open, Section},
     pickers::Panel,
-    signals::Signal,
+    results::signals::Signal,
     work::SweepConfig,
     workspace::{json_file, scenario_edits::ScenarioEdits},
 };

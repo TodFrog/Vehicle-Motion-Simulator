@@ -4,7 +4,6 @@ use crate::{
     pickers::Panel,
     results::Tab,
     scene::{Scene, View},
-    signals::Signal,
     ui::{icons::*, names, theme::*, widgets::*},
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
     workspace::{messages, preferences::Studio, scenario_edits},
@@ -19,7 +18,7 @@ use std::{
 use vms_runner::full::scenarios;
 pub use vms_runner::full::scenarios::ALL as PRESETS;
 use vms_runner::{self as runner, full::Case};
-use vms_vehicle::{Method, Track};
+use vms_vehicle::Method;
 
 mod draft;
 mod exit;
@@ -106,26 +105,6 @@ impl Workbench {
         self.error = Some(message);
     }
 
-    pub fn recommended_signals(&self) -> [Signal; 2] {
-        let case = &self.run.case;
-        if let Some(channels) = Signal::for_scenario(case) {
-            return channels;
-        }
-        let c = &case.input;
-        if c.controls.brake_nm > 0.
-            || c.controls.front_drive_nm != 0.
-            || c.controls.rear_drive_nm != 0.
-            || c.controls.program.is_some_and(|p| p.pedal > 0.)
-        {
-            [Signal::Longitudinal, Signal::Speed]
-        } else if c.controls.front_steer_deg != 0. || c.controls.rear_steer_deg != 0. {
-            [Signal::Lateral, Signal::YawRate]
-        } else if c.road.track == Track::Both && self.run.case.terrain.is_none() {
-            [Signal::Vertical, Signal::Pitch]
-        } else {
-            [Signal::Vertical, Signal::Roll]
-        }
-    }
     pub fn current_search(&self) -> Option<&Search> {
         self.results.as_deref().filter(|result| {
             !self.setup.active() && result.case_input == self.draft && result.config == self.config

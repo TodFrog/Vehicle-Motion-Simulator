@@ -590,7 +590,7 @@ fn scenario_browser_filters_and_selects_a_test_without_replacing_the_clock() {
 
 #[test]
 fn an_explicit_graph_choice_survives_new_commands_and_other_tests() {
-    use crate::signals::Signal;
+    use crate::results::signals::Signal;
     let mut t = preview();
     t.work.studio.channels[0] = Some(Signal::LeftLoad);
     for index in [3, 4, 0] {
