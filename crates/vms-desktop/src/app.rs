@@ -4,7 +4,7 @@ use crate::{
     exit::Exit,
     pages::Section,
     results::{self, Tab},
-    scene::{Scene, View},
+    scene::{Scene, VIEWS, View},
     signals::Signal,
     studio::{self, Panel, Studio},
     theme::*,
@@ -15,11 +15,13 @@ use crate::{
 use eframe::egui::*;
 use std::{
     collections::VecDeque,
+    iter,
     path::PathBuf,
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 use vms_compute::Backend;
+use vms_lab::experiment::Lab;
 use vms_runner::full::scenarios;
 pub use vms_runner::full::scenarios::ALL as PRESETS;
 use vms_runner::{self as runner, full::Case};
@@ -73,12 +75,25 @@ mod tests;
 pub fn preset(i: usize) -> Case {
     scenarios::apply(&PRESETS[i], &studio::base()).expect("verified built-in test")
 }
-fn view_name(v: View) -> &'static str {
-    match v {
-        View::Orbit => "사선",
-        View::Side => "측면",
-        View::Top => "위쪽",
-        View::Chase => "추적",
+/// Everything that `--view` accepts. "road" shows the heights at the wheels instead of the picture.
+pub fn views() -> impl Iterator<Item = &'static str> {
+    let named = VIEWS.iter().map(|row| row.arg);
+    iter::once("auto").chain(named).chain(iter::once("road"))
+}
+/// The view that suits a test: from behind with other vehicles or a map.
+fn automatic_view(lab: &Lab) -> View {
+    if lab.target_count() > 0 || lab.map.is_some() {
+        View::Chase
+    } else {
+        View::Orbit
+    }
+}
+/// The view for a value of `--view`.
+fn first_view(name: &str, lab: &Lab) -> View {
+    match VIEWS.iter().find(|row| row.arg == name) {
+        Some(row) => row.id,
+        None if name == "auto" => automatic_view(lab),
+        None => View::Orbit,
     }
 }
 impl Workbench {
@@ -153,13 +168,7 @@ impl Workbench {
             }
             studio.profile_plot = true;
         }
-        let view = match args.view.as_str() {
-            "side" => View::Side,
-            "top" => View::Top,
-            "chase" => View::Chase,
-            "auto" if setup.lab.target_count() > 0 || setup.lab.map.is_some() => View::Chase,
-            _ => View::Orbit,
-        };
+        let view = first_view(&args.view, &setup.lab);
         scene.set_view(view);
         let tab = results::first_tab(&args.tab, &setup)?;
         let adapter = cc
@@ -630,18 +639,14 @@ impl Workbench {
                         self.edited();
                     }
                     Ok(Output::Simulation(run)) => {
-                        let traffic = |r: &Run| {
-                            r.experiment.as_ref().is_some_and(|e| {
-                                e.setup.lab.target_count() > 0 || e.setup.lab.map.is_some()
-                            })
+                        let suitable = |r: &Run| {
+                            let trace = r.experiment.as_ref();
+                            trace.map_or(View::Orbit, |e| automatic_view(&e.setup.lab))
                         };
-                        if self.movie.auto_camera && traffic(&self.run) != traffic(&run) {
-                            self.view = if traffic(&run) {
-                                View::Chase
-                            } else {
-                                View::Orbit
-                            };
-                            self.scene.set_view(self.view);
+                        let view = suitable(&run);
+                        if self.movie.auto_camera && suitable(&self.run) != view {
+                            self.view = view;
+                            self.scene.set_view(view);
                         }
                         if run.experiment.as_ref().is_some_and(|e| e.setup.active())
                             && self
@@ -963,12 +968,10 @@ impl Workbench {
             0.
         };
         let osm_visible = copyright_height > 0.;
-        let strip = rect(r.left() + 15., r.top() + 14., 204., 31.);
+        let width = VIEWS.len() as f32 * 50. + 4.;
+        let strip = rect(r.left() + 15., r.top() + 14., width, 31.);
         p.rect_filled(strip, 5., dark);
-        for (i, v) in [View::Orbit, View::Side, View::Top, View::Chase]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, view) in VIEWS.iter().enumerate() {
             let hit = rect(
                 strip.left() + 3. + i as f32 * 50.,
                 strip.top() + 3.,
@@ -976,21 +979,22 @@ impl Workbench {
                 25.,
             );
             let response = click(ui, ("view", i), hit);
-            if self.view == v || response.hovered() {
-                p.rect_filled(hit, 3., if self.view == v { ACTIVE } else { RAISED });
+            let selected = self.view == view.id;
+            if selected || response.hovered() {
+                p.rect_filled(hit, 3., if selected { ACTIVE } else { RAISED });
             }
             label(
                 &p,
                 hit.center(),
                 Align2::CENTER_CENTER,
-                view_name(v),
+                view.title,
                 bold(12.5),
-                if self.view == v { MINT } else { WHITE },
+                if selected { MINT } else { WHITE },
             );
             if response.clicked() {
                 self.movie.auto_camera = false;
-                self.view = v;
-                self.scene.set_view(v);
+                self.view = view.id;
+                self.scene.set_view(view.id);
             }
         }
         let a = rect(r.right() - 46., r.top() + 14., 31., 31.);

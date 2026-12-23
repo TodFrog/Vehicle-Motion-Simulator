@@ -12,8 +12,8 @@ mod surface;
 mod things;
 
 use body::Body;
-pub use camera::View;
 use camera::{Camera, FARTHEST, FARTHEST_ON_MAP, Framing};
+pub use camera::{VIEWS, View};
 use eframe::{egui, egui_wgpu::RenderState};
 use glam::{Vec2, Vec3, vec2, vec4};
 use pose::Pose;

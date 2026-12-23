@@ -46,6 +46,72 @@ impl Camera {
     }
 }
 
+pub struct Row {
+    pub id: View,
+    /// Value of `--view`.
+    pub arg: &'static str,
+    /// On the button in the picture.
+    pub title: &'static str,
+    /// For the sedan, see `Framing`.
+    camera: Camera,
+}
+
+/// In the order of the buttons. A new view is a `View` and a row.
+pub const VIEWS: [Row; 4] = [
+    Row {
+        id: View::Orbit,
+        arg: "orbit",
+        title: "사선",
+        camera: Camera {
+            azimuth: -0.95,
+            elevation: 0.145,
+            distance: 7.4,
+            fov: 0.47,
+            target: vec3(0.50, 0.0, 0.76),
+            follow_yaw: false,
+        },
+    },
+    Row {
+        id: View::Side,
+        arg: "side",
+        title: "측면",
+        camera: Camera {
+            azimuth: -FRAC_PI_2,
+            elevation: 0.055,
+            distance: 11.0,
+            fov: 0.35,
+            target: vec3(0.3, 0.0, 0.62),
+            follow_yaw: false,
+        },
+    },
+    Row {
+        id: View::Top,
+        arg: "top",
+        title: "위쪽",
+        camera: Camera {
+            azimuth: -FRAC_PI_2,
+            elevation: FRAC_PI_2,
+            distance: 15.0,
+            fov: 0.42,
+            target: vec3(0.6, 0.0, 0.0),
+            follow_yaw: false,
+        },
+    },
+    Row {
+        id: View::Chase,
+        arg: "chase",
+        title: "추적",
+        camera: Camera {
+            azimuth: PI,
+            elevation: 0.20,
+            distance: 7.6,
+            fov: 0.62,
+            target: vec3(0.9, 0.0, 0.75),
+            follow_yaw: true,
+        },
+    },
+];
+
 /// Moves and scales the camera presets, which were tuned on the sedan, to another vehicle.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Framing {
@@ -78,39 +144,7 @@ impl View {
         camera
     }
     pub fn preset(self) -> Camera {
-        match self {
-            View::Orbit => Camera {
-                azimuth: -0.95,
-                elevation: 0.145,
-                distance: 7.4,
-                fov: 0.47,
-                target: vec3(0.50, 0.0, 0.76),
-                follow_yaw: false,
-            },
-            View::Side => Camera {
-                azimuth: -FRAC_PI_2,
-                elevation: 0.055,
-                distance: 11.0,
-                fov: 0.35,
-                target: vec3(0.3, 0.0, 0.62),
-                follow_yaw: false,
-            },
-            View::Top => Camera {
-                azimuth: -FRAC_PI_2,
-                elevation: FRAC_PI_2,
-                distance: 15.0,
-                fov: 0.42,
-                target: vec3(0.6, 0.0, 0.0),
-                follow_yaw: false,
-            },
-            View::Chase => Camera {
-                azimuth: PI,
-                elevation: 0.20,
-                distance: 7.6,
-                fov: 0.62,
-                target: vec3(0.9, 0.0, 0.75),
-                follow_yaw: true,
-            },
-        }
+        let row = VIEWS.iter().find(|row| row.id == self);
+        row.expect("every view has a row").camera
     }
 }

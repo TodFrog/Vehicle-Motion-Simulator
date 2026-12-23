@@ -88,7 +88,7 @@ struct Args {
     #[arg(long,default_value="auto",value_parser=PossibleValuesParser::new(results::tabs()))]
     tab: String,
     /// Camera for 3D replay, or wheel heights for two-track profiles.
-    #[arg(long,default_value="auto",value_parser=["auto","orbit","side","top","chase","road"])]
+    #[arg(long,default_value="auto",value_parser=PossibleValuesParser::new(app::views()))]
     view: String,
     /// Open a larger native playback view.
     #[arg(long)]
