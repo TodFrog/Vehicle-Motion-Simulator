@@ -1,6 +1,6 @@
 //! The files of the user on this PC. Only here is it decided which of them a start may use. The
 //! rest of the application is handed its paths and never asks for them.
-use crate::Args;
+use crate::args::Args;
 use std::path::PathBuf;
 
 /// The folder of everything below. Only `main` asks for it: every test hands in its own.

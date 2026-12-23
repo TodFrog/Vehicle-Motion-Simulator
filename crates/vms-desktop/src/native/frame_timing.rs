@@ -1,6 +1,6 @@
 //! Native-only release diagnostic. Inject pointer events in the application's
 //! own non-active capture window, without moving the Windows system cursor.
-use crate::Workbench;
+use crate::app::Workbench;
 use eframe::egui::{Context, Event, Modifiers, PointerButton, RawInput, pos2};
 use std::{
     fs::File,

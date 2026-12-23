@@ -1,14 +1,19 @@
 //! Drive real egui controls with an isolated event stream. The native viewport
 //! and its renderer are exercised separately by --capture on the target machine.
-use super::*;
-use crate::app::{PRESETS, preset};
-use crate::exit::Exit;
-use crate::pages::Section;
-use crate::results::Tab;
-use crate::studio::{EQUIPMENT_PAGES, TEST_PAGES};
-use crate::testkit::{App, Part, driver};
-use crate::work::Request;
-use eframe::egui::{Context, Event, Key};
+use crate::{
+    app::{PRESETS, Workbench, preset},
+    args::Args,
+    exit::Exit,
+    pages::Section,
+    results::Tab,
+    studio::{self, EQUIPMENT_PAGES, TEST_PAGES},
+    testkit::{App, Part, driver},
+    work::{self, Request},
+    workspace::paths::Paths,
+};
+use clap::Parser;
+use eframe::egui::{self, Context, Event, Key};
+use std::time::Duration;
 use vms_compute::Backend;
 use vms_runner::full;
 use vms_vehicle::Track;

@@ -1,6 +1,6 @@
 //! Native workbench shell. An edited draft never relabels a completed trace.
 use crate::{
-    Args,
+    args::Args,
     exit::Exit,
     pages::Section,
     results::{self, Tab},

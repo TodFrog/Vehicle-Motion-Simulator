@@ -1,8 +1,8 @@
 //! The built-in tests share a vehicle and a clock. Only local road and command
 //! edits follow a scenario. No selection is merged into a file or a replay.
 use crate::{
-    Args,
     app::Workbench,
+    args::Args,
     pages::{Open, Section},
     results::Tab,
     signals::Signal,

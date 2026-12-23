@@ -287,7 +287,7 @@ impl Workbench {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Args, testkit::App};
+    use crate::{args::Args, testkit::App};
     use clap::Parser;
 
     #[test]

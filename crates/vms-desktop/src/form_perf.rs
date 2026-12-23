@@ -3,10 +3,10 @@
 //! The timing test is ignored by default. It covers egui layout and
 //! tessellation on the CPU, not texture upload, the GPU or the display:
 //! `cargo test --offline --release -j 2 -p vms-desktop form_cost -- --ignored --nocapture --test-threads=1`
-use super::*;
 use crate::pages::Section;
 use crate::testkit::{self, App, Part, Window, pointer, scroll};
 use eframe::egui::{self, Event, Key, Modifiers, Pos2, pos2, vec2};
+use std::time::Instant;
 use vms_runner::full::Case;
 
 /// Panel widths that leave 211 and 297 points for the rows.
