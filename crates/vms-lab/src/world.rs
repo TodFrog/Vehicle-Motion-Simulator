@@ -4,7 +4,6 @@
 //! point clouds or radar signals. `docs/virtual-sensors.md` holds the
 //! conventions and limits.
 
-mod acc;
 mod check;
 mod example;
 mod outline;
@@ -14,10 +13,12 @@ mod sensor;
 mod spot;
 mod traffic;
 
-pub use acc::{Acc, AccOutput};
+pub use crate::control::acc::{Acc, AccOutput};
+pub(crate) use check::{check_time, within};
 pub use example::Example;
 pub use outline::Outline;
 pub use rig::{Frame, Rig, SensorOutput, TargetState};
+pub(crate) use sensing::Mount;
 pub use sensing::{Detection, Measurement};
 pub use sensor::{Measures, Noise, Sensor, SensorKind, default_sensors};
 pub use spot::{Mounting, Spot};

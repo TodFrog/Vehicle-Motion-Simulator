@@ -1,8 +1,8 @@
 //! Clocked execution beside the physics loop, on integer microseconds.
 
-use super::acc::{AccOutput, Controller, torques};
 use super::sensing::{Detection, Draw, Mount, Solid, name_key};
-use super::{Outline, Rules, World, traffic::Pose};
+use super::{AccOutput, Outline, Rules, World, traffic::Pose};
+use crate::control::acc::{Controller, torques};
 use serde::Serialize;
 use std::collections::VecDeque;
 use vms_vehicle::ports::Commands;

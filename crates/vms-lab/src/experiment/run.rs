@@ -1,54 +1,8 @@
 use super::*;
+use crate::control::clock::Clock;
 use crate::world::{Rig, Rules};
-use std::{
-    collections::VecDeque,
-    time::{Duration, Instant},
-};
-use vms_vehicle as vehicle;
-
-#[derive(Default)]
-struct Clock {
-    pending: VecDeque<(u64, Commands)>,
-    command: Commands,
-    source_us: Option<u64>,
-}
-
-impl Clock {
-    fn due(ecu: Option<Ecu>, time_us: u64) -> bool {
-        ecu.is_none_or(|e| time_us.is_multiple_of(u64::from(e.period_us)))
-    }
-
-    fn update(
-        &mut self,
-        ecu: Option<Ecu>,
-        time_us: u64,
-        stats: &mut Stats,
-        compute: impl FnOnce() -> Result<Commands, String>,
-    ) -> Result<bool, String> {
-        let due = Self::due(ecu, time_us);
-        let delay = ecu.map_or(0, |e| u64::from(e.delay_us));
-        if due {
-            let command = compute()?;
-            stats.computations += 1;
-            if ecu.is_some_and(|e| e.delay_us > e.deadline_us) {
-                stats.deadline_misses += 1;
-            }
-            self.pending.push_back((time_us, command));
-        }
-        // Fixed delay and one issue per period mean at most one arrival.
-        if self
-            .pending
-            .front()
-            .is_some_and(|(t, _)| t + delay <= time_us)
-        {
-            let (from, c) = self.pending.pop_front().expect("due command");
-            self.source_us = Some(from);
-            self.command = c;
-            stats.applications += 1;
-        }
-        Ok(due)
-    }
-}
+use std::time::{Duration, Instant};
+use vms_vehicle::{self as vehicle, idx};
 
 fn warnings(lab: &Lab, stats: &Stats, limited: bool) -> Vec<String> {
     let mut out = Vec::new();

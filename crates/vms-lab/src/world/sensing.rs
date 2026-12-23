@@ -117,7 +117,7 @@ impl Solid {
 /// Mounting converted once. The body frame has its origin at the centre of
 /// gravity.
 #[derive(Clone, Debug)]
-pub(super) struct Mount {
+pub(crate) struct Mount {
     position: V3,
     axes: [V3; 3],
     half_fov: [f64; 2],
@@ -145,7 +145,7 @@ impl Mount {
 
     /// Noise-free detections of one capture. `solids` follows the traffic
     /// list, with `None` for absent vehicles.
-    pub fn look(
+    pub(super) fn look(
         &self,
         sensor: &Sensor,
         state: &State,

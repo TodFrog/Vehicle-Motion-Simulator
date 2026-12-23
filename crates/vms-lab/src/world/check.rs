@@ -78,7 +78,7 @@ fn check_id<'a>(
 }
 
 // NaN is outside every range.
-pub(super) fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
+pub(crate) fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
     if (low..=high).contains(&value) {
         Ok(())
     } else {
@@ -87,7 +87,7 @@ pub(super) fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), 
 }
 
 /// Rounding to the grid would silently change the requested timing.
-pub(super) fn check_time(name: &str, value: u32, low: u32, step_us: u32) -> Result<(), String> {
+pub(crate) fn check_time(name: &str, value: u32, low: u32, step_us: u32) -> Result<(), String> {
     if !(low..=1_000_000).contains(&value) {
         return Err(format!("{name} must be in [{low}, 1000000], got {value}"));
     }

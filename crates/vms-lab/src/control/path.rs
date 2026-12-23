@@ -1,8 +1,8 @@
 //! An optional forward-only steering experiment. No vehicle state is prescribed.
-use super::{Lab, State, idx};
+use crate::experiment::Lab;
 use crate::map::Road;
 use serde::Serialize;
-use vms_vehicle::Params;
+use vms_vehicle::{Params, State, idx};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Tracking {
@@ -29,16 +29,16 @@ impl Segment {
     }
 }
 
-pub(super) struct Follower {
+pub(crate) struct Follower {
     path: Vec<Segment>,
     current: usize,
     half_width: f64,
     ended: bool,
     steering_rad: f64,
     last_us: u64,
-    pub(super) envelope_limited: bool,
-    pub(super) behind: bool,
-    pub(super) off_end: bool,
+    pub(crate) envelope_limited: bool,
+    pub(crate) behind: bool,
+    pub(crate) off_end: bool,
 }
 
 impl Follower {

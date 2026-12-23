@@ -1,8 +1,7 @@
 //! Sample adaptive cruise control. It reads delivered measurements and the
 //! speed and yaw rate of its own car, never the true traffic state.
 
-use super::check::{check_time, within};
-use super::{Outline, Sensor, sensing::Measurement, sensing::Mount};
+use crate::world::{Measurement, Mount, Outline, Sensor, check_time, within};
 use serde::{Deserialize, Serialize};
 use vms_vehicle::ports::Commands;
 use vms_vehicle::{GRAVITY, Params, State, idx, powertrain::WHEEL_TORQUE_MAX_NM};
@@ -51,7 +50,7 @@ impl Default for Acc {
 }
 
 impl Acc {
-    pub(super) fn check(&self, sensors: &[Sensor], step_us: u32) -> Result<(), String> {
+    pub(crate) fn check(&self, sensors: &[Sensor], step_us: u32) -> Result<(), String> {
         for (name, value, low, high) in [
             ("set_speed_kmh", self.set_speed_kmh, 0., 250.),
             ("time_gap_s", self.time_gap_s, 0.5, 5.),
@@ -101,7 +100,7 @@ struct Track {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct Controller {
+pub(crate) struct Controller {
     track: Option<Track>,
     pub output: AccOutput,
 }
@@ -194,7 +193,7 @@ impl Controller {
 
 /// Wheel torques for an acceleration on a flat road. Steering and any brake
 /// of `base` remain; its drive torque is replaced.
-pub(super) fn torques(accel: f64, base: Commands, params: &Params, state: &State) -> Commands {
+pub(crate) fn torques(accel: f64, base: Commands, params: &Params, state: &State) -> Commands {
     let radius = params.wheel_radius_m;
     let mass = params.sprung_mass_kg + 4. * params.unsprung_mass_kg;
     let rotating = 4. * params.wheel_spin_inertia_kg_m2 / (radius * radius);
