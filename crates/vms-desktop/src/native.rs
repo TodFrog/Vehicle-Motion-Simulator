@@ -3,12 +3,13 @@
 use crate::{
     app::Workbench,
     args::Args,
-    results, ui,
+    ui,
     workspace::paths::{self, Paths},
 };
-use eframe::egui::{self, ColorImage, ViewportBuilder};
-use std::time::{Duration, Instant};
+use capture::Capture;
+use eframe::egui::{self, ViewportBuilder};
 
+mod capture;
 #[cfg(feature = "frame-timing")]
 mod frame_timing;
 
@@ -53,10 +54,7 @@ pub fn run(args: Args) -> Result<(), String> {
                     .timings
                     .as_ref()
                     .map(|p| frame_timing::Timing::new(p, args.wait_for_gpu)),
-                options: args,
-                start: Instant::now(),
-                ready: 0,
-                requested: false,
+                capture: Capture::new(&args),
                 outcome: result,
             }))
         }),
@@ -76,10 +74,7 @@ struct Native {
     #[cfg(feature = "frame-timing")]
     timing: Option<frame_timing::Timing>,
     workbench: Workbench,
-    options: Args,
-    start: Instant,
-    ready: usize,
-    requested: bool,
+    capture: Option<Capture>,
     outcome: std::sync::Arc<std::sync::Mutex<Option<Result<(), String>>>>,
 }
 
@@ -92,7 +87,7 @@ impl Native {
 
 impl eframe::App for Native {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        if self.options.capture.is_some() {
+        if self.capture.is_some() {
             // A scripted capture should not depend on desktop cursor position.
             // Keep the actual screenshot event and injected timing inputs.
             raw.events.retain(|event| {
@@ -128,68 +123,10 @@ impl eframe::App for Native {
             return;
         }
         self.workbench.show(ctx);
-        if let Some(out) = &self.options.capture {
-            if let Some(msg) = self.workbench.error.as_ref() {
-                self.finish(ctx, Err(msg.clone()));
-                return;
-            }
-            if self.start.elapsed() > Duration::from_secs(90) {
-                self.finish(ctx, Err("Viewport capture timed out".into()));
-                return;
-            }
-            if !self.workbench.busy() && !self.requested {
-                if self.ready == 0 && self.options.exercise.as_deref() == Some("run") {
-                    // The initial pose has no time range. Apply scripted seek
-                    // and tab choice only after the recorded run has arrived.
-                    if self.options.time.is_finite() {
-                        self.workbench.time =
-                            self.options.time.clamp(0., self.workbench.duration());
-                    }
-                    if self.options.tab == "signals" {
-                        self.workbench.tab = results::Tab::Signals;
-                    }
-                }
-                self.ready += 1;
-                if self.ready >= 5 {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
-                    self.requested = true;
-                }
-            }
-            if self.requested
-                && let Some(image) = ctx.input(|i| {
-                    i.events.iter().find_map(|e| match e {
-                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                        _ => None,
-                    })
-                })
-            {
-                let result = encode_png(out, &image).map_err(|e| e.to_string());
-                self.finish(ctx, result);
-            }
-            ctx.request_repaint_after(Duration::from_millis(25));
+        if let Some(capture) = &mut self.capture
+            && let Some(result) = capture.poll(ctx, &mut self.workbench)
+        {
+            self.finish(ctx, result);
         }
     }
-}
-
-fn encode_png(
-    path: &std::path::Path,
-    image: &ColorImage,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let file = std::fs::File::create_new(path)?;
-    let mut encoder = png::Encoder::new(
-        std::io::BufWriter::new(file),
-        image.width() as u32,
-        image.height() as u32,
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header()?;
-    let rgba: Vec<u8> = image
-        .pixels
-        .iter()
-        .flat_map(|x| x.to_srgba_unmultiplied())
-        .collect();
-    writer.write_image_data(&rgba)?;
-    writer.finish()?;
-    Ok(())
 }
