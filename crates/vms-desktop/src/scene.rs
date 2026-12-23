@@ -451,13 +451,14 @@ impl Scene {
 
     fn pose(&self, case: &Case, sample: &Sample) -> Pose {
         let road = self.road.as_ref();
+        let simple = vehicle(case, sample, self.band);
         Pose {
             // The scenery beside the straight road would stand on the roads of a map.
             open: self.open || self.map.is_some(),
-            highest: road.map_or(0.0, |r| r.highest),
+            highest: road.map_or(simple.highest, |r| r.highest.max(simple.highest)),
             area: road.map_or([0.0; 4], |r| r.area),
             blend: road.map_or(0.0, |r| r.blend),
-            ..vehicle(case, sample, self.band)
+            ..simple
         }
     }
 
@@ -491,8 +492,7 @@ impl Scene {
             frame.sensor = at.extend(z).extend(s.range_m as f32);
             let half = s.half_angle_rad.min(std::f64::consts::PI) as f32;
             // Above every bump, so the area is never cut by the road.
-            let bump = case.input.road.height_m.max(0.0) as f32;
-            let height = v.highest.max(bump) + 0.02;
+            let height = v.highest + 0.02;
             frame.sweep = vec4(v.yaw + s.yaw_rad as f32, half, height, 0.0);
         }
         for (k, a) in self.actors.iter().enumerate() {
@@ -629,7 +629,7 @@ fn vehicle(case: &Case, sample: &Sample, band: (f32, f32)) -> Pose {
         body: Body::for_params(params),
         tyre: Body::tyre(params.vehicle_size().wheel_width_m),
         open: false,
-        highest: 0.0,
+        highest: road.height_m.max(0.0) as f32,
         area: [0.0; 4],
         blend: 0.0,
         x: state[idx::X] as f32,

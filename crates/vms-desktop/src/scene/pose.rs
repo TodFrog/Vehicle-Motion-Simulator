@@ -17,7 +17,7 @@ pub struct Pose {
     pub tyre: f32,
     /// Open proving ground instead of the straight road.
     pub open: bool,
-    /// Highest point of the road surface, which the camera must stay above.
+    /// Highest point of the road surface with its bumps, which the camera must stay above.
     pub highest: f32,
     /// First and last x, right and left edge of the uneven road.
     pub area: [f32; 4],

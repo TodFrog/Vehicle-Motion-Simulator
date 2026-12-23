@@ -1,5 +1,6 @@
 //! The scene without a window. The ignored tests in the parts below need a graphics card.
 mod album;
+mod camera;
 mod geometry;
 mod offscreen;
 mod pictures;
