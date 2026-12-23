@@ -10,6 +10,7 @@ use vms_lab::layouts::{self, Change, Layout, Spot};
 use vms_lab::session::Session;
 use vms_lab::world::{MAX_SENSORS, SensorKind, World};
 use vms_runner::{self as vms, Result};
+use vms_vehicle::Params;
 
 /// Inspect, place and edit sensors in a session.
 #[derive(Args)]
@@ -122,6 +123,24 @@ struct Values {
     delay_us: Option<u32>,
 }
 
+impl From<Values> for Change {
+    fn from(v: Values) -> Self {
+        Self {
+            kind: v.kind,
+            x_m: v.x,
+            y_m: v.y,
+            z_m: v.z,
+            yaw_deg: v.yaw,
+            pitch_deg: v.pitch,
+            horizontal_fov_deg: v.hfov,
+            vertical_fov_deg: v.vfov,
+            range_m: v.range,
+            period_us: v.period_us,
+            delay_us: v.delay_us,
+        }
+    }
+}
+
 const KINDS: [(&str, SensorKind); 4] = [
     ("radar", SensorKind::Radar),
     ("camera", SensorKind::Camera),
@@ -143,7 +162,7 @@ fn spot() -> impl TypedValueParser<Value = Spot> {
 }
 
 fn list() -> Value {
-    let params = vms_vehicle::Params::default();
+    let params = Params::default();
     let layouts = Layout::ALL.map(
         |l| json!({"id":l.id(),"name":l.name(),"sensors":l.sensors(&params).len(),"info":l.info()}),
     );
@@ -171,77 +190,99 @@ fn describe(s: &Session) -> Value {
         "acc_sensor":world.acc.as_ref().map(|acc| &acc.sensor),"sensors":world.sensors})
 }
 
+/// What a change to the sensors works with.
+struct Car<'a> {
+    world: &'a mut World,
+    params: &'a Params,
+    step_us: u32,
+    notes: &'a mut Vec<String>,
+}
+
+/// Changes a session and hands over the new one. `edit` returns the sensor
+/// that it changed.
+fn change(
+    path: &Path,
+    out: Out,
+    edit: impl FnOnce(Car<'_>) -> std::result::Result<Option<String>, String>,
+) -> Result<Value> {
+    let refused = |e: String| invalid(e).at(path.display());
+    let mut s = io::session(path)?;
+    let followed = |s: &Session| s.lab.world.acc.as_ref().map(|acc| acc.sensor.clone());
+    let before = followed(&s);
+    let mut notes = Vec::new();
+    let id = edit(Car {
+        world: &mut s.lab.world,
+        params: &s.case.params,
+        step_us: s.case.step_us,
+        notes: &mut notes,
+    })
+    .map_err(refused)?;
+    let after = followed(&s);
+    if after != before
+        && let Some(now) = after
+    {
+        notes.push(format!("the ACC now follows sensor {now}"));
+    }
+
+    // Limits of the whole session, such as memory, apply to the new list.
+    s.validate().map_err(refused)?;
+    let bytes = s.encode().map_err(|e| reply::internal("sensors", e))?;
+    io::hand_over(&s, &bytes, out.out, notes, |file, notes| {
+        reply::body(
+            "sensors",
+            json!({"status":"created","file":file,"sensor":id,"notes":notes,
+                "session_sha256":vms::digest(&bytes),"summary":describe(&s)}),
+        )
+    })
+}
+
 impl Sensors {
     pub(super) fn run(self, _: &Path) -> Result<Value> {
-        let (path, out) = match &self.command {
-            Command::List => return Ok(list()),
+        match self.command {
+            Command::List => Ok(list()),
             Command::Inspect { session } => {
-                let summary = describe(&io::session(session)?);
-                return Ok(reply::body(
+                let summary = describe(&io::session(&session)?);
+                Ok(reply::body(
                     "sensors",
                     json!({"status":"valid","summary":summary}),
-                ));
+                ))
             }
-            Command::Apply { session, out, .. }
-            | Command::Add { session, out, .. }
-            | Command::Place { session, out, .. }
-            | Command::Edit { session, out, .. }
-            | Command::Remove { session, out, .. } => (session.clone(), out.out.clone()),
-        };
-        let mut s = io::session(&path)?;
-        let (params, step) = (s.case.params, s.case.step_us);
-        let world = &mut s.lab.world;
-        let followed = world.acc.as_ref().map(|acc| acc.sensor.clone());
-        let mut notes = Vec::new();
-        let id = match self.command {
-            Command::List | Command::Inspect { .. } => Ok(None),
-            Command::Apply { layout, .. } => {
-                layouts::apply(world, &params, step, layout).map(|()| None)
-            }
-            Command::Add { kind, spot, .. } => {
-                layouts::add(world, &params, step, kind, spot).map(|id| {
-                    notes.push(format!("added sensor {id}"));
-                    Some(id)
-                })
-            }
-            Command::Place { id, spot, .. } => {
-                layouts::place(world, &params, step, &id, spot).map(|()| Some(id))
-            }
-            Command::Edit { id, values: v, .. } => {
-                let change = Change {
-                    kind: v.kind,
-                    x_m: v.x,
-                    y_m: v.y,
-                    z_m: v.z,
-                    yaw_deg: v.yaw,
-                    pitch_deg: v.pitch,
-                    horizontal_fov_deg: v.hfov,
-                    vertical_fov_deg: v.vfov,
-                    range_m: v.range,
-                    period_us: v.period_us,
-                    delay_us: v.delay_us,
-                };
-                layouts::edit(world, step, &id, &change).map(|()| Some(id))
-            }
-            Command::Remove { id, .. } => layouts::remove(world, &id).map(|_| Some(id)),
+            Command::Apply {
+                session,
+                layout,
+                out,
+            } => change(&session, out, |car| {
+                layouts::apply(car.world, car.params, car.step_us, layout).map(|()| None)
+            }),
+            Command::Add {
+                session,
+                kind,
+                spot,
+                out,
+            } => change(&session, out, |car| {
+                let id = layouts::add(car.world, car.params, car.step_us, kind, spot)?;
+                car.notes.push(format!("added sensor {id}"));
+                Ok(Some(id))
+            }),
+            Command::Place {
+                session,
+                id,
+                spot,
+                out,
+            } => change(&session, out, |car| {
+                layouts::place(car.world, car.params, car.step_us, &id, spot).map(|()| Some(id))
+            }),
+            Command::Edit {
+                session,
+                id,
+                values,
+                out,
+            } => change(&session, out, |car| {
+                layouts::edit(car.world, car.step_us, &id, &values.into()).map(|()| Some(id))
+            }),
+            Command::Remove { session, id, out } => change(&session, out, |car| {
+                layouts::remove(car.world, &id).map(|_| Some(id))
+            }),
         }
-        .map_err(|e| invalid(e).at(path.display()))?;
-        let follows = world.acc.as_ref().map(|acc| acc.sensor.clone());
-        if follows != followed
-            && let Some(now) = follows
-        {
-            notes.push(format!("the ACC now follows sensor {now}"));
-        }
-
-        // Limits of the whole session, such as memory, apply to the new list.
-        s.validate().map_err(|e| invalid(e).at(path.display()))?;
-        let bytes = s.encode().map_err(|e| reply::internal("sensors", e))?;
-        io::hand_over(&s, &bytes, out, notes, |file, notes| {
-            reply::body(
-                "sensors",
-                json!({"status":"created","file":file,"sensor":id,"notes":notes,
-                "session_sha256":vms::digest(&bytes),"summary":describe(&s)}),
-            )
-        })
     }
 }

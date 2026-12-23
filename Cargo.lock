@@ -2739,7 +2739,6 @@ name = "vms-cli"
 version = "0.6.0"
 dependencies = [
  "clap",
- "serde",
  "serde_json",
  "tempfile",
  "vms-compute",
