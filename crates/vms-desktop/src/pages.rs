@@ -1,10 +1,6 @@
 //! The settings pages. Menu, title, `--panel` and everything else about a page comes from its row
 //! in `PAGES`. A new page is a file with its `draw`, a `Section` and a row.
-use crate::{
-    app::{Tab, Workbench},
-    studio::Panel,
-    theme::Icon,
-};
+use crate::{app::Workbench, results::Tab, studio::Panel, theme::Icon};
 use eframe::egui::{Context, Id, Ui};
 use std::ops::{Index, IndexMut};
 

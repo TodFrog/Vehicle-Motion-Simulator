@@ -4,6 +4,7 @@ use crate::{
     Args,
     exit::Exit,
     pages::Section,
+    results::{self, Tab},
     scene::{Scene, View},
     studio::{self, Panel, Studio},
     theme::*,
@@ -24,16 +25,6 @@ pub use vms_runner::full::scenarios::ALL as PRESETS;
 use vms_runner::{self as runner, full::Case};
 use vms_vehicle::{Method, Track};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tab {
-    Signals,
-    Wheels,
-    Batch,
-    Compare,
-    Log,
-    Lab,
-    Map,
-}
 pub struct Workbench {
     pub rig: crate::cockpit::Cockpit,
     pub map_editor: crate::map_editor::Editor,
@@ -170,17 +161,7 @@ impl Workbench {
             _ => View::Orbit,
         };
         scene.set_view(view);
-        let tab = match args.tab.as_str() {
-            "wheels" => Tab::Wheels,
-            "compare" => Tab::Compare,
-            "log" => Tab::Log,
-            "batch" => Tab::Batch,
-            "map" if setup.lab.map.is_some() => Tab::Map,
-            "map" => return Err("지도 탭을 보려면 지도를 포함한 시험 세션을 여세요.".into()),
-            "lab" => Tab::Lab,
-            "auto" if setup.active() => Tab::Lab,
-            _ => Tab::Signals,
-        };
+        let tab = results::first_tab(&args.tab, &setup)?;
         let adapter = cc
             .wgpu_render_state
             .as_ref()

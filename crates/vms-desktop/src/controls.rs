@@ -1,6 +1,7 @@
 use crate::{
-    app::{Tab, Workbench},
+    app::Workbench,
     pages::{Extra, PAGES, Section},
+    results::Tab,
     studio::{self, Panel},
     theme::*,
     ui::names,

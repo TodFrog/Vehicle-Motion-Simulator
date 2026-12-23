@@ -1,9 +1,10 @@
 //! Drive real egui controls with an isolated event stream. The native viewport
 //! and its renderer are exercised separately by --capture on the target machine.
 use super::*;
-use crate::app::{PRESETS, Tab, preset};
+use crate::app::{PRESETS, preset};
 use crate::exit::Exit;
 use crate::pages::Section;
+use crate::results::Tab;
 use crate::studio::{EQUIPMENT_PAGES, TEST_PAGES};
 use crate::testkit::{App, Part, driver};
 use crate::work::Request;

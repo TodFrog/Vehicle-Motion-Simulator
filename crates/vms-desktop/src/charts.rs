@@ -1,11 +1,5 @@
 //! Linked native playback, wheel measurements and sorted batch results.
-use crate::{
-    app::{Tab, Workbench},
-    pages::Section,
-    theme::*,
-    ui::names,
-    work::Request,
-};
+use crate::{app::Workbench, results::MARGIN, theme::*, ui::names, work::Request};
 use eframe::egui::*;
 use vms_runner::full::Sample;
 use vms_vehicle::{Method, idx};
@@ -433,170 +427,6 @@ impl Workbench {
         }
         line(&p, r.left_bottom(), r.right_bottom(), BORDER);
     }
-    pub fn analysis(&mut self, ui: &mut Ui, r: Rect) {
-        let has_map = self.setup.lab.map.is_some();
-        if self.tab == Tab::Map && !has_map {
-            self.tab = Tab::Lab;
-        }
-        let p = ui.painter_at(r);
-        let y = r.top() + 20.;
-        let tabs = [
-            (Tab::Signals, Icon::Chart, "신호"),
-            (Tab::Wheels, Icon::Car, "바퀴 상태"),
-            (Tab::Batch, Icon::Grid, "배치 결과"),
-            (Tab::Compare, Icon::Repeat, "비교"),
-            (Tab::Log, Icon::Terminal, "로그"),
-            (Tab::Lab, Icon::Cpu, "실험"),
-            (Tab::Map, Icon::Road, "지도"),
-        ];
-        let mut x = r.left() + 13.;
-        for (i, (tab, ico, title)) in tabs.into_iter().enumerate() {
-            if tab == Tab::Map && !has_map {
-                continue;
-            }
-            let w = if r.width() < 637. {
-                if matches!(tab, Tab::Wheels | Tab::Batch) {
-                    96.
-                } else {
-                    66.
-                }
-            } else if matches!(tab, Tab::Wheels | Tab::Batch) {
-                102.
-            } else {
-                74.
-            };
-            let hit = rect(x, r.top(), w, 40.);
-            let response = click(ui, ("tab", i), hit);
-            if response.clicked() {
-                self.tab = tab;
-                if tab == Tab::Batch {
-                    self.section = Section::Batch;
-                }
-            }
-            let selected = tab == self.tab;
-            let c = if selected {
-                MINT
-            } else if response.hovered() {
-                WHITE
-            } else {
-                DIM
-            };
-            icon(&p, pos2(x + 15., y), 15., c, ico);
-            label(
-                &p,
-                pos2(x + 29., y),
-                Align2::LEFT_CENTER,
-                title,
-                bold(13.),
-                c,
-            );
-            if selected {
-                p.rect_filled(rect(x + 4., r.top() + 38., w - 13., 2.), 0., MINT);
-            }
-            x += w;
-        }
-        if r.width() > 760. && r.right() - x > 186. {
-            let info = if self.tab == Tab::Batch {
-                "조건별 최대 상하가속도".into()
-            } else {
-                if self.has_trace() {
-                    format!("{} / {} 단계", self.tick(), self.run.case.ticks())
-                } else {
-                    format!("{} 단계 예정", self.draft.ticks())
-                }
-            };
-            label(
-                &p,
-                pos2(r.right() - 54., y),
-                Align2::RIGHT_CENTER,
-                info,
-                font(12.5),
-                DIM,
-            );
-        }
-        if self.tab != Tab::Log
-            && (self.has_trace() || self.tab == Tab::Batch)
-            && !self.busy()
-            && (self.tab != Tab::Batch || self.current_search().is_some())
-            && icon_button(
-                ui,
-                "export",
-                rect(r.right() - 43., y - 15., 30., 30.),
-                Icon::Download,
-                if self.tab == Tab::Batch {
-                    "전체 배치 JSON 내보내기"
-                } else {
-                    "원본 CSV 내보내기"
-                },
-                false,
-            )
-            .clicked()
-        {
-            self.export();
-        }
-        line(
-            &p,
-            pos2(r.left(), r.top() + 40.),
-            pos2(r.right(), r.top() + 40.),
-            BORDER,
-        );
-        let body = rect(
-            r.left() + 15.,
-            r.top() + 48.,
-            r.width() - 30.,
-            r.height() - 56.,
-        );
-        if !self.has_trace()
-            && !matches!(self.tab, Tab::Log | Tab::Batch)
-            && (self.tab != Tab::Map || self.pose_pending)
-        {
-            self.preparation(ui, body);
-            return;
-        }
-        match self.tab {
-            Tab::Signals => self.graphs(ui, body),
-            Tab::Wheels => self.wheels(&p, body),
-            Tab::Batch => self.batch_table(ui, body),
-            Tab::Compare => self.compare(ui, body),
-            Tab::Lab => {
-                if let Some(tick) = crate::lab_results::show(
-                    ui,
-                    body,
-                    &self.run,
-                    self.tick(),
-                    self.rig.panel.selected,
-                ) {
-                    self.playing = false;
-                    self.time =
-                        (tick as f64 * self.run.case.step_us as f64 * 1e-6).min(self.duration());
-                }
-            }
-            Tab::Map => {
-                let tick = self.tick();
-                let lab = self
-                    .run
-                    .experiment
-                    .as_ref()
-                    .map_or(&self.setup.lab, |e| &e.setup.lab);
-                if let Some(at) = self.replay_map.show(ui, body, &self.run, lab, tick) {
-                    self.playing = false;
-                    self.time = self.run.samples[at].time_s;
-                }
-            }
-            Tab::Log => {
-                let mut list = ui.new_child(UiBuilder::new().id_salt("log").max_rect(body));
-                list.set_clip_rect(body);
-                ScrollArea::vertical().show(&mut list, |ui| {
-                    ui.label(
-                        RichText::new(format!("실행 폴더    {}", self.root.display())).color(DIM),
-                    );
-                    for item in &self.log {
-                        ui.label(RichText::new(item).color(SOFT));
-                    }
-                });
-            }
-        }
-    }
     /// The mesh supports a single bump only. Show the actual wheel inputs
     /// on a shared scale, including steering and rear-axle delay.
     pub fn road_graphs(&mut self, ui: &mut Ui, r: Rect) {
@@ -710,7 +540,7 @@ impl Workbench {
             WHITE,
         );
     }
-    fn graphs(&mut self, ui: &mut Ui, r: Rect) {
+    pub fn graphs(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         let name_width = if r.width() < 700. { 144. } else { 168. };
         let chart = rect(
@@ -851,7 +681,9 @@ impl Workbench {
             Stroke::NONE,
         ));
     }
-    fn wheels(&self, p: &Painter, r: Rect) {
+    pub fn wheels(&mut self, ui: &mut Ui, r: Rect) {
+        // It may use the margin as well.
+        let p = &ui.painter_at(r + MARGIN);
         let s = &self.run.samples[self.tick()];
         let step = (r.height() / 6.).min(38.);
         let x = |j: usize| r.left() + r.width() * [0.012, 0.29, 0.46, 0.64, 0.81, 0.99][j];
@@ -937,7 +769,7 @@ impl Workbench {
             SOFT,
         );
     }
-    fn batch_table(&mut self, ui: &mut Ui, r: Rect) {
+    pub fn batch_table(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         let ctx = ui.ctx().clone();
         if let Some(task) = &self.job

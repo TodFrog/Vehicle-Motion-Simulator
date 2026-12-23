@@ -22,6 +22,7 @@ mod map_editor;
 mod movie;
 mod pages;
 mod preparation;
+mod results;
 mod scene;
 mod studio;
 #[cfg(test)]
@@ -83,7 +84,7 @@ struct Args {
     width: u32,
     #[arg(long, default_value_t = 900)]
     height: u32,
-    #[arg(long,default_value="auto",value_parser=["auto","signals","wheels","compare","batch","log","lab","map"])]
+    #[arg(long,default_value="auto",value_parser=PossibleValuesParser::new(results::tabs()))]
     tab: String,
     /// Camera for 3D replay, or wheel heights for two-track profiles.
     #[arg(long,default_value="auto",value_parser=["auto","orbit","side","top","chase","road"])]
@@ -247,7 +248,7 @@ impl eframe::App for Native {
                             self.options.time.clamp(0., self.workbench.duration());
                     }
                     if self.options.tab == "signals" {
-                        self.workbench.tab = app::Tab::Signals;
+                        self.workbench.tab = results::Tab::Signals;
                     }
                 }
                 self.ready += 1;

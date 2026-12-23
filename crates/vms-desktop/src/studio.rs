@@ -2,9 +2,10 @@
 //! edits follow a scenario. No selection is merged into a file or a replay.
 use crate::{
     Args,
-    app::{Tab, Workbench},
+    app::Workbench,
     charts::Signal,
     pages::{Open, Section},
+    results::Tab,
     work::{Request, SweepConfig},
     workspace::json_file,
 };

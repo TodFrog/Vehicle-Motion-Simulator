@@ -8,31 +8,18 @@ use super::{
     dump::{self, Dump},
     *,
 };
-use crate::{app::Tab, exit::Exit, pages::Section, studio::Panel, work::Request};
+use crate::{
+    exit::Exit,
+    pages::{PAGES, Section},
+    results::{Needs, RESULTS, Tab},
+    studio::Panel,
+    work::Request,
+};
 use vms_compute::Backend;
 
 const WINDOWS: [[f32; 2]; 3] = [[1060., 680.], [1500., 900.], [1920., 1080.]];
 /// Widths of the settings column in the smallest and in a large window.
 const COLUMNS: [f32; 2] = [280., 352.];
-const PAGES: [(Section, &str); 8] = [
-    (Section::Experiment, "experiment"),
-    (Section::Vehicle, "vehicle"),
-    (Section::Controls, "controls"),
-    (Section::Batch, "batch"),
-    (Section::World, "world"),
-    (Section::Computer, "computer"),
-    (Section::Wheel, "wheel"),
-    (Section::Map, "map"),
-];
-const TABS: [(Tab, &str); 7] = [
-    (Tab::Signals, "signals"),
-    (Tab::Wheels, "wheels"),
-    (Tab::Batch, "batch"),
-    (Tab::Compare, "compare"),
-    (Tab::Log, "log"),
-    (Tab::Lab, "lab"),
-    (Tab::Map, "map"),
-];
 const PICKERS: [(Panel, &str); 4] = [
     (Panel::Vehicles, "vehicles"),
     (Panel::Scenarios, "scenarios"),
@@ -264,23 +251,27 @@ fn open(setup: &Setup, size: [f32; 2]) -> App {
     app
 }
 
+fn file_name(page: Section) -> String {
+    format!("{page:?}").to_lowercase()
+}
+
 /// The whole window: every result tab, picker, editor and message.
 fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     let mut app = open(setup, size);
     let prefix = format!("{}/{}x{}", setup.name, size[0], size[1]);
     let mut add = |app: &mut App, name: &str| out.add(format!("{prefix}/{name}"), app.screen());
-    for (tab, name) in TABS {
-        if tab == Tab::Map && app.work.setup.lab.map.is_none() {
+    for row in &RESULTS {
+        if row.needs == Needs::Map && app.work.setup.lab.map.is_none() {
             continue;
         }
         app.clear();
-        app.work.tab = tab;
-        add(&mut app, &format!("tab-{name}"));
+        app.work.tab = row.id;
+        add(&mut app, &format!("tab-{}", row.arg));
     }
-    for (section, name) in PAGES {
+    for page in &PAGES {
         app.clear();
-        app.work.section = section;
-        add(&mut app, &format!("page-{name}"));
+        app.work.section = page.id;
+        add(&mut app, &format!("page-{}", file_name(page.id)));
     }
     for (panel, name) in PICKERS {
         app.clear();
@@ -330,12 +321,13 @@ fn columns(setup: &Setup, width: f32, out: &mut Dump) {
     // Only the whole application collects finished jobs, so it draws until everything is ready.
     let mut app = open(setup, [width, 6000.]);
     app.part = Part::Inspector;
-    for (section, page) in PAGES {
+    for page in &PAGES {
         for open in [false, true] {
             app.clear();
-            app.work.section = section;
+            app.work.section = page.id;
             app.details(open);
             let details = if open { "-details" } else { "" };
+            let page = file_name(page.id);
             let name = format!("{}/column-{width}/{page}{details}", setup.name);
             out.add(name.clone(), app.screen());
             out.add(format!("{name}-tab"), dump::tab_order(&mut app));
