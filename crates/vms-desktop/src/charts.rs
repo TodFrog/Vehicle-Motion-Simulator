@@ -7,7 +7,7 @@ use crate::{
 };
 use eframe::egui::*;
 use vms_runner::full::Sample;
-use vms_vehicle::idx;
+use vms_vehicle::{Method, idx};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -980,7 +980,7 @@ impl Workbench {
         }
         let Some(search) = self.current_search() else {
             let previous = self.results.is_some();
-            let blocked = self.draft.method == "rk4";
+            let blocked = self.draft.solver() != Method::Ros2w;
             label(
                 &p,
                 r.center() - vec2(0., 23.),

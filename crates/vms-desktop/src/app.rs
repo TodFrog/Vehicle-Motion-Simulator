@@ -21,7 +21,7 @@ use vms_compute::Backend;
 use vms_runner::full::scenarios;
 pub use vms_runner::full::scenarios::ALL as PRESETS;
 use vms_runner::{self as runner, full::Case};
-use vms_vehicle::Track;
+use vms_vehicle::{Method, Track};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -432,7 +432,7 @@ impl Workbench {
                 self.fail("지도, 주변 차량, 센서, 제어기 또는 운전 기록이 있는 시험은 CPU 단일 실행을 사용하세요.");
                 return;
             }
-            if self.draft.method != "ros2w" {
+            if self.draft.solver() != Method::Ros2w {
                 self.fail("여러 조건을 비교하려면 계산 방법을 ‘빠른 계산’으로 변경하세요.");
                 return;
             }
@@ -635,7 +635,7 @@ impl Workbench {
                 self.fail("주행 환경을 사용하는 시험에서는 개별 실행 명령을 복사하세요.");
                 return;
             }
-            if self.draft.method != "ros2w" {
+            if self.draft.solver() != Method::Ros2w {
                 self.fail("여러 조건을 비교하려면 ‘빠른 계산’으로 변경하세요.");
                 return;
             }

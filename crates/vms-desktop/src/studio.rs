@@ -22,7 +22,7 @@ use vms_runner::{
     },
 };
 use vms_vehicle::{
-    Controls, Params, Road, VehicleKind,
+    Controls, Method, Params, Road, VehicleKind,
     catalog::{self, Design},
 };
 
@@ -418,12 +418,11 @@ impl Workbench {
             return;
         }
         let mut other = self.run.case.clone();
-        other.method = if other.method == "ros2w" {
-            "rk4"
-        } else {
-            "ros2w"
-        }
-        .into();
+        let method = match other.solver() {
+            Method::Ros2w => Method::Rk4,
+            Method::Rk4 => Method::Ros2w,
+        };
+        other.method = method.id().into();
         if let Err(e) = other.validate() {
             self.fail(format!(
                 "이 조건에서는 두 계산 방법을 비교할 수 없습니다. {}\n{}",

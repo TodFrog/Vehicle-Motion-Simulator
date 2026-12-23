@@ -130,9 +130,10 @@ impl Workbench {
             ) {
                 self.draft.duration_us = us;
             }
-        } else if self.draft.method == "rk4" && action(ui, "fix-method", "빠른 계산 사용", true)
+        } else if self.draft.solver() == Method::Rk4
+            && action(ui, "fix-method", "빠른 계산 사용", true)
         {
-            self.draft.method = "ros2w".into();
+            self.draft.method = Method::Ros2w.id().into();
         }
     }
     pub(super) fn recommend(&mut self) {
@@ -446,21 +447,19 @@ impl Workbench {
     fn solver_details(&mut self, ui: &mut Ui) {
         group(ui, "계산과 기록");
         let case = &mut self.draft;
-        if case.method == "rk4" {
-            pair(ui, "적분 방법", "RK4");
-            note(
+        pair(ui, "적분 방법", names::algorithm(case.solver()));
+        match case.solver() {
+            Method::Rk4 => note(
                 ui,
                 &format!(
                     "한 간격을 {}회로 나눕니다. 내부 간격은 최대 50 µs입니다.",
                     case.substeps()
                 ),
-            );
-        } else {
-            pair(ui, "적분 방법", "ROS2-W");
-            note(
+            ),
+            Method::Ros2w => note(
                 ui,
                 "2차 적분법을 쓰고 타이어의 접촉이 급변하면 간격을 더 잘게 나눕니다.",
-            );
+            ),
         }
         choice(
             ui,
@@ -767,10 +766,10 @@ impl Workbench {
                 field(ui, "조건 수", &mut s.samples[i], 1., "개", 0);
             }
         }
-        if self.draft.method != "ros2w" {
+        if self.draft.solver() != Method::Ros2w {
             note(ui, "여러 조건 비교는 빠른 계산을 사용합니다.");
             if action(ui, "switch-fast", "빠른 계산으로 바꾸기", true) {
-                self.draft.method = "ros2w".into();
+                self.draft.method = Method::Ros2w.id().into();
             }
             return false;
         }
