@@ -2,9 +2,11 @@
 //! original designs, not scans or tracings of any production vehicle, and they do not feed the vehicle
 //! model.
 mod body;
+mod hatchback;
 mod look;
 mod sedan;
 mod side_view;
+mod sport;
 mod suv;
 
 pub use body::Body;
@@ -34,8 +36,8 @@ impl Vehicle {
         match kind {
             VehicleKind::Sedan => &sedan::SEDAN,
             VehicleKind::Suv => &suv::SUV,
-            VehicleKind::Hatchback => &HATCHBACK,
-            VehicleKind::Sport => &SPORT,
+            VehicleKind::Hatchback => &hatchback::HATCHBACK,
+            VehicleKind::Sport => &sport::SPORT,
             VehicleKind::Minivan => &MINIVAN,
             VehicleKind::Pickup => &PICKUP,
         }
@@ -68,22 +70,6 @@ impl Vehicle {
         kinds.into_iter().chain(references)
     }
 }
-
-static HATCHBACK: Vehicle = Vehicle {
-    size: VehicleKind::Hatchback.size(),
-    color: Color32::from_rgb(70, 132, 214),
-    body: body::HATCHBACK,
-    side: side_view::HATCHBACK,
-    outline: OnceLock::new(),
-};
-
-static SPORT: Vehicle = Vehicle {
-    size: VehicleKind::Sport.size(),
-    color: Color32::from_rgb(208, 48, 58),
-    body: body::SPORT,
-    side: side_view::SPORT,
-    outline: OnceLock::new(),
-};
 
 static MINIVAN: Vehicle = Vehicle {
     size: VehicleKind::Minivan.size(),
