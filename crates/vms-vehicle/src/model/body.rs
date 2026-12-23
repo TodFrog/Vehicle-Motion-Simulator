@@ -20,6 +20,7 @@ pub(super) struct Loads {
 }
 
 /// Rates of the state from [`VX`] to [`R`].
+#[inline]
 pub(super) fn accelerations(v: &Params, s: &State, sum: Loads) -> [f64; 6] {
     let (vx, vy) = (s[VX], s[VY]);
     let (p, q, r) = (s[P], s[Q], s[R]);

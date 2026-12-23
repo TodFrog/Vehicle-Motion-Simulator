@@ -58,6 +58,7 @@ impl Params {
 }
 
 impl Model<'_> {
+    #[inline]
     pub fn react(self, wheel: &Wheel) -> Reaction {
         match self {
             Self::Brush(params) => brush::react(params, wheel),

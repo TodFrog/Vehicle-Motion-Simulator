@@ -4,6 +4,7 @@
 use super::{Reaction, Wheel};
 use crate::Params;
 
+#[inline]
 pub(super) fn react(v: &Params, wheel: &Wheel) -> Reaction {
     let at = &wheel.contact;
     let [slip, tan_angle] = wheel.slip;

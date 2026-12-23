@@ -208,6 +208,7 @@ impl Tire {
     }
 
     /// [`Tire::respond`] with the slopes that the W-method needs.
+    #[inline]
     pub(super) fn react(&self, at: &Contact) -> Reaction {
         let t = self.respond(at);
         let damping = t.damping_n_s_per_m[0];

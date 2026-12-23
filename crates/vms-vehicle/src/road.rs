@@ -40,6 +40,7 @@ impl Default for Road {
 impl Road {
     /// Height in m and slope along global x under a left or right wheel.
     /// `ahead_m` counts from the front axle at time zero.
+    #[inline]
     pub(crate) fn sample(&self, ahead_m: f64, left: bool) -> (f64, f64) {
         let hit = match self.track {
             Track::Both => true,
