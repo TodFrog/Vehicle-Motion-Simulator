@@ -2,7 +2,9 @@
 //! states of its own. `MODEL.md` holds the equations.
 
 use super::{Reaction, Wheel};
-use crate::Params;
+use crate::check::resolves;
+use crate::model::heavier_load;
+use crate::{BRAKE_SPIN, GRAVITY, Input, Params};
 
 #[inline]
 pub(super) fn react(v: &Params, wheel: &Wheel) -> Reaction {
@@ -35,4 +37,30 @@ pub(super) fn react(v: &Params, wheel: &Wheel) -> Reaction {
         deflection_spin_m: 0.0,
         decay_per_s: [0.0; 2],
     }
+}
+
+pub(super) fn check_step(v: &Params, dt: f64, yielding: f64) -> Result<(), String> {
+    let mass = v.sprung_mass_kg + 4.0 * v.unsprung_mass_kg;
+    let grip = v
+        .front_cornering_stiffness_per_load
+        .max(v.rear_cornering_stiffness_per_load)
+        .max(v.longitudinal_stiffness_per_load);
+    let slip = dt * grip * mass * GRAVITY / v.slip_speed_mps * yielding;
+    resolves("low-speed tire slip", slip, 1.0)
+}
+
+pub(super) fn check_rk4(v: &Params, input: &Input, h: f64) -> Result<(), String> {
+    let load = heavier_load(v);
+    // Three times the static load allows for load transfer and road impacts.
+    // The slip term is largest at rest; stability ends near 2.78.
+    let slip = 3.0 * load * v.longitudinal_stiffness_per_load * v.wheel_radius_m.powi(2)
+        / v.slip_speed_mps;
+    let value = h * (slip + input.controls.brake_nm / BRAKE_SPIN) / v.wheel_spin_inertia_kg_m2;
+    if value > 2.0 {
+        return Err(format!(
+            "wheel spin is too stiff for rk4: rate times internal step is {value:.3}, limit 2; \
+             use the default integrator, a smaller brake_nm or a larger slip_speed_mps"
+        ));
+    }
+    Ok(())
 }

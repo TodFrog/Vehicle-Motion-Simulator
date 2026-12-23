@@ -4,6 +4,9 @@
 use crate::range::check_ranges;
 use serde::{Deserialize, Serialize};
 
+/// Stop compression assumed when bounding stop damping, m.
+pub(crate) const STOP_DEPTH: f64 = 0.1;
+
 /// Suspension coefficients of one axle, per wheel and at the wheel. The
 /// defaults are synthetic, not measured. Compression is positive and measured
 /// from static equilibrium.

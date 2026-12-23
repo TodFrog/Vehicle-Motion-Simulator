@@ -8,7 +8,7 @@ mod ros2w;
 use crate::types::idx::*;
 use crate::{Environment, Input, Observations, Params, State};
 
-pub(crate) use corner::{compression, positions};
+pub(crate) use corner::{compression, heavier_load, positions};
 pub(crate) use evaluate::evaluate;
 pub use rk4::{rk4_substeps, step_rk4, try_step_rk4_with};
 pub(crate) use ros2w::ros2w_from;

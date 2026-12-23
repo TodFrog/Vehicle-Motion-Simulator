@@ -3,6 +3,7 @@
 //! rear-left, rear-right order.
 
 use crate::model::{compression, positions};
+use crate::suspension::STOP_DEPTH;
 use crate::{
     Input, Method, Observations, Params, profile::Profile, validate, validate_rk4, wave::Program,
 };
@@ -63,9 +64,8 @@ impl Environment<'_> {
                 let a = &axles[i / 2];
                 let c = compression(state, i, at);
                 if a.stop_damping_s_per_m > 0.
-                    && ((a.bump_stop_n_per_m > 0. && c > a.bump_gap_m + crate::check::STOP_DEPTH)
-                        || (a.rebound_stop_n_per_m > 0.
-                            && -c > a.rebound_gap_m + crate::check::STOP_DEPTH))
+                    && ((a.bump_stop_n_per_m > 0. && c > a.bump_gap_m + STOP_DEPTH)
+                        || (a.rebound_stop_n_per_m > 0. && -c > a.rebound_gap_m + STOP_DEPTH))
                 {
                     return Err(format!(
                         "wheel {i} exceeds the 0.10 m damped stop penetration bound"

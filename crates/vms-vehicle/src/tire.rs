@@ -4,7 +4,7 @@
 mod brush;
 mod transient;
 
-use crate::Params;
+use crate::{Input, Params};
 
 pub use transient::{Contact, LOAD_FLOOR, ROLLING_SPIN, Response, SMALL_SLIP, Tire};
 
@@ -63,6 +63,34 @@ impl Model<'_> {
         match self {
             Self::Brush(params) => brush::react(params, wheel),
             Self::Transient(axles) => axles[wheel.index / 2].react(&wheel.contact),
+        }
+    }
+
+    /// Rejects coefficients of axle `i` outside the model range.
+    pub fn check_axle(self, v: &Params, i: usize, axle: &str) -> Result<(), String> {
+        match self {
+            // The ranges of `Params` cover it.
+            Self::Brush(_) => Ok(()),
+            Self::Transient(axles) => axles[i].check(v, axle),
+        }
+    }
+
+    /// Rejects a step of `dt` seconds that cannot resolve the contact.
+    /// `yielding` is the contact velocity per unit friction impulse, 1/kg,
+    /// summed over the wheels.
+    pub fn check_step(self, v: &Params, dt: f64, yielding: f64) -> Result<(), String> {
+        match self {
+            Self::Brush(_) => brush::check_step(v, dt, yielding),
+            Self::Transient(axles) => transient::check_step(axles, dt, yielding),
+        }
+    }
+
+    /// Rejects an internal step of `h` seconds in which the explicit
+    /// reference could become unstable.
+    pub fn check_rk4(self, v: &Params, input: &Input, h: f64) -> Result<(), String> {
+        match self {
+            Self::Brush(_) => brush::check_rk4(v, input, h),
+            Self::Transient(axles) => axles.iter().try_for_each(|t| t.check_rk4(v, input, h)),
         }
     }
 

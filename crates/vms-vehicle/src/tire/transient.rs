@@ -5,7 +5,10 @@
 //! deflections are positive when they push the car along the positive axis.
 
 use super::Reaction;
+use crate::check::resolves;
+use crate::model::heavier_load;
 use crate::range::check_ranges;
+use crate::{BRAKE_SPIN, Input, Params};
 use serde::{Deserialize, Serialize};
 
 /// Below this fraction of the nominal load, relaxation uses this load. It
@@ -129,7 +132,7 @@ pub struct Response {
 }
 
 impl Tire {
-    pub(crate) fn check_ranges(&self, axle: &str) -> Result<(), String> {
+    fn check_ranges(&self, axle: &str) -> Result<(), String> {
         check_ranges! { self, format_args!("{axle} tire "), Tire {
             nominal_load_n: 100.0..=200_000.0,
             peak_x: 0.1..=3.0,
@@ -155,6 +158,54 @@ impl Tire {
             rolling_quartic_s4_per_m4: 0.0..=1e-6,
             low_speed_mps: 0.001..=0.5,
         } }
+    }
+
+    /// Rejects coefficients outside the model range, and a carcass that
+    /// large forces would deflect too far.
+    pub(super) fn check(&self, v: &Params, axle: &str) -> Result<(), String> {
+        self.check_ranges(axle)?;
+        let peak = self.peak_n(3.0 * heavier_load(v), v.mu);
+        let factor = (1. + self.relaxation_speed_y_s_per_m * self.relaxation_cap_mps).sqrt();
+        let stretch =
+            (peak[0] / self.carcass_x_n_per_m).max(peak[1] * factor / self.carcass_y_n_per_m);
+        if stretch > 0.25 {
+            return Err(format!(
+                "{axle} tire carcass is too soft: peak force deflects it by {stretch:.3} m, limit 0.25"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Explicit stability. Relaxation is fastest for a locked wheel that
+    /// barely touches the road; RK4 is stable up to about 2.78.
+    pub(super) fn check_rk4(&self, v: &Params, input: &Input, h: f64) -> Result<(), String> {
+        let load = LOAD_FLOOR * self.nominal_load_n;
+        // Low grip saturates the tire earlier and speeds up its relaxation.
+        let friction = v.mu * input.controls.program.map_or(1.0, |p| p.min_grip());
+        let (stiffness, peak) = (self.slip_stiffness_n(load), self.peak_n(load, friction));
+        let carcass = [self.carcass_x_n_per_m, self.carcass_y_n_per_m];
+        let speed = (input.speed_kmh / 3.6).max(1.0);
+        let relaxation = (0..2)
+            .map(|i| {
+                carcass[i] * speed * (1.0 / stiffness[i] + 1.0 / (peak[i] * self.sliding_ratio()))
+            })
+            .fold(0.0, f64::max);
+        let spin = (v.wheel_radius_m.powi(2) * self.damping_x_n_s_per_m
+            + input.controls.brake_nm / BRAKE_SPIN)
+            / v.wheel_spin_inertia_kg_m2;
+        for (name, rate, limit) in [
+            ("tire relaxation", relaxation, 2.5),
+            ("wheel spin", spin, 2.0),
+        ] {
+            if h * rate > limit {
+                return Err(format!(
+                    "{name} is too stiff for rk4: rate times internal step is {:.3}, limit {limit}; \
+                     use the default integrator, a lower speed_kmh or a smaller brake_nm",
+                    h * rate
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Peak friction forces at `load_n`.
@@ -230,7 +281,7 @@ impl Tire {
     /// Conservative high-slip factor for the explicit stability check.
     /// At E=1 (and over a long plateau near E=1), the nested atan has
     /// argument pi/2 rather than infinity. Check both limiting shapes.
-    pub(crate) fn sliding_ratio(&self) -> f64 {
+    fn sliding_ratio(&self) -> f64 {
         let half_pi = std::f64::consts::FRAC_PI_2;
         let end = |c: f64| (c * half_pi).sin().min((c * half_pi.atan()).sin());
         end(self.shape_x).min(end(self.shape_y))
@@ -320,4 +371,18 @@ impl Tire {
             rolling_slope,
         }
     }
+}
+
+/// The spin and the deflections are implicit, but the car behind the elastic
+/// contact is not.
+pub(super) fn check_step(axles: &[Tire; 2], dt: f64, yielding: f64) -> Result<(), String> {
+    let largest = |of: fn(&Tire) -> f64| of(&axles[0]).max(of(&axles[1]));
+    let k = largest(|t| t.carcass_x_n_per_m.max(t.carcass_y_n_per_m));
+    let d = largest(|t| t.damping_x_n_s_per_m.max(t.damping_y_n_s_per_m));
+    resolves(
+        "tire carcass stiffness",
+        dt * (4.0 * k * yielding).sqrt(),
+        0.5,
+    )?;
+    resolves("tire carcass damping", dt * 4.0 * d * yielding, 0.5)
 }
