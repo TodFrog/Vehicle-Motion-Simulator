@@ -4,6 +4,23 @@ override ADVANCED: bool = false;
 override PROGRAMMED: bool = false;
 override SPIN_FLOOR: f32;
 override TORQUE_CAP: f32;
+// Model range, see `bound` in vms-vehicle.
+override MAX_HEAVE: f32;
+override MAX_TILT: f32;
+override MAX_WHEEL_HEAVE: f32;
+override MAX_SPEED: f32;
+override MAX_HEAVE_SPEED: f32;
+override MAX_RATE: f32;
+override MAX_WHEEL_HEAVE_SPEED: f32;
+override MAX_SPIN: f32;
+override MAX_TIRE: f32;
+override STOP_DEPTH: f32;
+override SMALL_SLIP: f32;
+// When a tick is split, see `split` in vms-vehicle.
+override SPLIT_STIFF: f32;
+override SPLIT_CHANGE: f32;
+override SPLIT_COUPLING: f32;
+override SPLIT_SLOPE: f32;
 
 struct State {
     pos: vec3f,
@@ -126,13 +143,13 @@ override SUBDIVISIONS: u32 = 64u;
 fn needs_split(a: Sample, b: Sample, h: f32) -> bool {
     let mx = max(a.decay_x,b.decay_x);
     let my = max(a.decay_y,b.decay_y);
-    let stiff_x = h*mx > vec4f(0.5);
-    let stiff_y = h*my > vec4f(0.5);
-    let change_x = abs(a.decay_x-b.decay_x) > 0.1*mx;
-    let change_y = abs(a.decay_y-b.decay_y) > 0.1*my;
-    let load = abs(a.fz-b.fz) > 0.1*max(a.fz,b.fz);
-    let arm = abs(a.deflection_spin-b.deflection_spin) > vec4f(0.02);
-    let spin = h*abs(a.spin_slope-b.spin_slope) > vec4f(0.35);
+    let stiff_x = h*mx > vec4f(SPLIT_STIFF);
+    let stiff_y = h*my > vec4f(SPLIT_STIFF);
+    let change_x = abs(a.decay_x-b.decay_x) > SPLIT_CHANGE*mx;
+    let change_y = abs(a.decay_y-b.decay_y) > SPLIT_CHANGE*my;
+    let load = abs(a.fz-b.fz) > SPLIT_CHANGE*max(a.fz,b.fz);
+    let arm = abs(a.deflection_spin-b.deflection_spin) > vec4f(SPLIT_COUPLING);
+    let spin = h*abs(a.spin_slope-b.spin_slope) > vec4f(SPLIT_SLOPE);
     return any((stiff_x & change_x) | (stiff_y & change_y)
         | ((stiff_x | stiff_y) & (load | arm)) | spin);
 }
@@ -281,11 +298,12 @@ fn initial(c: Packet) -> State {
 }
 
 fn in_range(s: State) -> bool {
-    return abs(s.pos.z) <= 0.5 && all(abs(s.attitude.xy) <= vec2f(0.2)) &&
-        all(abs(s.z) <= vec4f(0.5)) && all(abs(s.v) <= vec3f(100.,100.,10.)) &&
-        all(abs(s.rate) <= vec3f(10.)) && all(abs(s.vz) <= vec4f(20.)) &&
-        all(abs(s.spin) <= vec4f(1000.)) &&
-        all(abs(s.tire_x) <= vec4f(0.5)) && all(abs(s.tire_y) <= vec4f(0.5));
+    return abs(s.pos.z) <= MAX_HEAVE && all(abs(s.attitude.xy) <= vec2f(MAX_TILT)) &&
+        all(abs(s.z) <= vec4f(MAX_WHEEL_HEAVE)) &&
+        all(abs(s.v) <= vec3f(MAX_SPEED,MAX_SPEED,MAX_HEAVE_SPEED)) &&
+        all(abs(s.rate) <= vec3f(MAX_RATE)) && all(abs(s.vz) <= vec4f(MAX_WHEEL_HEAVE_SPEED)) &&
+        all(abs(s.spin) <= vec4f(MAX_SPIN)) &&
+        all(abs(s.tire_x) <= vec4f(MAX_TIRE)) && all(abs(s.tire_y) <= vec4f(MAX_TIRE));
 }
 
 fn sum4(x: vec4f) -> f32 {
@@ -466,8 +484,8 @@ fn evaluate(c: Packet, s: State, time: f32, id: u32) -> Sample {
     let speed = s.vz - (s.v.z + y*p - x*q);
     var dfs = c.suspension.x*compression + c.suspension.y*speed;
     if ADVANCED && c.enabled.y > 0. {
-        let bump = (c.stop.xxyy > vec4f(0.)) & (compression > (c.gap.xxyy+0.1)*tolerance);
-        let rebound = (c.stop.zzww > vec4f(0.)) & (-compression > (c.gap.zzww+0.1)*tolerance);
+        let bump = (c.stop.xxyy > vec4f(0.)) & (compression > (c.gap.xxyy+STOP_DEPTH)*tolerance);
+        let rebound = (c.stop.zzww > vec4f(0.)) & (-compression > (c.gap.zzww+STOP_DEPTH)*tolerance);
         if any((c.blend.zzww > vec4f(0.)) & (bump | rebound)) {
             step_error = 3u;
         }
@@ -506,12 +524,12 @@ fn evaluate(c: Packet, s: State, time: f32, id: u32) -> Sample {
         let nx = kx*slip_x/(px*v);
         let ny = ky*(-across)/(py*v);
         let n = sqrt(nx*nx+ny*ny);
-        let safe_n = max(n,vec4f(1e-4));
+        let safe_n = max(n,vec4f(SMALL_SLIP));
         let wx = nx/safe_n;
         let wy = ny/safe_n;
         let shape_x = characteristic(n,c.shape.xxyy,c.curvature.xxyy);
         let shape_y = characteristic(n,c.shape.zzww,c.curvature.zzww);
-        let gain = select((wx*wx*shape_x + wy*wy*shape_y)/safe_n,vec4f(1.),n<vec4f(1e-4));
+        let gain = select((wx*wx*shape_x + wy*wy*shape_y)/safe_n,vec4f(1.),n<vec4f(SMALL_SLIP));
         decay_x = c.carcass.xxyy*v/(kx*gain);
         let chi = 1./sqrt(1.+c.relaxation.xxyy*min(abs(along),c.relaxation.zzww));
         let chi2 = chi*chi;

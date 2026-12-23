@@ -3,7 +3,7 @@ use crate::types::idx::*;
 use crate::{Environment, GAMMA, Input, Params, State};
 
 /// Changes within one interval that halve it, with the transient tire only.
-/// The GPU shader repeats these numbers.
+/// The GPU shader gets the same numbers.
 pub mod split {
     /// Relaxation rate times interval from which its change matters.
     pub const STIFF: f64 = 0.5;

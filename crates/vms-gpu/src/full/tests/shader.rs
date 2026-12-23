@@ -38,12 +38,23 @@ fn layout<'a>(module: &'a Module, name: &str) -> (usize, Vec<(&'a str, usize)>) 
     (*span as usize, members.collect())
 }
 
-/// Float literals of one function in source order, as their short decimals.
-fn literals(module: &Module, name: &str) -> Vec<f64> {
+/// Float constants of one function in source order, as short decimals:
+/// literals, and overrides with the value that the pipeline gives them.
+fn constants(module: &Module, name: &str) -> Vec<f64> {
+    let values = Features {
+        advanced: true,
+        programmed: true,
+    }
+    .constants();
     let mut functions = module.functions.iter().map(|(_, f)| f);
     let function = functions.find(|f| f.name.as_deref() == Some(name)).unwrap();
     let floats = function.expressions.iter().filter_map(|(_, e)| match e {
         Expression::Literal(Literal::F32(x)) => Some(x.to_string().parse().unwrap()),
+        Expression::Override(o) => {
+            let name = module.overrides[*o].name.as_deref().unwrap();
+            // The switches between the models are no numbers.
+            (!["ADVANCED", "PROGRAMMED"].contains(&name)).then(|| values[name])
+        }
         _ => None,
     });
     floats.collect()
@@ -249,7 +260,7 @@ fn state_limits_match_the_cpu() {
         TIRE_UX..TIRE_UX + 4,
         TIRE_UY..TIRE_UY + 4,
     ];
-    let limits = literals(&module, "in_range");
+    let limits = constants(&module, "in_range");
     assert_eq!(limits.len(), groups.len());
     for (group, limit) in groups.into_iter().zip(limits) {
         for i in group {
@@ -266,7 +277,7 @@ fn state_limits_match_the_cpu() {
 fn split_and_contact_thresholds_match_the_cpu() {
     let (module, _) = shader();
     assert_eq!(
-        literals(&module, "needs_split"),
+        constants(&module, "needs_split"),
         [
             split::STIFF,
             split::STIFF,
@@ -277,7 +288,7 @@ fn split_and_contact_thresholds_match_the_cpu() {
             split::SLOPE,
         ]
     );
-    let evaluate = literals(&module, "evaluate");
+    let evaluate = constants(&module, "evaluate");
     let count = |value: f64| evaluate.iter().filter(|&&x| x == value).count();
     assert_eq!(count(vms_vehicle::tire::SMALL_SLIP), 2);
 

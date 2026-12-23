@@ -27,7 +27,7 @@ pub fn ioniq5() -> Params {
     catalog::Design::ioniq5().params()
 }
 
-pub use check::{check_state, validate, validate_rk4};
+pub use check::{bound, check_state, validate, validate_rk4};
 pub use model::{
     MAX_SUBDIVISIONS, StepReport, observe_with, split, step_with, try_step_rk4_with, try_step_with,
 };

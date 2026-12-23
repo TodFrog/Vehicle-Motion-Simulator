@@ -50,6 +50,20 @@ pub fn validate_rk4(params: &Params, input: &Input, step_us: u32) -> Result<(), 
     params.tire_model().check_rk4(params, input, h)
 }
 
+/// The model range: largest absolute value of each group of states, SI units.
+pub mod bound {
+    pub const HEAVE: f64 = 0.5;
+    pub const TILT: f64 = 0.2;
+    pub const WHEEL_HEAVE: f64 = 0.5;
+    pub const SPEED: f64 = 100.0;
+    pub const HEAVE_SPEED: f64 = 10.0;
+    /// Roll, pitch and yaw rate.
+    pub const RATE: f64 = 10.0;
+    pub const WHEEL_HEAVE_SPEED: f64 = 20.0;
+    pub const SPIN: f64 = 1_000.0;
+    pub const TIRE: f64 = 0.5;
+}
+
 /// Rejects a diverged state or one outside the small-angle model range.
 pub fn check_state(state: &State) -> Result<(), String> {
     if let Some(i) = state.iter().position(|value| !value.is_finite()) {
@@ -65,13 +79,18 @@ pub fn check_state(state: &State) -> Result<(), String> {
         )),
         None => Ok(()),
     };
-    limit("heave_m", Z, 1, 0.5)?;
-    limit("roll and pitch_rad", ROLL, 2, 0.2)?;
-    limit("wheel heave_m", WHEEL_Z, 4, 0.5)?;
-    limit("horizontal velocity_mps", VX, 2, 100.0)?;
-    limit("vertical velocity_mps", VZ, 1, 10.0)?;
-    limit("angular rate_rad_s", P, 3, 10.0)?;
-    limit("wheel vertical velocity_mps", WHEEL_VZ, 4, 20.0)?;
-    limit("wheel spin_rad_s", SPIN, 4, 1_000.0)?;
-    limit("tire deflection_m", TIRE_UX, 8, 0.5)
+    limit("heave_m", Z, 1, bound::HEAVE)?;
+    limit("roll and pitch_rad", ROLL, 2, bound::TILT)?;
+    limit("wheel heave_m", WHEEL_Z, 4, bound::WHEEL_HEAVE)?;
+    limit("horizontal velocity_mps", VX, 2, bound::SPEED)?;
+    limit("vertical velocity_mps", VZ, 1, bound::HEAVE_SPEED)?;
+    limit("angular rate_rad_s", P, 3, bound::RATE)?;
+    limit(
+        "wheel vertical velocity_mps",
+        WHEEL_VZ,
+        4,
+        bound::WHEEL_HEAVE_SPEED,
+    )?;
+    limit("wheel spin_rad_s", SPIN, 4, bound::SPIN)?;
+    limit("tire deflection_m", TIRE_UX, 8, bound::TIRE)
 }

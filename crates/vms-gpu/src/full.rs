@@ -41,13 +41,34 @@ impl Features {
 
     /// One value for every `override` of the shader.
     fn constants(self) -> HashMap<String, f64> {
-        use vms_vehicle::powertrain::{SPIN_FLOOR, WHEEL_TORQUE_MAX_NM};
+        use vms_vehicle::{
+            bound,
+            powertrain::{SPIN_FLOOR, WHEEL_TORQUE_MAX_NM},
+            split,
+            suspension::STOP_DEPTH,
+            tire::SMALL_SLIP,
+        };
         [
             ("ADVANCED", f64::from(self.advanced)),
             ("PROGRAMMED", f64::from(self.programmed)),
             ("SPIN_FLOOR", SPIN_FLOOR),
             ("TORQUE_CAP", WHEEL_TORQUE_MAX_NM),
             ("SUBDIVISIONS", f64::from(vms_vehicle::MAX_SUBDIVISIONS)),
+            ("MAX_HEAVE", bound::HEAVE),
+            ("MAX_TILT", bound::TILT),
+            ("MAX_WHEEL_HEAVE", bound::WHEEL_HEAVE),
+            ("MAX_SPEED", bound::SPEED),
+            ("MAX_HEAVE_SPEED", bound::HEAVE_SPEED),
+            ("MAX_RATE", bound::RATE),
+            ("MAX_WHEEL_HEAVE_SPEED", bound::WHEEL_HEAVE_SPEED),
+            ("MAX_SPIN", bound::SPIN),
+            ("MAX_TIRE", bound::TIRE),
+            ("STOP_DEPTH", STOP_DEPTH),
+            ("SMALL_SLIP", SMALL_SLIP),
+            ("SPLIT_STIFF", split::STIFF),
+            ("SPLIT_CHANGE", split::CHANGE),
+            ("SPLIT_COUPLING", split::COUPLING),
+            ("SPLIT_SLOPE", split::SLOPE),
         ]
         .map(|(name, value)| (name.to_owned(), value))
         .into()
