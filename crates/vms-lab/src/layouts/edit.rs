@@ -196,7 +196,7 @@ fn free_id(sensors: &[Sensor], wanted: &str) -> String {
 }
 
 /// Suggested times move to the solver grid; times of a user never do.
-fn align(s: &mut Sensor, step_us: u32) {
+pub fn align(s: &mut Sensor, step_us: u32) {
     let step = step_us.max(1);
     let most = 1_000_000 / step;
     let near = |us: u32, low: u32| ((us + step / 2) / step).clamp(low.min(most), most) * step;

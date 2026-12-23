@@ -1,38 +1,47 @@
 //! The usual places for a sensor on a car.
 
 use super::{Outline, SensorKind};
-use crate::kinds::{find, unknown};
+use crate::kinds::{kinds, parse};
 use SensorKind::{Camera, Lidar, Radar, Ultrasonic};
 use std::str::FromStr;
 use vms_vehicle::Params;
 
-/// A usual mounting area on the outline of the car. The numbers are rough,
-/// because the outline is a box and not the real body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Spot {
-    Front,
-    FrontLeft,
-    FrontRight,
-    FrontLeftCorner,
-    FrontRightCorner,
-    FrontLeftSide,
-    FrontRightSide,
-    Windshield,
-    Roof,
-    LeftFender,
-    RightFender,
-    LeftMirror,
-    RightMirror,
-    LeftPillar,
-    RightPillar,
-    RearLeftSide,
-    RearRightSide,
-    RearLeftCorner,
-    RearRightCorner,
-    RearLeft,
-    RearRight,
-    Rear,
+kinds! {
+    /// A usual mounting area on the outline of the car. The numbers are rough,
+    /// because the outline is a box and not the real body.
+    #[derive(Hash)]
+    Spot: Side {
+        Front = "front", "앞 범퍼 가운데" => Middle,
+        FrontLeft = "front-left", "앞 범퍼 왼쪽" => Left,
+        FrontRight = "front-right", "앞 범퍼 오른쪽" => Right,
+        FrontLeftCorner = "front-left-corner", "앞 왼쪽 모서리" => Left,
+        FrontRightCorner = "front-right-corner", "앞 오른쪽 모서리" => Right,
+        FrontLeftSide = "front-left-side", "앞 왼쪽 옆면" => Left,
+        FrontRightSide = "front-right-side", "앞 오른쪽 옆면" => Right,
+        Windshield = "windshield", "앞유리 위" => Middle,
+        Roof = "roof", "지붕" => Middle,
+        LeftFender = "left-fender", "왼쪽 앞 펜더" => Left,
+        RightFender = "right-fender", "오른쪽 앞 펜더" => Right,
+        LeftMirror = "left-mirror", "왼쪽 거울" => Left,
+        RightMirror = "right-mirror", "오른쪽 거울" => Right,
+        LeftPillar = "left-pillar", "왼쪽 문기둥" => Left,
+        RightPillar = "right-pillar", "오른쪽 문기둥" => Right,
+        RearLeftSide = "rear-left-side", "뒤 왼쪽 옆면" => Left,
+        RearRightSide = "rear-right-side", "뒤 오른쪽 옆면" => Right,
+        RearLeftCorner = "rear-left-corner", "뒤 왼쪽 모서리" => Left,
+        RearRightCorner = "rear-right-corner", "뒤 오른쪽 모서리" => Right,
+        RearLeft = "rear-left", "뒤 범퍼 왼쪽" => Left,
+        RearRight = "rear-right", "뒤 범퍼 오른쪽" => Right,
+        Rear = "rear", "뒤 가운데" => Middle,
+    }
 }
+
+enum Side {
+    Left,
+    Middle,
+    Right,
+}
+use Side::{Left, Middle, Right};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mounting {
@@ -43,64 +52,6 @@ pub struct Mounting {
 }
 
 impl Spot {
-    pub const ALL: [Self; 22] = [
-        Self::Front,
-        Self::FrontLeft,
-        Self::FrontRight,
-        Self::FrontLeftCorner,
-        Self::FrontRightCorner,
-        Self::FrontLeftSide,
-        Self::FrontRightSide,
-        Self::Windshield,
-        Self::Roof,
-        Self::LeftFender,
-        Self::RightFender,
-        Self::LeftMirror,
-        Self::RightMirror,
-        Self::LeftPillar,
-        Self::RightPillar,
-        Self::RearLeftSide,
-        Self::RearRightSide,
-        Self::RearLeftCorner,
-        Self::RearRightCorner,
-        Self::RearLeft,
-        Self::RearRight,
-        Self::Rear,
-    ];
-
-    const fn text(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Front => ("front", "앞 범퍼 가운데"),
-            Self::FrontLeft => ("front-left", "앞 범퍼 왼쪽"),
-            Self::FrontRight => ("front-right", "앞 범퍼 오른쪽"),
-            Self::FrontLeftCorner => ("front-left-corner", "앞 왼쪽 모서리"),
-            Self::FrontRightCorner => ("front-right-corner", "앞 오른쪽 모서리"),
-            Self::FrontLeftSide => ("front-left-side", "앞 왼쪽 옆면"),
-            Self::FrontRightSide => ("front-right-side", "앞 오른쪽 옆면"),
-            Self::Windshield => ("windshield", "앞유리 위"),
-            Self::Roof => ("roof", "지붕"),
-            Self::LeftFender => ("left-fender", "왼쪽 앞 펜더"),
-            Self::RightFender => ("right-fender", "오른쪽 앞 펜더"),
-            Self::LeftMirror => ("left-mirror", "왼쪽 거울"),
-            Self::RightMirror => ("right-mirror", "오른쪽 거울"),
-            Self::LeftPillar => ("left-pillar", "왼쪽 문기둥"),
-            Self::RightPillar => ("right-pillar", "오른쪽 문기둥"),
-            Self::RearLeftSide => ("rear-left-side", "뒤 왼쪽 옆면"),
-            Self::RearRightSide => ("rear-right-side", "뒤 오른쪽 옆면"),
-            Self::RearLeftCorner => ("rear-left-corner", "뒤 왼쪽 모서리"),
-            Self::RearRightCorner => ("rear-right-corner", "뒤 오른쪽 모서리"),
-            Self::RearLeft => ("rear-left", "뒤 범퍼 왼쪽"),
-            Self::RearRight => ("rear-right", "뒤 범퍼 오른쪽"),
-            Self::Rear => ("rear", "뒤 가운데"),
-        }
-    }
-    pub const fn id(self) -> &'static str {
-        self.text().0
-    }
-    pub const fn name(self) -> &'static str {
-        self.text().1
-    }
-
     /// Cameras at the bumpers sit higher than radars, near the badge in front
     /// and above the licence plate behind.
     pub fn mount(self, params: &Params, kind: SensorKind) -> Mounting {
@@ -143,7 +94,7 @@ impl Spot {
             Self::RearLeft | Self::RearRight => (rear, 0.3 * width, 0.5, 180.),
             Self::Rear => (rear, 0., tail, 180.),
         };
-        let right = self.id().contains("right");
+        let right = matches!(self.row(), Right);
         Mounting {
             position_m: [x, if right { -y } else { y }, z],
             yaw_deg: if right && yaw < 180. { -yaw } else { yaw },
@@ -154,6 +105,6 @@ impl Spot {
 impl FromStr for Spot {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        find(&Self::ALL, s, Self::id).ok_or_else(|| unknown("spot", s, &Self::ALL, Self::id))
+        parse("spot", s, &Self::ALL, Self::id)
     }
 }

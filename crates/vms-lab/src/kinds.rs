@@ -36,17 +36,18 @@ macro_rules! kinds {
 }
 pub(crate) use kinds;
 
-pub(crate) fn find<T: Copy>(all: &[T], text: &str, id: fn(T) -> &'static str) -> Option<T> {
-    all.iter().copied().find(|&x| id(x) == text)
-}
-pub(crate) fn unknown<T: Copy>(
+/// The kind with this name. The error lists the names of all.
+pub(crate) fn parse<T: Copy>(
     what: &str,
     text: &str,
     all: &[T],
     id: fn(T) -> &'static str,
-) -> String {
-    let known: Vec<_> = all.iter().map(|&x| id(x)).collect();
-    format!("unknown {what} {text:?}, use one of: {}", known.join(", "))
+) -> Result<T, String> {
+    let found = all.iter().copied().find(|&x| id(x) == text);
+    found.ok_or_else(|| {
+        let known: Vec<_> = all.iter().map(|&x| id(x)).collect();
+        format!("unknown {what} {text:?}, use one of: {}", known.join(", "))
+    })
 }
 
 #[cfg(test)]

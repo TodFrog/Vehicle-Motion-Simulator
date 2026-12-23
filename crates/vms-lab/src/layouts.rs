@@ -10,33 +10,14 @@ mod edit;
 
 pub use crate::world::{Mounting, Spot};
 pub use acc::{best_for_acc, follow, suits_acc};
-pub use edit::{Change, add, apply, edit, fresh, mirrored, place, remove, with_kind};
+pub use edit::{Change, add, align, apply, edit, fresh, mirrored, place, remove, with_kind};
 
-use crate::kinds::{find, unknown};
+use crate::kinds::{kinds, parse};
 use crate::world::{MAX_SENSORS, Outline, Sensor, SensorKind, default_sensors};
 use SensorKind::{Camera, Radar, Ultrasonic};
 use serde::Serialize;
 use std::str::FromStr;
 use vms_vehicle::Params;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Layout {
-    /// [`default_sensors`], unchanged for old experiments.
-    General,
-    /// The earlier model with three cameras at the windshield. The current
-    /// manual of the 2024 and later model states two.
-    TeslaModel3,
-    /// Seven exterior cameras of the current manual.
-    TeslaModel3Current,
-    /// The same with the optional camera at the front bumper.
-    TeslaModel3CurrentBumper,
-    /// Sensors for driving on a road.
-    HyundaiIoniq5Drive,
-    /// The same with four wide cameras.
-    HyundaiIoniq5Around,
-    /// Only the ultrasonic sensors.
-    HyundaiIoniq5Parking,
-}
 
 /// Where a layout comes from, in Korean for display.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -64,100 +45,80 @@ const IONIQ_5_DOCUMENT: &str = "현대자동차 공식 웹 매뉴얼, Driver ass
 const IONIQ_5_URL: &str =
     "https://ownersmanual.hyundai.com/full_webhelp/NE1a/2025/en_US/id3f7396667ec.html";
 
+kinds! {
+    #[derive(Hash)]
+    Layout: Info {
+        /// [`default_sensors`], unchanged for old experiments.
+        General = "general", "일반 배치" => Info {
+            vehicle: "특정 차종 없음",
+            document: "이 프로젝트의 합성 배치",
+            url: "",
+            confirmed: "",
+            assumed: "모든 값이 합성값입니다.",
+            left_out: "",
+        },
+        /// Seven exterior cameras of the current manual.
+        TeslaModel3Current = "tesla-model-3-current", "테슬라 모델 3 현행 참고" => Info {
+            vehicle: MODEL_3,
+            document: MODEL_3_DOCUMENT,
+            url: MODEL_3_URL,
+            confirmed: "외부 카메라 7개: 앞유리 2개, 좌우 문기둥 2개, 좌우 앞 펜더 2개, 뒤 번호판 위 1개",
+            assumed: ASSUMED,
+            left_out: "선택 사양인 앞 범퍼 카메라를 뺐습니다. 실내 카메라, 레이더, 초음파도 넣지 않았습니다. 연식과 지역에 따라 다를 수 있습니다.",
+        },
+        /// The same with the optional camera at the front bumper.
+        TeslaModel3CurrentBumper = "tesla-model-3-current-bumper", "모델 3 현행 참고, 앞 범퍼 추가" => Info {
+            vehicle: MODEL_3,
+            document: MODEL_3_DOCUMENT,
+            url: MODEL_3_URL,
+            confirmed: "외부 카메라 7개(앞유리 2개, 좌우 문기둥 2개, 좌우 앞 펜더 2개, 뒤 번호판 위 1개)와 선택 사양인 앞 범퍼 카메라 1개",
+            assumed: ASSUMED,
+            left_out: "앞 범퍼 카메라는 장착 차량에만 있습니다. 실내 카메라, 레이더, 초음파는 넣지 않았습니다. 연식과 지역에 따라 다를 수 있습니다.",
+        },
+        /// The earlier model with three cameras at the windshield. The current
+        /// manual of the 2024 and later model states two.
+        TeslaModel3 = "tesla-model-3", "테슬라 모델 3 구형 참고" => Info {
+            vehicle: "테슬라 Model 3 구형, 앞유리 카메라가 3개인 사양",
+            document: "테슬라 Owner's Manual의 Cameras, 2024년 4월판 (미국 도로교통안전국 공개본)",
+            url: "https://static.nhtsa.gov/odi/tsbs/2024/MC-10253666-9999.pdf",
+            confirmed: "외부 카메라 8개: 앞유리 3개, 좌우 문기둥 2개, 좌우 앞 펜더 2개, 뒤 번호판 위 1개",
+            assumed: ASSUMED,
+            left_out: "장착 차량에만 있는 레이더와 초음파, 실내 카메라는 넣지 않았습니다. 현행 사양은 앞유리 카메라가 2개이므로 현행 참고 배치를 쓰세요.",
+        },
+        /// Sensors for driving on a road.
+        HyundaiIoniq5Drive = "hyundai-ioniq-5-drive", "아이오닉 5 참고, 주행" => Info {
+            vehicle: IONIQ_5,
+            document: IONIQ_5_DOCUMENT,
+            url: IONIQ_5_URL,
+            confirmed: "앞유리 카메라 1개, 앞 레이더 1개, 앞 모서리 레이더 2개, 뒤 모서리 레이더 2개",
+            assumed: ASSUMED,
+            left_out: "광각 카메라 4개와 초음파 12개를 뺐습니다. 모서리 레이더는 사양에 따라 없을 수 있습니다.",
+        },
+        /// The same with four wide cameras.
+        HyundaiIoniq5Around = "hyundai-ioniq-5-around", "아이오닉 5 참고, 주변 보기" => Info {
+            vehicle: IONIQ_5,
+            document: IONIQ_5_DOCUMENT,
+            url: IONIQ_5_URL,
+            confirmed: "주행용 센서 6개와 광각 카메라 4개(앞, 좌우 거울, 뒤)",
+            assumed: ASSUMED,
+            left_out: "센서 수 한도 때문에 초음파 12개를 뺐습니다. 사양에 따라 없는 센서가 있을 수 있습니다.",
+        },
+        /// Only the ultrasonic sensors.
+        HyundaiIoniq5Parking = "hyundai-ioniq-5-parking", "아이오닉 5 참고, 주차" => Info {
+            vehicle: IONIQ_5,
+            document: IONIQ_5_DOCUMENT,
+            url: IONIQ_5_URL,
+            confirmed: "초음파 12개: 앞 4개, 앞 옆면 2개, 뒤 옆면 2개, 뒤 4개",
+            assumed: ASSUMED,
+            left_out: "센서 수 한도 때문에 카메라와 레이더를 뺐습니다. 사양에 따라 없는 센서가 있을 수 있습니다.",
+        },
+    }
+}
+
 impl Layout {
-    pub const ALL: [Self; 7] = [
-        Self::General,
-        Self::TeslaModel3Current,
-        Self::TeslaModel3CurrentBumper,
-        Self::TeslaModel3,
-        Self::HyundaiIoniq5Drive,
-        Self::HyundaiIoniq5Around,
-        Self::HyundaiIoniq5Parking,
-    ];
-
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::General => "general",
-            Self::TeslaModel3 => "tesla-model-3",
-            Self::TeslaModel3Current => "tesla-model-3-current",
-            Self::TeslaModel3CurrentBumper => "tesla-model-3-current-bumper",
-            Self::HyundaiIoniq5Drive => "hyundai-ioniq-5-drive",
-            Self::HyundaiIoniq5Around => "hyundai-ioniq-5-around",
-            Self::HyundaiIoniq5Parking => "hyundai-ioniq-5-parking",
-        }
-    }
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::General => "일반 배치",
-            Self::TeslaModel3 => "테슬라 모델 3 구형 참고",
-            Self::TeslaModel3Current => "테슬라 모델 3 현행 참고",
-            Self::TeslaModel3CurrentBumper => "모델 3 현행 참고, 앞 범퍼 추가",
-            Self::HyundaiIoniq5Drive => "아이오닉 5 참고, 주행",
-            Self::HyundaiIoniq5Around => "아이오닉 5 참고, 주변 보기",
-            Self::HyundaiIoniq5Parking => "아이오닉 5 참고, 주차",
-        }
-    }
-
+    /// Where it comes from.
     pub const fn info(self) -> Info {
-        match self {
-            Self::General => Info {
-                vehicle: "특정 차종 없음",
-                document: "이 프로젝트의 합성 배치",
-                url: "",
-                confirmed: "",
-                assumed: "모든 값이 합성값입니다.",
-                left_out: "",
-            },
-            Self::TeslaModel3 => Info {
-                vehicle: "테슬라 Model 3 구형, 앞유리 카메라가 3개인 사양",
-                document: "테슬라 Owner's Manual의 Cameras, 2024년 4월판 (미국 도로교통안전국 공개본)",
-                url: "https://static.nhtsa.gov/odi/tsbs/2024/MC-10253666-9999.pdf",
-                confirmed: "외부 카메라 8개: 앞유리 3개, 좌우 문기둥 2개, 좌우 앞 펜더 2개, 뒤 번호판 위 1개",
-                assumed: ASSUMED,
-                left_out: "장착 차량에만 있는 레이더와 초음파, 실내 카메라는 넣지 않았습니다. 현행 사양은 앞유리 카메라가 2개이므로 현행 참고 배치를 쓰세요.",
-            },
-            Self::TeslaModel3Current => Info {
-                vehicle: MODEL_3,
-                document: MODEL_3_DOCUMENT,
-                url: MODEL_3_URL,
-                confirmed: "외부 카메라 7개: 앞유리 2개, 좌우 문기둥 2개, 좌우 앞 펜더 2개, 뒤 번호판 위 1개",
-                assumed: ASSUMED,
-                left_out: "선택 사양인 앞 범퍼 카메라를 뺐습니다. 실내 카메라, 레이더, 초음파도 넣지 않았습니다. 연식과 지역에 따라 다를 수 있습니다.",
-            },
-            Self::TeslaModel3CurrentBumper => Info {
-                vehicle: MODEL_3,
-                document: MODEL_3_DOCUMENT,
-                url: MODEL_3_URL,
-                confirmed: "외부 카메라 7개(앞유리 2개, 좌우 문기둥 2개, 좌우 앞 펜더 2개, 뒤 번호판 위 1개)와 선택 사양인 앞 범퍼 카메라 1개",
-                assumed: ASSUMED,
-                left_out: "앞 범퍼 카메라는 장착 차량에만 있습니다. 실내 카메라, 레이더, 초음파는 넣지 않았습니다. 연식과 지역에 따라 다를 수 있습니다.",
-            },
-            Self::HyundaiIoniq5Drive => Info {
-                vehicle: IONIQ_5,
-                document: IONIQ_5_DOCUMENT,
-                url: IONIQ_5_URL,
-                confirmed: "앞유리 카메라 1개, 앞 레이더 1개, 앞 모서리 레이더 2개, 뒤 모서리 레이더 2개",
-                assumed: ASSUMED,
-                left_out: "광각 카메라 4개와 초음파 12개를 뺐습니다. 모서리 레이더는 사양에 따라 없을 수 있습니다.",
-            },
-            Self::HyundaiIoniq5Around => Info {
-                vehicle: IONIQ_5,
-                document: IONIQ_5_DOCUMENT,
-                url: IONIQ_5_URL,
-                confirmed: "주행용 센서 6개와 광각 카메라 4개(앞, 좌우 거울, 뒤)",
-                assumed: ASSUMED,
-                left_out: "센서 수 한도 때문에 초음파 12개를 뺐습니다. 사양에 따라 없는 센서가 있을 수 있습니다.",
-            },
-            Self::HyundaiIoniq5Parking => Info {
-                vehicle: IONIQ_5,
-                document: IONIQ_5_DOCUMENT,
-                url: IONIQ_5_URL,
-                confirmed: "초음파 12개: 앞 4개, 앞 옆면 2개, 뒤 옆면 2개, 뒤 4개",
-                assumed: ASSUMED,
-                left_out: "센서 수 한도 때문에 카메라와 레이더를 뺐습니다. 사양에 따라 없는 센서가 있을 수 있습니다.",
-            },
-        }
+        *self.row()
     }
 
     /// At most [`MAX_SENSORS`], scaled to the outline of the simulated car.
@@ -291,6 +252,6 @@ impl Layout {
 impl FromStr for Layout {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        find(&Self::ALL, s, Self::id).ok_or_else(|| unknown("layout", s, &Self::ALL, Self::id))
+        parse("layout", s, &Self::ALL, Self::id)
     }
 }
