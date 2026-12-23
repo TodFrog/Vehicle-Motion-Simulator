@@ -22,7 +22,7 @@ Alcazar Vargas, Perez Fernandez, Sanchez Andrades, Cabrera Carrillo, Castillo Ag
 
 ## 최초 세 계수 보정 범위
 
-기존 합성값에서 시작해 SciPy `least_squares`로 세 계수만 조정했다. 마찰 배율 1, 기준 하중 4,000 N, 횡감쇠 1,500 N s/m, 횡방향 최대 마찰계수 1.05, 하중 민감도 0.18, 형상 1.35, 곡률 −0.5, 저속 기준 0.01 m/s 및 종방향 계수는 모두 합성 가정이다. 나머지 숫자는 [Tire 기본값](../crates/vms-vehicle/src/tire.rs)을 따른다.
+기존 합성값에서 시작해 SciPy `least_squares`로 세 계수만 조정했다. 마찰 배율 1, 기준 하중 4,000 N, 횡감쇠 1,500 N s/m, 횡방향 최대 마찰계수 1.05, 하중 민감도 0.18, 형상 1.35, 곡률 −0.5, 저속 기준 0.01 m/s 및 종방향 계수는 모두 합성 가정이다. 나머지 숫자는 [Tire 기본값](../crates/vms-vehicle/src/tire/transient.rs)을 따른다.
 
 | 계수 | 단위 | 시작값 | 탐색 범위 | 보정값 |
 |---|---|---:|---:|---:|

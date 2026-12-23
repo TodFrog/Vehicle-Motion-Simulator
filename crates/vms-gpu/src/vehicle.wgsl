@@ -119,7 +119,7 @@ fn solve(c: Packet, sample0: Sample, rhs: State, g: f32) -> State {
     return k;
 }
 
-// Match integrate in model.rs: inspect the uncommitted predictor only. Each
+// Match integrate in ros2w.rs: inspect the uncommitted predictor only. Each
 // rejection halves the span on the fixed dyadic grid.
 override SUBDIVISIONS: u32 = 64u;
 

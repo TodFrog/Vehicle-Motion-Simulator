@@ -12,6 +12,7 @@ pub mod ports;
 pub mod powertrain;
 pub mod profile;
 mod range;
+mod road;
 mod run;
 mod serde_util;
 pub mod suspension;

@@ -53,7 +53,7 @@ DOCS = ("README.md", "LICENSE", "docs/pilot.md", "docs/workbench.md", "docs/comp
         "crates/vms-runner/src/road.rs", "crates/vms-runner/src/simulate.rs",
         "crates/vms-runner/src/full/scenarios/list.rs", "crates/vms-runner/src/full/scenarios/setup.rs",
         "crates/vms-runner/tests/scenarios.rs",
-        "crates/vms-vehicle/examples/lateral.rs", "crates/vms-vehicle/src/tire.rs",
+        "crates/vms-vehicle/examples/lateral.rs", "crates/vms-vehicle/src/tire/transient.rs",
         "tools/check_dynamics.py", "tools/check_road.py", "tools/check_fmu.py", "tools/check_lateral.py",
         "crates/vms-vehicle/ADVANCED.md", "crates/vms-vehicle/ROAD.md",
         "simulink/PORTS.md", "simulink/README.md", MODEL_MEMBER,
