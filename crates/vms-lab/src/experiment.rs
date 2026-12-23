@@ -7,7 +7,7 @@ pub use path::Tracking;
 mod run;
 
 pub use record::{Frame, Outcome, SensorFrame, Stats, Timing};
-pub use run::simulate;
+pub use run::{simulate, simulate_by};
 
 use crate::world::{Detection, TargetState, Waypoint, World};
 use serde::{Deserialize, Serialize};

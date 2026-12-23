@@ -158,6 +158,37 @@ fn lab_replay_requires_matching_recorded_outputs_but_ignores_host_timing() {
     }
 }
 
+/// The car ahead brakes to rest at a speed that early versions rounded wrongly.
+#[test]
+fn a_run_saved_under_earlier_rules_is_restored_as_it_was() {
+    use vms_lab::world::{Brake, Rules, Traffic};
+    use vms_lab::{experiment::simulate_by, session};
+    let dir = tempdir().unwrap();
+    let mut case = car();
+    case.duration_us = 2_300_000;
+    let brake = Brake {
+        start_s: 0.,
+        decel_mps2: 5.,
+        final_speed_kmh: 0.,
+    };
+    let mut lab = setup(&case).lab.clone();
+    lab.world.traffic = vec![Traffic::braking("lead", 30., 39., brake)];
+    let input = session::Session {
+        case,
+        lab,
+        vehicle_label: None,
+    };
+    let [early, current] = [Rules::Early, Rules::Current].map(|rules| {
+        let saved = simulate_by(rules, &input.case, &input.lab, || false).unwrap();
+        let path = session::save_run(dir.path(), &input, &saved).unwrap();
+        let id = path.file_name().unwrap().to_str().unwrap();
+        let restored = Run::load(dir.path(), id).unwrap().experiment.unwrap();
+        assert_eq!(restored.frames, saved.frames, "{rules:?}");
+        saved.frames
+    });
+    assert_ne!(early, current);
+}
+
 #[test]
 fn export_requires_an_intact_record_and_a_new_destination() {
     let dir = tempdir().unwrap();

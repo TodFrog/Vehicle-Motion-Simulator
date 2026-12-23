@@ -273,6 +273,31 @@ fn traffic_velocity_is_the_derivative_of_its_position() {
     }
 }
 
+/// Whole speeds for which speed - 5 * (speed / 5) is just below zero.
+#[test]
+fn a_vehicle_that_braked_to_rest_keeps_its_heading() {
+    let car = Outline::of(&Params::default());
+    for speed_kmh in [39., 78., 147., 156., 165.] {
+        let brake = Brake {
+            start_s: 1.,
+            decel_mps2: 5.,
+            final_speed_kmh: 0.,
+        };
+        let mut lead = Traffic::braking("lead", 40., speed_kmh, brake);
+        let pose = lead.pose(60., &car).unwrap();
+        assert_eq!((pose.vx_mps, pose.yaw_rad), (0., 0.), "{speed_kmh} km/h");
+        // A lane change without a sideways movement needs no speed.
+        if let Motion::Drive { lane_change, .. } = &mut lead.motion {
+            *lane_change = Some(LaneChange {
+                start_s: 50.,
+                duration_s: 3.,
+                lateral_m: 0.,
+            });
+        }
+        world(vec![], vec![lead]).validate(STEP).unwrap();
+    }
+}
+
 #[test]
 fn recorded_vehicle_appears_and_turns_the_short_way() {
     let mut t = parked("42", 0., 0.);

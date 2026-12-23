@@ -11,9 +11,9 @@ use std::fs;
 use std::hint::black_box;
 use tempfile::tempdir;
 use vms_lab::{
-    experiment::{Driver, Lab, Pedals, simulate},
+    experiment::{Driver, Lab, Pedals, simulate, simulate_by},
     session::{self, Session},
-    world::{Example, Motion, Traffic, Waypoint, default_sensors},
+    world::{Brake, Example, Motion, Rules, Traffic, Waypoint, default_sensors},
 };
 use vms_runner::digest;
 use vms_vehicle::{Params, idx};
@@ -54,8 +54,23 @@ fn example(name: &str, duration_us: u32) -> Session {
     session
 }
 
-/// Two recorded cars. The second one appears after 0.3 s.
-fn recording() -> Session {
+/// A car ahead that brakes to rest. Only its last speed is not exactly zero in
+/// floating point.
+fn stop() -> Session {
+    let mut base = example("follow", 4_000_000);
+    base.case.input.speed_kmh = 39.;
+    let brake = Brake {
+        start_s: 0.5,
+        decel_mps2: 5.,
+        final_speed_kmh: 0.,
+    };
+    base.lab.world = Example::Following.world(&base.case.params, 39., 1, true);
+    base.lab.world.traffic = vec![Traffic::braking("lead", 20., 39., brake)];
+    base
+}
+
+/// Two recorded cars. The second one appears after `first` tenths of a second.
+fn recording(first: u32) -> Session {
     let base = example("follow", 1_200_000);
     let car = |id: &str, y_m: f64, first: u32| Traffic {
         motion: Motion::Trajectory {
@@ -73,7 +88,7 @@ fn recording() -> Session {
         ..Traffic::leading(id, 0., 0.)
     };
     let mut world = Example::Following.world(&base.case.params, 50., 12, true);
-    world.traffic = vec![car("lead", 0.5, 0), car("next", 4., 3)];
+    world.traffic = vec![car("lead", 0.5, 0), car("next", 4., first)];
     Session {
         lab: Lab {
             world,
@@ -120,7 +135,11 @@ struct Expected {
 }
 
 fn check(session: &Session, expected: Expected) {
-    let outcome = simulate(&session.case, &session.lab, || false).unwrap();
+    check_by(Rules::Current, session, expected);
+}
+
+fn check_by(rules: Rules, session: &Session, expected: Expected) {
+    let outcome = simulate_by(rules, &session.case, &session.lab, || false).unwrap();
     let dir = tempdir().unwrap();
     let run = session::save_run(dir.path(), session, &outcome).unwrap();
     let path = run.join("manifest.json");
@@ -209,13 +228,29 @@ fn a_car_changes_into_the_lane() {
 #[test]
 fn recorded_traffic_around_twelve_sensors() {
     check(
-        &recording(),
+        &recording(3),
         Expected {
             version: "0.5.0",
             input: "d3d99a7cfb3cef054b23ec815a5e8f39f9e8b2729619d55f0554b04095daacba",
             signals: "015810abb15e9361195cbd5359a932c2b636c521d617725d0a08ec5468fc0ead",
             frames: "f04e170c29cf3b4218f53d3f92eb441c5c84d75503d8255f6f85ce2a7865e96d",
             last: [15.043683605515177, 0., 0., 10.727411384169345],
+        },
+    );
+}
+
+/// Up to 0.6.0 the car ahead turned around when it stopped at this speed.
+#[test]
+fn a_car_that_stopped_wrongly_can_be_repeated() {
+    check_by(
+        Rules::Early,
+        &stop(),
+        Expected {
+            version: "0.5.0",
+            input: "2397c1d469b70f191a353e2a0690db98a111f5cba3d51882fed0411c5607056f",
+            signals: "669c88390102f6e7143f4b2768a7d4026b1c5569e45ae95fcc05463955699051",
+            frames: "f2fcb631da200f0b0ddc711f4e20386e9a9434a592116bcdd1cb24daf97d91d8",
+            last: [27.620446722621008, 0., 0., 1.7864384518550867],
         },
     );
 }

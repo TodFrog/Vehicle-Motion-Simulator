@@ -4,6 +4,7 @@ use runner::Error;
 use vms_lab::{
     experiment::{self, Lab},
     session::{self, Session},
+    world::Rules,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -110,7 +111,7 @@ pub(super) fn simulate(
     root: Option<&Path>,
     notify: &mut dyn FnMut(Progress) -> Decision,
 ) -> runner::Result<Run> {
-    let result = calculate(&case, &setup.lab, root.is_some(), notify)?;
+    let result = calculate(Rules::Current, &case, &setup.lab, root.is_some(), notify)?;
     let (case, run_id) = if let Some(root) = root {
         let input = setup.session(case);
         let path = session::save_run(root, &input, &result)
@@ -127,6 +128,7 @@ pub(super) fn simulate(
 }
 
 fn calculate(
+    rules: Rules,
     case: &Case,
     lab: &Lab,
     saving: bool,
@@ -137,7 +139,7 @@ fn calculate(
         done: 0,
         total: u64::from(case.ticks()) + 1,
     };
-    let result = experiment::simulate(case, lab, || {
+    let result = experiment::simulate_by(rules, case, lab, || {
         let decision = notify(progress);
         progress.done += 1;
         matches!(decision, Decision::Cancel)
@@ -248,8 +250,14 @@ pub(super) fn restore(
     }
     let dir = lab_dir(root, id)?;
     let (input, replay) = Session::load_for_replay(&dir).map_err(integrity)?;
-    let result = calculate(&input.case, &input.lab, false, notify)?;
-    replay.verify(&result).map_err(integrity)?;
+    let mut result = calculate(Rules::Current, &input.case, &input.lab, false, notify)?;
+    let mut check = replay.verify(&result);
+    if check.is_err() && !input.lab.world.traffic.is_empty() {
+        // The run may be older than a correction to the other vehicles.
+        result = calculate(Rules::Early, &input.case, &input.lab, false, notify)?;
+        check = replay.verify(&result);
+    }
+    check.map_err(integrity)?;
     let (case, setup) = unpack(input);
     Ok(finish(case, setup, result, Some(id.to_owned())))
 }

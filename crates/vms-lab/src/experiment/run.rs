@@ -1,5 +1,5 @@
 use super::*;
-use crate::world::Rig;
+use crate::world::{Rig, Rules};
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
@@ -88,7 +88,13 @@ fn warnings(lab: &Lab, stats: &Stats, limited: bool) -> Vec<String> {
 
 /// Record grid-time observations before integrating each interval. Without
 /// external inputs the vehicle retains its own continuous off-grid commands.
-pub fn simulate(
+pub fn simulate(case: &Case, lab: &Lab, cancel: impl FnMut() -> bool) -> Result<Outcome, String> {
+    simulate_by(Rules::Current, case, lab, cancel)
+}
+
+/// As [`simulate`], also for a run that was saved under earlier rules.
+pub fn simulate_by(
+    rules: Rules,
     case: &Case,
     lab: &Lab,
     mut cancel: impl FnMut() -> bool,
@@ -99,7 +105,7 @@ pub fn simulate(
     let (p, u) = (&case.params, &case.input);
     let stepper = case.stepper();
     let mut state = vehicle::initial(p, u);
-    let mut rig = Rig::new(&lab.world, p, case.step_us)?;
+    let mut rig = Rig::new(&lab.world, p, case.step_us)?.with_rules(rules);
     if let Some(map) = &lab.map {
         rig = rig.with_obstacles(&map.obstacles);
     }

@@ -2,7 +2,7 @@
 
 use super::acc::{AccOutput, Controller, torques};
 use super::sensing::{Detection, Draw, Mount, Solid, name_key};
-use super::{Outline, World, traffic::Pose};
+use super::{Outline, Rules, World, traffic::Pose};
 use serde::Serialize;
 use std::collections::VecDeque;
 use vms_vehicle::ports::Commands;
@@ -66,6 +66,7 @@ struct Channel {
 #[derive(Clone, Debug)]
 pub struct Rig {
     world: World,
+    rules: Rules,
     params: Params,
     car: Outline,
     step_us: u32,
@@ -112,7 +113,13 @@ impl Rig {
                 ..Default::default()
             },
             world: world.clone(),
+            rules: Rules::Current,
         })
+    }
+
+    pub(crate) fn with_rules(mut self, rules: Rules) -> Self {
+        self.rules = rules;
+        self
     }
 
     /// Obstacles keep stable indices even while a traffic target is absent.
@@ -150,7 +157,7 @@ impl Rig {
         self.solids.clear();
         self.frame.targets.clear();
         for vehicle in &self.world.traffic {
-            let pose = vehicle.pose(time_s, &self.car);
+            let pose = vehicle.pose_by(self.rules, time_s, &self.car);
             self.solids
                 .push(pose.map(|p| Solid::new(vehicle.size_m, &p)));
             self.frame

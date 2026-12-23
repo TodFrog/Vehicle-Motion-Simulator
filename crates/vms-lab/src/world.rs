@@ -12,7 +12,7 @@ mod traffic;
 pub use acc::{Acc, AccOutput};
 pub use rig::{Frame, Rig, SensorOutput, TargetState};
 pub use sensing::{Detection, Measurement};
-pub use traffic::{Brake, LaneChange, Motion, Pose, Traffic, Waypoint};
+pub use traffic::{Brake, LaneChange, Motion, Pose, Rules, Traffic, Waypoint};
 
 use serde::{Deserialize, Serialize};
 use vms_vehicle::Params;

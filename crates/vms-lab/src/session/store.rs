@@ -241,8 +241,8 @@ pub struct Replay {
 impl Replay {
     /// Verify the recomputation before attributing the original ID to it.
     /// Wall-clock timings naturally differ between executions.
-    pub fn verify(self, outcome: &Outcome) -> Result<(), String> {
-        let m = self.manifest;
+    pub fn verify(&self, outcome: &Outcome) -> Result<(), String> {
+        let m = &self.manifest;
         if self.expected_input != outcome.input_hash
             || m.samples != outcome.samples.len()
             || m.samples != outcome.frames.len()

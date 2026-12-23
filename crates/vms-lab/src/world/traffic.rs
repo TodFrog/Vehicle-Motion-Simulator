@@ -60,6 +60,16 @@ pub struct LaneChange {
     pub lateral_m: f64,
 }
 
+/// How the other vehicles move. Runs saved by 0.5.0 and 0.6.0 hold a rounding
+/// error that has been corrected since. Only the early rules repeat such a run
+/// exactly, and nothing but restoring it should use them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rules {
+    #[default]
+    Current,
+    Early,
+}
+
 /// Centre of the bottom face of the outer box. The simulated car starts with
 /// its centre of gravity above the origin, heading along x, and z is zero on
 /// its road.
@@ -171,8 +181,8 @@ impl Traffic {
                         50.,
                     )?;
                     // The speed never rises, so the end is the slowest point.
-                    let (_, slowest) =
-                        travel(speed_kmh / 3.6, brake.as_ref(), c.start_s + c.duration_s);
+                    let end = c.start_s + c.duration_s;
+                    let (_, slowest) = travel(Rules::Current, speed_kmh / 3.6, brake.as_ref(), end);
                     let lateral = 1.875 * (c.lateral_m - lateral_m).abs() / c.duration_s;
                     if lateral > 0.35 * slowest {
                         return Err(format!(
@@ -241,6 +251,10 @@ impl Traffic {
 
     /// Pose at a time, or `None` outside a recorded trajectory.
     pub fn pose(&self, time_s: f64, car: &Outline) -> Option<Pose> {
+        self.pose_by(Rules::Current, time_s, car)
+    }
+
+    pub(super) fn pose_by(&self, rules: Rules, time_s: f64, car: &Outline) -> Option<Pose> {
         match &self.motion {
             Motion::Drive {
                 gap_m,
@@ -249,7 +263,7 @@ impl Traffic {
                 brake,
                 lane_change,
             } => {
-                let (distance, vx) = travel(speed_kmh / 3.6, brake.as_ref(), time_s);
+                let (distance, vx) = travel(rules, speed_kmh / 3.6, brake.as_ref(), time_s);
                 let (y, vy) = lane_change.map_or((*lateral_m, 0.), |c| {
                     let u = ((time_s - c.start_s) / c.duration_s).clamp(0., 1.);
                     let change = c.lateral_m - lateral_m;
@@ -273,14 +287,19 @@ impl Traffic {
 }
 
 /// Distance and speed with at most one constant deceleration.
-fn travel(speed: f64, brake: Option<&Brake>, time_s: f64) -> (f64, f64) {
+fn travel(rules: Rules, speed: f64, brake: Option<&Brake>, time_s: f64) -> (f64, f64) {
     let Some(b) = brake else {
         return (speed * time_s, speed);
     };
     let last = b.final_speed_kmh / 3.6;
     let since = (time_s - b.start_s).max(0.);
     let braking = since.min((speed - last) / b.decel_mps2);
-    let now = speed - b.decel_mps2 * braking;
+    let mut now = speed - b.decel_mps2 * braking;
+    if rules == Rules::Current {
+        // Rounding can leave a speed just below zero, which is a car that has
+        // turned around.
+        now = now.max(0.);
+    }
     let distance =
         speed * time_s.min(b.start_s) + 0.5 * (speed + now) * braking + last * (since - braking);
     (distance, now)
