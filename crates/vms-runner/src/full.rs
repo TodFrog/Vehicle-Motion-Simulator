@@ -1,5 +1,6 @@
 //! Single full vehicle runs resolve to the reference CPU/f64 solver.
 use crate::{APP_VERSION, Error, Result, digest, request, store};
+use request::{Compute, Model};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -79,12 +80,6 @@ struct Request {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Model {
-    id: String,
-    version: String,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Vehicle {
     preset: String,
     #[serde(flatten)]
@@ -135,12 +130,6 @@ struct Solver {
     step_us: u32,
     duration_us: u32,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Compute {
-    backend: String,
-    precision: String,
-}
 
 pub fn parse(bytes: &[u8]) -> Result<Case> {
     parse_inner(bytes, None)
@@ -171,26 +160,12 @@ fn require_expanded(input: &Value, expanded: &Value, path: &str) -> Result<()> {
 }
 
 fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
-    if bytes.len() as u64 > CASE_LIMIT {
-        return Err(Error::invalid("/", "case too large"));
-    }
-    let r: Request = request::decode(bytes).map_err(|e| {
+    let r: Request = request::read(bytes, CASE_LIMIT).map_err(|e| {
         let road = e.path.as_deref() == Some("/road");
         road.then(|| road_error(bytes)).flatten().unwrap_or(e)
     })?;
-    if r.schema_version != "1.0" {
-        return Err(Error::invalid("/schema_version", "expected 1.0"));
-    }
-    if models::find(&format!("{}@{}", r.model.id, r.model.version)).is_none() {
-        let names = models::ALL.each_ref().map(|model| model.name);
-        return Err(Error::new(
-            2,
-            "UNSUPPORTED_MODEL",
-            "validate",
-            format!("supported: {}", names.join(", ")),
-        )
-        .at("/model"));
-    }
+    request::check_format(&r.schema_version)?;
+    r.model.check(&models::names())?;
     let preset = if r.vehicle.params.design.is_some() {
         GARAGE
     } else {
@@ -215,19 +190,8 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
             require_expanded(&fields.vehicle, &json!(r.vehicle.params), "/vehicle")?;
         }
     }
-    match (r.compute.backend.as_str(), r.compute.precision.as_str()) {
-        ("cpu", "f64") | ("auto", "auto") => {}
-        ("gpu", "f32") => {
-            return Err(Error::new(
-                4,
-                "BACKEND_UNAVAILABLE",
-                "plan",
-                "single runs require CPU/f64; use vms sweep --backend gpu for GPU batches",
-            )
-            .at("/compute"));
-        }
-        _ => return Err(Error::invalid("/compute", "expected cpu/f64 or auto/auto")),
-    }
+    r.compute
+        .check("single runs require CPU/f64; use vms sweep --backend gpu for GPU batches")?;
     let (road, terrain) = match r.road {
         RoadRequest::Bump(b) if b.kind == "raised_cosine" && saved.is_none() => (b.road, None),
         RoadRequest::Bump(_) => {
@@ -320,19 +284,7 @@ impl Case {
         self.params.tire.is_some() && self.solver() == Method::Ros2w
     }
     pub fn validate(&self) -> Result<()> {
-        if !self
-            .case_id
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_lowercase)
-            || self.case_id.len() > 48
-            || !self
-                .case_id
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        {
-            return Err(Error::invalid("/case_id", "use [a-z][a-z0-9-]{0,47}"));
-        }
+        request::check_case_id(&self.case_id)?;
         if Method::parse(&self.method).is_none() {
             return Err(Error::invalid("/solver/method", "expected ros2w or rk4"));
         }

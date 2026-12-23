@@ -43,16 +43,8 @@ impl Manifest {
     }
 }
 
-fn good_name(id: &str) -> bool {
-    (1..=64).contains(&id.len())
-        && id.as_bytes()[0].is_ascii_lowercase()
-        && id
-            .bytes()
-            .all(|v| v.is_ascii_lowercase() || v.is_ascii_digit() || v == b'-')
-}
-
 fn path_for(root: &Path, id: &str) -> Result<PathBuf> {
-    if !good_name(id) || !(id.starts_with("run-") || id.starts_with("req-")) {
+    if !request::is_name(id, 64) || !(id.starts_with("run-") || id.starts_with("req-")) {
         return Err(Error::invalid("/run_id", "expected a run ID, not a path"));
     }
     Ok(root.join(id))

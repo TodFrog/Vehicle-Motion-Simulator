@@ -88,7 +88,7 @@ fn request_schema(model: &str) -> Result<&'static str> {
         return Ok(vms::SCHEMA);
     }
     models::find(model).map(|m| m.schema).ok_or_else(|| {
-        let names = models::ALL.each_ref().map(|m| m.name);
+        let names = models::names();
         let (last, others) = names.split_last().expect("at least one version");
         Error::new(
             2,

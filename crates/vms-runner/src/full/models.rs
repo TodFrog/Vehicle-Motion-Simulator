@@ -73,6 +73,10 @@ pub static ALL: [Model; 5] = [
 /// Application versions whose stored runs can be read, oldest first.
 const RELEASES: [&str; 5] = ["0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.6.0"];
 
+pub fn names() -> Vec<&'static str> {
+    ALL.iter().map(|model| model.name).collect()
+}
+
 pub fn find(name: &str) -> Option<&'static Model> {
     ALL.iter().find(|model| model.name == name)
 }

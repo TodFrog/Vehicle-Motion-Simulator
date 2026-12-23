@@ -1,4 +1,5 @@
 use super::*;
+use crate::request::{self, Compute, Model};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vms_engine::Params;
@@ -18,18 +19,6 @@ pub(crate) struct Case {
     pub road: Road,
     pub solver: Solver,
     compute: Compute,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Model {
-    id: String,
-    version: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Compute {
-    backend: String,
-    precision: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -101,55 +90,16 @@ impl Plan {
     }
 }
 pub(crate) fn parse(bytes: &[u8]) -> Result<Case> {
-    if bytes.len() as u64 > INPUT_LIMIT {
-        return Err(Error::invalid("/", "case too large"));
-    }
-    request::decode(bytes)
+    request::read(bytes, INPUT_LIMIT)
 }
 
 pub fn plan(bytes: &[u8], import: Option<&Import>) -> Result<Plan> {
     let case = parse(bytes)?;
-    if case.schema_version != "1.0" {
-        return Err(Error::invalid("/schema_version", "expected 1.0"));
-    }
-    if !case
-        .case_id
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_lowercase)
-        || case.case_id.len() > 48
-        || !case
-            .case_id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    {
-        return Err(Error::invalid("/case_id", "use [a-z][a-z0-9-]{0,47}"));
-    }
-    if case.model.id != "quarter-car-2" || case.model.version != "0.1.0" {
-        return Err(Error::new(
-            2,
-            "UNSUPPORTED_MODEL",
-            "validate",
-            format!("supported: {MODEL}"),
-        )
-        .at("/model"));
-    }
-    match (
-        case.compute.backend.as_str(),
-        case.compute.precision.as_str(),
-    ) {
-        ("cpu", "f64") | ("auto", "auto") => {}
-        ("gpu", "f32") => {
-            return Err(Error::new(
-                4,
-                "BACKEND_UNAVAILABLE",
-                "plan",
-                "no qualified GPU backend in this build",
-            )
-            .at("/compute"));
-        }
-        _ => return Err(Error::invalid("/compute", "expected cpu/f64 or auto/auto")),
-    }
+    request::check_format(&case.schema_version)?;
+    request::check_case_id(&case.case_id)?;
+    case.model.check(&[MODEL])?;
+    case.compute
+        .check("no qualified GPU backend in this build")?;
     let solver = &case.solver;
     if solver.method != "rk4" {
         return Err(Error::invalid("/solver/method", "expected rk4"));
