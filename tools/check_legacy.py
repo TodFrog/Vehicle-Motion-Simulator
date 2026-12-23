@@ -1,4 +1,4 @@
-"""Check real 0.2 through 0.4 full-car artifacts against a 0.5 release, entirely offline.
+"""Check real 0.2 through 0.5 full-car artifacts against a 0.6 release, entirely offline.
 
 Run python -B tools/check_legacy.py. Use --skip-desktop for headless CI.
 Each producer writes to a disposable directory under target. Original kits
@@ -117,6 +117,7 @@ def main():
     parser.add_argument("--v02", type=Path, default=ROOT / "dist/VMS-0.2.0-win64/vms.exe")
     parser.add_argument("--v03", type=Path, default=ROOT / "dist/VMS-0.3.0-win64/vms.exe")
     parser.add_argument("--v04", type=Path, default=ROOT / "dist/VMS-0.4.0-win64/vms.exe")
+    parser.add_argument("--v05", type=Path, default=ROOT / "dist/VMS-0.5.0-win64/vms.exe")
     parser.add_argument("--cli", type=Path, default=ROOT / "target/release/vms.exe")
     parser.add_argument("--desktop", type=Path, default=ROOT / "target/release/VMS-Desktop.exe")
     parser.add_argument("--skip-desktop", action="store_true")
@@ -126,7 +127,8 @@ def main():
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "target", prefix="legacy-") as temp:
         root = Path(temp)
-        for binary, version in [(cli, "0.5.0"), (desktop, "0.5.0"), (args.v04.resolve(), "0.4.0"),
+        for binary, version in [(cli, "0.6.0"), (desktop, "0.6.0"), (args.v05.resolve(), "0.5.0"),
+                                (args.v04.resolve(), "0.4.0"),
                                 (args.v02.resolve(), "0.2.0"), (args.v03.resolve(), "0.3.0")]:
             if binary:
                 require(invoke(root, binary, "--version").decode().split()[-1] == version,
@@ -138,10 +140,28 @@ def main():
             ("0.4.0", args.v04, "bump", 72),
             ("0.4.0", args.v04, "advanced", 80),
             ("0.4.0", args.v04, "driving", 80),
+            ("0.5.0", args.v05, "bump", 72),
+            ("0.5.0", args.v05, "advanced", 80),
+            ("0.5.0", args.v05, "driving", 80),
+            ("0.5.0", args.v05, "aero", 80),
         ]:
             report = check(root / f"{version}-{example}", version, producer.resolve(),
                            cli, desktop, example, width)
             print(json.dumps(report), flush=True)
+        source = ROOT / "examples/lab/follow.json"
+        saved = json.loads(invoke(root, args.v05.resolve(), "lab", source))
+        directory = root / saved["run_dir"]
+        current = json.loads(invoke(root, cli, "lab", directory, "--check"))
+        require(current["status"] == "intact", "0.5 lab integrity failed")
+        if desktop:
+            capture(root, desktop, directory.name, "old-lab")
+        fresh = json.loads(invoke(root, cli, "lab", source, "--runs-dir", "new"))
+        require(saved["stats"] == fresh["stats"], "Lab metrics changed")
+        for name in ("signals.csv", "frames.jsonl", "session.json"):
+            require((directory / name).read_bytes() == (root / fresh["run_dir"] / name).read_bytes(),
+                    f"0.5 lab replay changed {name}")
+        print(json.dumps({"version": "0.5.0", "example": "lab/follow", "desktop": bool(desktop),
+                          "fresh_csv_identical": True, "frames_identical": True}), flush=True)
 
 
 if __name__ == "__main__":

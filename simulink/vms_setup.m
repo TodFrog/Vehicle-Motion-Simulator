@@ -11,7 +11,7 @@ modelFile = fullfile(here,[model '.slx']);
 if isfile(fullfile(here, 'bin', ['vms_vehicle_sfun.' mexext]))
     mexDir = fullfile(here,'bin');
 else
-    mexDir = fullfile(root,'target','vms05-mex');
+    mexDir = fullfile(root,'target','vms06-mex');
 end
 mexFile = fullfile(mexDir,['vms_vehicle_sfun.' mexext]);
 assert(ispc && isfile(mexFile),'VMS:MissingMex', ...

@@ -105,7 +105,8 @@ class FitDamper(unittest.TestCase):
         """A catalog case, written by the program itself."""
         path = self.dir / name
         report = fd.call([fd.program(None, "vms", "vms"), "create", *options, "--out", path, "--json"])
-        self.assertEqual(report["model"], "full-car-14@1.2.0")
+        expected = "full-car-14@1.4.0" if "ioniq5" in options else "full-car-14@1.2.0"
+        self.assertEqual(report["model"], expected)
         return path
 
     def assert_only_the_damper_changed(self, template, axle, model="full-car-14@1.2.0"):
@@ -137,6 +138,11 @@ class FitDamper(unittest.TestCase):
         aero = fd.ROOT / "examples/full/aero.json"
         front = self.assert_only_the_damper_changed(aero, "front", "full-car-14@1.3.0")
         self.assert_only_the_damper_changed(front, "rear", "full-car-14@1.3.0")
+
+    def test_reference_case_keeps_variant_and_drag(self):
+        path = self.created("reference.json", "--scenario", "lane-double", "--vehicle", "ioniq5")
+        front = self.assert_only_the_damper_changed(path, "front", "full-car-14@1.4.0")
+        self.assert_only_the_damper_changed(front, "rear", "full-car-14@1.4.0")
 
     def test_catalog_cases_keep_design_scenario_and_edits(self):
         # Steering, a road profile, and different grip on the two sides.
@@ -202,7 +208,7 @@ class FitDamper(unittest.TestCase):
             self.rejected("motion-ratio", motion_ratio=ratio)
         self.rejected("axle", axle="left")
         self.rejected("full-car-14@1.1.0", template=fd.ROOT / "examples/full/bump.json")
-        for version in ("1.0.0", "1.4.0"):
+        for version in ("1.0.0", "1.5.0"):
             case = json.loads(DRIVING.read_text(encoding="utf-8"))
             case["model"]["version"] = version
             other = self.dir / "other.json"

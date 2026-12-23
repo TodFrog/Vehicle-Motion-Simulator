@@ -28,7 +28,7 @@ def measure(exe, case, source, name, count, axes, budget, model):
     row.update(comparison=cmp, grid_hash=data["grid_hash"], profile=data.get("profile"),
                expanded_axes=data["axes"], warnings=cmp.get("refinement_warnings", []))
     require(data["status"] == "completed" and data["model"] == model
-            and data["app_version"] == "0.5.0" and data["count"] == cmp["cases"] == count
+            and data["app_version"] == "0.6.0" and data["count"] == cmp["cases"] == count
             and data["steps_per_case"] == cmp["steps_per_case"] == steps
             and data["step_us"] == cmp["step_us"] == step, "wrong grid")
     for backend in ("cpu", "gpu"):
@@ -131,7 +131,7 @@ def main():
     parser.add_argument("--replace", action="store_true")
     options = parser.parse_args()
     exe = options.exe.resolve()
-    out = options.out or ROOT/f"docs/benchmarks/{options.suite}-0.5.0.json"
+    out = options.out or ROOT/f"docs/benchmarks/{options.suite}-0.6.0.json"
     require(options.replace or not out.exists(), "report exists, use --replace to refresh")
     aero = options.suite == "aero"
     model = "full-car-14@1.3.0" if aero else MODEL
@@ -142,7 +142,7 @@ def main():
                   tolerance="vms-compute Deviation::within_limits, max_scaled_error <= 1 over all cases and passes. Refinement warnings tracked separately.",
                   exe_sha256=sha256(exe.read_bytes()).hexdigest(),
                   version=cli(exe, "version")[0]["app_version"], devices=cli(exe, "devices")[0])
-    require(report["version"] == "0.5.0", "wrong VMS version")
+    require(report["version"] == "0.6.0", "wrong VMS version")
     for item in grids(exe, aero):
         row = measure(exe, *item, options.budget, model)
         if aero:

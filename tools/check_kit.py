@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from package_windows import (ADVANCED_BENCHMARK, AERO_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
-                             DRIVING_BENCHMARK, check_driving_benchmark,
+                             DRIVING_BENCHMARK, REFERENCE_BENCHMARK, check_driving_benchmark,
                              MEX_MEMBER, MODEL_MEMBER, PYTHON_FILES, SIMULINK_BENCHMARK, VERSION,
                              check_aero_benchmark, check_benchmark, check_example_receipts, check_pe,
                              check_simulink_benchmark, require)
@@ -263,6 +263,7 @@ def smoke_fit(root, invoke):
 def smoke_catalog(root, invoke):
     catalog = invoke("catalog")
     check_driving_benchmark((root / DRIVING_BENCHMARK).read_bytes(), catalog)
+    check_driving_benchmark((root / REFERENCE_BENCHMARK).read_bytes(), catalog, reference=True)
     require(catalog["kind"] == "catalog" and catalog["model"] == DRIVING_MODEL
             and catalog["data_origin"] == "synthetic", "Invalid catalog identity")
     for name, count in (("vehicles", 6), ("scenarios", 50)):
@@ -410,6 +411,31 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
     report["catalog"] = smoke_catalog(root, invoke)
     report["aero"] = smoke_aero(root, invoke)
     report["lab"] = smoke_lab(root, invoke, command)
+    layouts = {row["id"]: row["sensors"] for row in invoke("sensors", "list")["layouts"]}
+    require(all(layouts.get(name) == count for name, count in {
+        "tesla-model-3-current": 7, "tesla-model-3-current-bumper": 8, "tesla-model-3": 8,
+        "hyundai-ioniq-5-drive": 6, "hyundai-ioniq-5-around": 10, "hyundai-ioniq-5-parking": 12
+    }.items()), "Missing documented sensor layout")
+    junction = "examples/lab/junction.json"
+    map_file = "examples/lab/junction.map.json"
+    road = invoke("map", "inspect", map_file)["summary"]
+    require(road["roads"] == 2 and road["obstacles"] == 2, "Wrong junction geometry")
+    invoke("create", "--scenario", "cruise-flat", "--vehicle", "ioniq5", "--speed-kmh", "36",
+           "--duration-s", "16", "--out", "reference-car.json")
+    generated = invoke("lab-init", "reference-car.json", "--layout", "hyundai-ioniq-5-drive",
+                       "--map", map_file, "--route", "main")
+    require(generated == json.loads((root / junction).read_bytes()), "Junction does not reproduce from its map")
+    moved = invoke("sensors", "edit", junction, "front-radar", "--y", "0.12")
+    generated["lab"]["world"]["sensors"][0]["position_m"][1] = 0.12
+    require(moved == generated, "Moving a sensor changed unrelated inputs")
+    experiment = invoke("lab", junction)
+    stats = experiment["stats"]
+    require(experiment["status"] == "succeeded" and stats["first_obstacle_id"] == "barrier-1"
+            and stats["detections"] > 0 and 0 < stats["first_obstacle_overlap_us"] < 16_000_000
+            and 0 < stats["max_abs_offset_m"] < 0.5
+            and invoke("lab", experiment["run_dir"], "--check")["status"] == "intact",
+            "Map, obstacle or sensor tracking failed")
+    report["junction"] = {"map": road, "layouts": layouts, "moved_sensor": True, "stats": stats}
     report["python"] = smoke_python(root)
     if use_fit:
         report["fit"] = smoke_fit(root, invoke)
@@ -429,6 +455,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
         ("full", "examples/full/bump.json", "full-car-14@1.0.0", 72, 2401, "full-summary.json"),
         ("advanced", "examples/full/advanced.json", "full-car-14@1.1.0", 80, 4801, None),
         ("driving", DRIVING_EXAMPLE, DRIVING_MODEL, 80, 2401, None),
+        ("reference", "examples/full/ioniq5.json", "full-car-14@1.4.0", 80, 9001, None),
     )
     for case, example, model, columns, expected, sample_summary in fixtures:
         run = invoke("run", example)
@@ -447,7 +474,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
             rows = csv.reader(data)
             header = next(rows)
             require(len(header) == len(set(header)) == columns and header[0] == "time_s", f"Invalid {case} header")
-            if case in ("advanced", "driving"):
+            if case in ("advanced", "driving", "reference"):
                 require(header[-8:] == [f"{wheel}_tire_u{axis}_m" for axis in ("x", "y")
                                         for wheel in ("fl", "fr", "rl", "rr")], "Unexpected tire state columns")
             samples = 0
@@ -534,6 +561,8 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
         exercise_sweep("advanced_" + backend, template,
                        ("/speed_kmh=36,54", "/vehicle/suspension/0/spring_n_per_m=26000,36000",
                         "/vehicle/tire/1/stiffness_y=12,18"), 8, backend)
+        exercise_sweep("reference_" + backend, "examples/full/ioniq5.json",
+                       ("/speed_kmh=60,80,90",), 3, backend)
         exercise_sweep("driving_" + backend, DRIVING_EXAMPLE,
                        ("/vehicle/damping_scale=0.85,1,1.15",), 3, backend)
 
@@ -596,6 +625,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
         report["lab_replays"] = {
             "follow": compare_lab("follow", LAB_EXAMPLE, "world"),
             "brake": compare_lab("brake", "my-lab.json", "computer"),
+            "junction": compare_lab("junction", junction, "map"),
         }
 
         # Run both binaries independently. The GUI may use a different build profile.
@@ -614,9 +644,18 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
             return {"run_id": gui_id, "samples": new["samples"], "signals_sha256": new["signals_sha256"],
                     "matches_cli": True, "frame": frame}
 
+        before = set((root / "runs").glob("*/manifest.json"))
+        report["setup_views"] = {
+            panel: capture_desktop(root / f"editor-{panel}.png", "--staged", "--panel", panel,
+                                   "--case", junction, "--width", "1060", "--height", "680")
+            for panel in ["map-editor", "sensor-editor", "garage"]
+        }
+        require(before == set((root / "runs").glob("*/manifest.json"))
+                and len({view["sha256"] for view in report["setup_views"].values()}) == 3,
+                "Setup editors produced a run or displayed the same screen")
         report["desktop_runs"] = {}
         for key, source in [("catalog", "created-electric-suv.json"), ("advanced", template),
-                            ("driving", DRIVING_EXAMPLE)]:
+                            ("driving", DRIVING_EXAMPLE), ("reference", "examples/full/ioniq5.json")]:
             report["desktop_runs"][key] = compare_run(key, report[key]["run_id"], "--case", source)
 
         if all_scenarios:
@@ -636,6 +675,14 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
                 require(sample["plan_hash"] == c["case_hash"] and sample["summary"]["design"] == d,
                         f"Packaged CLI does not match driving trial {index}")
             report["driving_plans_checked"] = len(audit["comparisons"])
+            reference = json.loads((root / REFERENCE_BENCHMARK).read_bytes())
+            for index, row in enumerate(reference["comparisons"]):
+                c = row["case"]
+                sample = invoke("create", "--scenario", c["scenario"], "--vehicle", "ioniq5",
+                                "--out", f"reference-case-{index}.json")
+                require(sample["plan_hash"] == c["case_hash"] and sample["summary"]["design"] == c["design"],
+                        f"Packaged CLI does not match reference trial {index}")
+            report["reference_plans_checked"] = len(reference["comparisons"])
             report["desktop_scenarios"] = {}
             for i, case in enumerate(library["scenarios"]):
                 scenario = case["id"]

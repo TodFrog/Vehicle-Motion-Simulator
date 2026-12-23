@@ -16,12 +16,13 @@ CLI = ROOT / "target/release/vms.exe"
 DESKTOP = ROOT / "target/release/VMS-Desktop.exe"
 COMPONENTS = ROOT / "target/release/examples/bench.exe"
 COMPONENTS_MEMBER = "vms-components.exe"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 KIT_NAME = f"VMS-{VERSION}-win64.zip"
 FMU_NAME = f"vms-quarter-{VERSION}-win64.fmu"
 ADVANCED_BENCHMARK = f"docs/benchmarks/advanced-{VERSION}.json"
 AERO_BENCHMARK = f"docs/benchmarks/aero-{VERSION}.json"
 DRIVING_BENCHMARK = f"docs/benchmarks/driving-{VERSION}.json"
+REFERENCE_BENCHMARK = f"docs/benchmarks/reference-{VERSION}.json"
 SIMULINK_BENCHMARK = f"docs/benchmarks/simulink-{VERSION}.json"
 MEX_NAME = "vms_vehicle_sfun.mexw64"
 MEX_MEMBER = "simulink/bin/" + MEX_NAME
@@ -37,10 +38,12 @@ DOCS = ("README.md", "LICENSE", "docs/pilot.md", "docs/workbench.md", "docs/comp
         "docs/benchmarks/advanced-0.3.0.json",
         "docs/advanced.md", "docs/components.md", "docs/lateral.md", "docs/slip.md", "docs/tire-fit.md",
         "docs/benchmarks/slip-0.3.0.json", SIMULINK_BENCHMARK, "tools/fit_tire.py",
-        DRIVING_BENCHMARK, "docs/catalog-cli.md", "docs/scenarios.md", "docs/design-sources.md",
+        DRIVING_BENCHMARK, REFERENCE_BENCHMARK, "docs/catalog-cli.md", "docs/scenarios.md", "docs/design-sources.md",
         "docs/garage.md", "docs/vehicle-rights.md", "docs/lab-session.md", "docs/lab-cli.md",
         "docs/virtual-sensors.md", "docs/wheel.md", "docs/controller.md", "docs/external-simulation.md",
-        "docs/form-performance.md", "docs/studio05.md",
+        "docs/form-performance.md", "docs/studio05.md", "docs/studio06.md", "docs/ioniq5.md",
+        "docs/preview/workbench06.png", "docs/preview/map06.png", "docs/preview/sensors06.png",
+        "docs/map-format.md", "docs/map-editor.md", "docs/map-cli.md", "docs/sensor-layouts.md", "docs/sensor-cli.md",
         "docs/preview/workbench05.png", "docs/preview/lab05.png",
         "docs/preview/vehicles.png", "docs/preview/scenarios.png",
         "crates/vms-vehicle/CATALOG.md", "crates/vms-vehicle/WAVES.md",
@@ -62,8 +65,9 @@ EXAMPLES = {
     "full": ("bump.json", "left.json", "right.json", "steer.json", "brake.json", "request.schema.json",
              "advanced.json", "lateral.json", "rig.json", "contact.json", "rough.json",
              "advanced.schema.json", "tracks.csv", "slip.json", "tire-test.csv",
-             "driving.json", "driving.schema.json", "aero.json", "aero.schema.json"),
-    "lab": ("follow.json",),
+             "driving.json", "driving.schema.json", "aero.json", "aero.schema.json",
+             "ioniq5.json", "reference.schema.json"),
+    "lab": ("follow.json", "junction.json", "junction.map.json"),
 }
 # Package only these source files and synthetic fixtures. In particular, do not
 # walk tools/python for caches, generated runs or user recordings.
@@ -121,7 +125,7 @@ def check_aero_benchmark(data, cli_sha256):
                 f"Invalid aerodynamics check for {row['case']}")
 
 
-def check_driving_benchmark(data, catalog):
+def check_driving_benchmark(data, catalog, *, reference=False):
     """Check the full Cartesian product, rejecting prefix-only or repeated rows."""
     report = json.loads(data)
     summary = report["summary"]
@@ -135,11 +139,18 @@ def check_driving_benchmark(data, catalog):
         stock[vehicle["id"]] = dict(kind=vehicle["id"], power=spec["power"], driven=spec["drive"],
                                     ride=spec["ride"], linkage=[spec["front_suspension"], spec["rear_suspension"]])
     designs = {key(d) for d in stock.values()} | {key(dict(stock["sedan"], power="electric", driven="all"))}
-    expected = {(name, key(d)) for name in tests for d in fleet}
-    require(summary["version"] == VERSION and summary["model"] == catalog["model"]
+    model = catalog["model"]
+    if reference:
+        car = next(r for r in catalog["references"] if r["id"] == "ioniq5")
+        model = car["model"]
+        require(model == "full-car-14@1.4.0" and car["variant"] == "ioniq5-kr-lr-rwd-19-v1"
+                and car["aero_default"] == "on", "Unexpected reference vehicle contract")
+        designs = {key(dict(stock["suv"], power="electric", driven="rear", variant=car["variant"]))}
+    expected = {(name, design) for name in tests for design in designs}
+    require(summary["version"] == VERSION and summary["model"] == model
             and summary["catalog"] == catalog["catalog"] and summary["passed_within_scope"]
-            and len(tests) == 50 and len(fleet) == 7 and len(expected) == 350
-            and designs == {key(d) for d in fleet} and len(report["comparisons"]) == 350
+            and len(tests) == 50 and len(fleet) == len(designs) == (1 if reference else 7)
+            and designs == {key(d) for d in fleet} and len(report["comparisons"]) == len(expected)
             and summary["errors"] == summary["warning_rows"] == summary["gpu_prefix"] == 0
             and summary["reference"] == "CPU f64" and summary["candidate"] == "GPU f32"
             and summary["requested"] == summary["cpu_full"] == summary["gpu_full"] == len(expected)
@@ -187,7 +198,7 @@ def check_example_receipts(advanced, simulink, checksums):
     grids, replays = json.loads(advanced)["results"], json.loads(simulink)["replay"]
     expected = {"advanced", "rough", "contact", "lateral", "slip"}
     require({row["case"] for row in grids} >= expected, "Missing full-car example in benchmark")
-    require({r["labels"] for r in replays} >= expected | {"bump", "rig", "rk4", "driving", "aero"},
+    require({r["labels"] for r in replays} >= expected | {"bump", "rig", "rk4", "driving", "aero", "ioniq5"},
             "Missing full-car example in Simulink replay")
     pairs = [(r["case"], r["source_sha256"]) for r in grids]
     # verify_vms creates its shortened RK4 input in a temporary directory.
@@ -277,7 +288,7 @@ def main():
     parser.add_argument("--compact", action="store_true",
                         help="package the desktop built with cargo --profile compact")
     parser.add_argument("--fmu", type=Path, default=DIST / FMU_NAME)
-    parser.add_argument("--mex", type=Path, default=ROOT / "target/vms05-mex" / MEX_NAME)
+    parser.add_argument("--mex", type=Path, default=ROOT / "target/vms06-mex" / MEX_NAME)
     parser.add_argument("--advanced-report", type=Path, default=ROOT / ADVANCED_BENCHMARK,
                         help="GPU/CPU benchmark for this build")
     parser.add_argument("--aero-report", type=Path, default=ROOT / AERO_BENCHMARK,
@@ -286,6 +297,8 @@ def main():
                         help="Simulink replay for this CLI, MEX and model")
     parser.add_argument("--driving-report", type=Path, default=ROOT / DRIVING_BENCHMARK,
                         help="Complete CPU and hardware GPU comparison for the catalog")
+    parser.add_argument("--reference-report", type=Path, default=ROOT / REFERENCE_BENCHMARK,
+                        help="Complete CPU and hardware GPU comparison for the IONIQ 5 example")
     parser.add_argument("--notice-dir", type=Path, default=ROOT / "target/vms-notices",
                         help="verified originals in <crate>-v<version>/ with upstream URLs in SOURCE.txt")
     args = parser.parse_args()
@@ -293,16 +306,17 @@ def main():
     files = {"START_HERE.md": (
         f"# Vehicle Motion Simulator {VERSION} | Windows x64\n\n"
         "1. 쓰기 가능한 폴더에 압축을 모두 풀고 **VMS-Desktop.exe**를 실행하세요.\n"
-        "2. 오른쪽 차량 그림을 눌러 차종을 고르세요. 승차감에서 부드럽게, 균형, 탄탄하게 중 하나를 선택하세요.\n"
+        "2. 차량 그림 또는 상단 내 차량 보관함(Ctrl+G)에서 차를 선택하세요. 아이오닉 5 예시와 차종별 보관함이 있습니다.\n"
         "3. 왼쪽 전체 시나리오에서 50개 시험을 찾을 수 있습니다. 속도, 시간, 계산 간격은 유지됩니다. "
         "시험이 일찍 끝나면 오른쪽의 권장 조건 적용 또는 시간 연장을 누르세요.\n"
-        "4. 스페이스바로 재생하고 F5로 결과를 기록하세요. 아래 비교 탭에서 기준을 저장한 뒤 승차감을 바꿔보세요. "
+        "4. F5로 처음부터 계산해 기록하고 스페이스바로 재생하세요. 아래 비교 탭에서 기준을 저장한 뒤 승차감을 바꿔 보세요. "
         "평소에는 빠른 계산을 쓰고 수치 차이를 확인할 때만 정밀 비교를 선택하세요.\n"
         "5. 여러 조건 비교에서는 GPU로 속도와 감쇠 조건을 함께 살펴볼 수 있습니다. "
         "배치 결과의 열기로 관심 있는 조건을 CPU에서 다시 계산하세요.\n"
         "6. 주행 환경에서 센서 개수와 앞차 상황을 선택하세요. 영상 확대는 F11, 복귀는 Esc입니다. "
         "[주행 환경과 장치 사용법](docs/studio05.md)에 센서, 차량 컴퓨터와 핸들 설정을 정리했습니다.\n"
-        "7. 앞차 시험을 바로 해 보려면 `examples/lab/follow.json`을 열거나 "
+        "7. [지도와 장애물, 센서 위치 편집](docs/studio06.md)을 체험하려면 `examples/lab/junction.json`을 열고 F5를 누르세요. 이번 예제는 충돌 반력 없이 차체와 장애물의 겹침을 표시합니다.\n"
+        "8. 앞차 시험을 바로 해 보려면 `examples/lab/follow.json`을 열거나 "
         "`.\\vms.exe lab examples/lab/follow.json --json`을 실행하세요.\n\n"
         "터미널에서는 이 폴더의 PowerShell에서 "
         "`.\\vms.exe catalog --json`으로 시험을 찾고 "
@@ -330,7 +344,8 @@ def main():
     check_pe(mex, MEX_MEMBER)
     files[MEX_MEMBER] = mex
     receipts = {ADVANCED_BENCHMARK: args.advanced_report, SIMULINK_BENCHMARK: args.simulink_report,
-                DRIVING_BENCHMARK: args.driving_report, AERO_BENCHMARK: args.aero_report}
+                DRIVING_BENCHMARK: args.driving_report, AERO_BENCHMARK: args.aero_report,
+                REFERENCE_BENCHMARK: args.reference_report}
     for name in DOCS:
         files[name] = receipts.get(name, ROOT / name).read_bytes()
     for name in PYTHON_FILES:
@@ -361,7 +376,9 @@ def main():
             return json.loads(check_output([CLI, *parts, "--json"], cwd=work, timeout=30))
 
         require(invoke("version")["app_version"] == VERSION, f"Expected VMS {VERSION} CLI")
-        check_driving_benchmark(files[DRIVING_BENCHMARK], invoke("catalog"))
+        catalog = invoke("catalog")
+        check_driving_benchmark(files[DRIVING_BENCHMARK], catalog)
+        check_driving_benchmark(files[REFERENCE_BENCHMARK], catalog, reference=True)
         for rev in ("1.4", "1.6"):
             name = f"quarter-{rev}.xodr"
             reply = invoke("export-road", case, "--revision", rev, "--out", name)

@@ -24,7 +24,7 @@ restore = onCleanup(@() finish(loaded,oldPath));
 model = vms_setup(false);
 assert(strcmp(get_param(model,'Dirty'),'off'),'VMS:EditedModel', ...
     'Use a saved copy of the unmodified model to verify the kit.')
-labels = ["bump";"advanced";"rig";"rough";"lateral";"slip";"contact";"driving";"aero";"rk4"];
+labels = ["bump";"advanced";"rig";"rough";"lateral";"slip";"contact";"driving";"aero";"ioniq5";"rk4"];
 rows = zeros(numel(labels),1);
 signals = rows;
 errorScaled = rows;
@@ -90,7 +90,7 @@ report.aero = checkAero(fullfile(cases,'aero.json'),scratch);
 assert(code==0,'Reading the CLI version failed.')
 info = jsondecode(text);
 report.version = info.app_version;
-assert(strcmp(report.version,'0.5.0'),'VMS:Version','Expected the 0.5.0 CLI.')
+assert(strcmp(report.version,'0.6.0'),'VMS:Version','Expected the 0.6.0 CLI.')
 report.exe_sha256 = digest(exe);
 assert(strcmp(cliDigest,report.exe_sha256),'VMS:ChangedCLI','CLI changed during the comparison.')
 report.mex_sha256 = digest(which('vms_vehicle_sfun'));
