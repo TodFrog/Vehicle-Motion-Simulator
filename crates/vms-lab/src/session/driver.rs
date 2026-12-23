@@ -1,4 +1,5 @@
 use super::DRIVER_LIMIT;
+use crate::control::driver::{Wrong, check_rows};
 use crate::experiment::{Driver, MAX_DRIVER_SAMPLES, Pedals};
 use std::path::Path;
 
@@ -8,30 +9,16 @@ fn validate(samples: &[Pedals]) -> Result<(), String> {
     if !(2..=MAX_DRIVER_SAMPLES).contains(&samples.len()) {
         return Err(format!("driver CSV requires 2..={MAX_DRIVER_SAMPLES} rows"));
     }
-    for (i, s) in samples.iter().enumerate() {
-        if !s.time_s.is_finite()
-            || (i == 0 && s.time_s != 0.)
-            || (i > 0 && s.time_s <= samples[i - 1].time_s)
-        {
-            return Err(format!(
-                "driver CSV row {}: time_s must start at 0 and increase strictly",
-                i + 2
-            ));
+    // The first row of the file holds the names.
+    check_rows(samples).map_err(|(i, wrong)| match wrong {
+        Wrong::Time => format!(
+            "driver CSV row {}: time_s must start at 0 and increase strictly",
+            i + 2
+        ),
+        Wrong::Share { name, low } => {
+            format!("driver CSV row {}: {name} must be in [{low},1]", i + 2)
         }
-        for (name, x, min) in [
-            ("steering", s.steering, -1.),
-            ("throttle", s.throttle, 0.),
-            ("brake", s.brake, 0.),
-        ] {
-            if !(min..=1.).contains(&x) {
-                return Err(format!(
-                    "driver CSV row {}: {name} must be in [{min},1]",
-                    i + 2
-                ));
-            }
-        }
-    }
-    Ok(())
+    })
 }
 
 /// Numeric CSV only. Quoted, blank, extra and missing cells are errors.

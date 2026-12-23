@@ -38,7 +38,7 @@ pub struct Lab {
 }
 
 // An explicitly configured but missing input is not a request for the base case.
-fn provided<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn provided<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)

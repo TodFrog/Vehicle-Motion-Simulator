@@ -36,6 +36,36 @@ impl Default for Driver {
     }
 }
 
+/// What a recorded row does not fulfil.
+pub(crate) enum Wrong {
+    /// The first time is not zero, or a later one does not increase.
+    Time,
+    /// This value is not between `low` and 1.
+    Share { name: &'static str, low: f64 },
+}
+
+/// The error holds the index of the first wrong row.
+pub(crate) fn check_rows(rows: &[Pedals]) -> Result<(), (usize, Wrong)> {
+    let mut previous = -1.;
+    for (i, row) in rows.iter().enumerate() {
+        let time = row.time_s;
+        if !time.is_finite() || (i == 0 && time != 0.) || time <= previous {
+            return Err((i, Wrong::Time));
+        }
+        previous = time;
+        for (name, share, low) in [
+            ("steering", row.steering, -1.),
+            ("throttle", row.throttle, 0.),
+            ("brake", row.brake, 0.),
+        ] {
+            if !(low..=1.).contains(&share) {
+                return Err((i, Wrong::Share { name, low }));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Driver {
     pub(crate) fn check(&self, case: &Case) -> Result<(), String> {
         if !(2..=MAX_DRIVER_SAMPLES).contains(&self.samples.len()) {
@@ -55,25 +85,16 @@ impl Driver {
         if !(0.0..=1.).contains(&self.rear_brake_ratio) {
             return Err("driver/rear_brake_ratio must be in [0,1]".into());
         }
-        let mut previous = -1.;
-        for (i, s) in self.samples.iter().enumerate() {
-            if !s.time_s.is_finite() || (i == 0 && s.time_s != 0.) || s.time_s <= previous {
-                return Err(format!(
-                    "driver/samples/{i}/time_s must start at zero and increase strictly"
-                ));
+        check_rows(&self.samples).map_err(|(i, wrong)| match wrong {
+            Wrong::Time => {
+                format!("driver/samples/{i}/time_s must start at zero and increase strictly")
             }
-            previous = s.time_s;
-            for (name, x, low) in [
-                ("steering", s.steering, -1.),
-                ("throttle", s.throttle, 0.),
-                ("brake", s.brake, 0.),
-            ] {
-                if !(low..=1.).contains(&x) {
-                    return Err(format!("driver/samples/{i}/{name} must be in [{low},1]"));
-                }
+            Wrong::Share { name, low } => {
+                format!("driver/samples/{i}/{name} must be in [{low},1]")
             }
-        }
-        if previous < f64::from(case.duration_us) / 1e6 {
+        })?;
+        let end = self.samples[self.samples.len() - 1].time_s;
+        if end < f64::from(case.duration_us) / 1e6 {
             return Err(
                 "driver/samples ends before the last simulation tick; extrapolation is disabled"
                     .into(),

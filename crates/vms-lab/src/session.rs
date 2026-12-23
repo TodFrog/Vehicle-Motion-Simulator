@@ -1,5 +1,5 @@
 //! Self-contained local experiment inputs, independent of ordinary VMS run storage.
-use crate::experiment::Lab;
+use crate::experiment::{Lab, provided};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use vms_runner::full::{self, Case};
@@ -38,12 +38,8 @@ struct Input<'a> {
     case: &'a RawValue,
     #[serde(borrow)]
     lab: &'a RawValue,
-    #[serde(default, deserialize_with = "label")]
+    #[serde(default, deserialize_with = "provided")]
     vehicle_label: Option<String>,
-}
-
-fn label<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(d).map(Some)
 }
 
 impl Session {
