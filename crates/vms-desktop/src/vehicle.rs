@@ -3,7 +3,9 @@
 //! model.
 mod body;
 mod look;
+mod sedan;
 mod side_view;
+mod suv;
 
 pub use body::Body;
 use eframe::egui::{Color32, Painter, Pos2, Rect};
@@ -30,8 +32,8 @@ pub struct Vehicle {
 impl Vehicle {
     pub fn of(kind: VehicleKind) -> &'static Self {
         match kind {
-            VehicleKind::Sedan => &SEDAN,
-            VehicleKind::Suv => &SUV,
+            VehicleKind::Sedan => &sedan::SEDAN,
+            VehicleKind::Suv => &suv::SUV,
             VehicleKind::Hatchback => &HATCHBACK,
             VehicleKind::Sport => &SPORT,
             VehicleKind::Minivan => &MINIVAN,
@@ -66,22 +68,6 @@ impl Vehicle {
         kinds.into_iter().chain(references)
     }
 }
-
-static SEDAN: Vehicle = Vehicle {
-    size: VehicleKind::Sedan.size(),
-    color: Color32::from_rgb(174, 182, 193),
-    body: body::SEDAN,
-    side: side_view::SEDAN,
-    outline: OnceLock::new(),
-};
-
-static SUV: Vehicle = Vehicle {
-    size: VehicleKind::Suv.size(),
-    color: Color32::from_rgb(74, 130, 116),
-    body: body::SUV,
-    side: side_view::SUV,
-    outline: OnceLock::new(),
-};
 
 static HATCHBACK: Vehicle = Vehicle {
     size: VehicleKind::Hatchback.size(),

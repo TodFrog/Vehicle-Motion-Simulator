@@ -13,30 +13,30 @@ type Pane = [f32; 4];
 
 pub struct SideView {
     /// Closed outline from the lower front corner over the roof to the lower rear corner.
-    outline: Path,
+    pub outline: Path,
     /// Window line heights at the front axle and per metre towards the front.
-    belt: [f32; 2],
+    pub belt: [f32; 2],
     /// Distance between the roof edge and the windows.
-    frame: f32,
-    panes: &'static [Pane],
+    pub frame: f32,
+    pub panes: &'static [Pane],
     /// Door shut lines: x at the window line and lean.
-    doors: &'static [[f32; 2]],
-    handles: &'static [f32],
+    pub doors: &'static [[f32; 2]],
+    pub handles: &'static [f32],
     /// Height of the dark lower trim.
-    trim: f32,
-    head: &'static [(f32, f32)],
-    tail: &'static [(f32, f32)],
-    mirror: [f32; 2],
-    spokes: usize,
+    pub trim: f32,
+    pub head: &'static [(f32, f32)],
+    pub tail: &'static [(f32, f32)],
+    pub mirror: [f32; 2],
+    pub spokes: usize,
     /// Dark cladding around the wheel openings instead of a painted lip.
-    clad: bool,
-    roof: Roof,
-    wing: Option<Wing>,
-    bed: Option<BedSide>,
+    pub clad: bool,
+    pub roof: Roof,
+    pub wing: Option<Wing>,
+    pub bed: Option<BedSide>,
 }
 
 /// What stands on the roof.
-enum Roof {
+pub enum Roof {
     Plain,
     Rails,
     /// Line above the rear window.
@@ -44,117 +44,19 @@ enum Roof {
 }
 
 /// Rear wing on the boot.
-struct Wing {
-    stand: [(f32, f32); 4],
-    blade: [(f32, f32); 3],
+pub struct Wing {
+    pub stand: [(f32, f32); 4],
+    pub blade: [(f32, f32); 3],
 }
 
 /// Cargo bed of a high vehicle, which also gets side steps and bright bumpers.
-struct BedSide {
+pub struct BedSide {
     /// Upper end of the gap behind the cabin.
-    gap: (f32, f32),
+    pub gap: (f32, f32),
     /// Front end of the upper edge, and the height of its rear end.
-    rim: (f32, f32),
-    rim_rear: f32,
+    pub rim: (f32, f32),
+    pub rim_rear: f32,
 }
-
-pub(super) const SEDAN: SideView = SideView {
-    outline: &[
-        (0.62, 0.18, true),
-        (0.82, 0.21, false),
-        (0.90, 0.33, false),
-        (0.92, 0.48, false),
-        (0.89, 0.62, false),
-        (0.79, 0.73, false),
-        (0.50, 0.84, false),
-        (0.12, 0.915, false),
-        (-0.24, 0.965, false),
-        (-0.62, 1.19, false),
-        (-0.98, 1.365, false),
-        (-1.32, 1.435, false),
-        (-1.72, 1.45, false),
-        (-2.12, 1.42, false),
-        (-2.58, 1.30, false),
-        (-2.98, 1.145, false),
-        (-3.24, 1.075, false),
-        (-3.55, 1.06, false),
-        (-3.77, 1.045, true),
-        (-3.80, 0.90, false),
-        (-3.83, 0.70, false),
-        (-3.81, 0.48, false),
-        (-3.74, 0.31, false),
-        (-3.56, 0.24, true),
-    ],
-    belt: [0.935, -0.022],
-    frame: 0.052,
-    panes: &[
-        [-0.42, 0.0, -1.42, 0.10],
-        [-1.50, 0.10, -2.50, 0.10],
-        [-2.55, 0.10, -2.98, 1.1],
-    ],
-    doors: &[[-0.50, 0.06], [-1.46, 0.10], [-2.42, 0.20]],
-    handles: &[-1.24, -2.20],
-    trim: 0.255,
-    head: &[(0.885, 0.625), (0.80, 0.715), (0.52, 0.735), (0.60, 0.665)],
-    tail: &[
-        (-3.785, 0.955),
-        (-3.42, 0.925),
-        (-3.46, 0.865),
-        (-3.80, 0.865),
-    ],
-    mirror: [-0.60, 1.00],
-    spokes: 5,
-    clad: false,
-    roof: Roof::Plain,
-    wing: None,
-    bed: None,
-};
-
-pub(super) const SUV: SideView = SideView {
-    outline: &[
-        (0.62, 0.28, true),
-        (0.84, 0.32, false),
-        (0.91, 0.46, false),
-        (0.92, 0.66, false),
-        (0.90, 0.84, false),
-        (0.80, 0.97, false),
-        (0.50, 1.05, false),
-        (0.10, 1.09, false),
-        (-0.26, 1.125, false),
-        (-0.60, 1.36, false),
-        (-0.90, 1.55, false),
-        (-1.18, 1.635, false),
-        (-1.70, 1.675, false),
-        (-2.40, 1.67, false),
-        (-3.02, 1.635, false),
-        (-3.30, 1.595, true),
-        (-3.42, 1.42, false),
-        (-3.58, 1.14, false),
-        (-3.67, 1.02, false),
-        (-3.73, 0.82, false),
-        (-3.73, 0.60, false),
-        (-3.68, 0.42, false),
-        (-3.50, 0.35, true),
-    ],
-    belt: [1.045, -0.014],
-    frame: 0.085,
-    panes: &[
-        [-0.42, 0.0, -1.42, 0.06],
-        [-1.50, 0.06, -2.42, 0.04],
-        [-2.52, 0.04, -3.30, 0.42],
-    ],
-    doors: &[[-0.52, 0.05], [-1.46, 0.06], [-2.42, 0.10]],
-    handles: &[-1.24, -2.20],
-    trim: 0.44,
-    head: &[(0.895, 0.86), (0.81, 0.945), (0.55, 0.955), (0.62, 0.865)],
-    tail: &[(-3.60, 1.06), (-3.30, 1.045), (-3.34, 0.93), (-3.71, 0.92)],
-    mirror: [-0.62, 1.12],
-    spokes: 6,
-    clad: true,
-    roof: Roof::Rails,
-    wing: None,
-    bed: None,
-};
 
 pub(super) const HATCHBACK: SideView = SideView {
     outline: &[
