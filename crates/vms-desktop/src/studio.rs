@@ -1,15 +1,12 @@
 //! The built-in tests share a vehicle and a clock. Only local road and command
 //! edits follow a scenario. No selection is merged into a file or a replay.
 use crate::{
-    app::Workbench,
     args::Args,
     pages::{Open, Section},
-    results::Tab,
     signals::Signal,
-    work::{Request, SweepConfig},
+    work::SweepConfig,
     workspace::json_file,
 };
-use eframe::egui::Context;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -20,11 +17,11 @@ use vms_runner::{
     self as runner,
     full::{
         Case,
-        scenarios::{self, ALL, Scenario},
+        scenarios::{self, ALL},
     },
 };
 use vms_vehicle::{
-    Controls, Method, Params, Road, VehicleKind,
+    Controls, Params, Road, VehicleKind,
     catalog::{self, Design},
 };
 
@@ -138,7 +135,7 @@ pub struct Studio {
     pub profile_plot: bool,
     pub auto_preview: bool,
     edits: BTreeMap<String, Edits>,
-    path: Option<PathBuf>,
+    pub path: Option<PathBuf>,
 }
 
 impl Studio {
@@ -160,7 +157,7 @@ impl Studio {
         }
     }
 
-    fn remember(&mut self, selected: Option<usize>, draft: &Case, initial: &Case) {
+    pub fn remember(&mut self, selected: Option<usize>, draft: &Case, initial: &Case) {
         let Some(i) = selected else { return };
         let e = Edits {
             road: (draft.terrain.is_none() && draft.input.road != initial.input.road)
@@ -176,7 +173,7 @@ impl Studio {
     }
 
     /// Returns both the current scenario's untouched baseline and the edited case.
-    fn resolve(&self, i: usize, common: &Case) -> runner::Result<(Case, Case)> {
+    pub fn resolve(&self, i: usize, common: &Case) -> runner::Result<(Case, Case)> {
         let initial = scenarios::apply(&ALL[i], common)?;
         let mut next = initial.clone();
         if let Some(e) = self.edits.get(ALL[i].id) {
@@ -265,7 +262,7 @@ impl Studio {
         loaded
     }
 
-    fn save(
+    pub fn save(
         &self,
         path: &Path,
         i: usize,
@@ -296,163 +293,6 @@ impl Studio {
         }
         let _: Preferences = serde_json::from_slice(&bytes)?;
         json_file::replace(path, &bytes)
-    }
-}
-
-impl Workbench {
-    pub fn active_scenario(&self) -> Option<&'static Scenario> {
-        self.selected_preset.map(|i| &ALL[i])
-    }
-    pub fn remember_scenario(&mut self) {
-        self.studio
-            .remember(self.selected_preset, &self.draft, &self.initial);
-    }
-    pub fn save_preferences(&mut self) {
-        if self.studio.path.is_none()
-            || self.selected_preset.is_none()
-            || self.studio.named_error.is_some()
-            || self.draft.validate().is_err()
-        {
-            return;
-        }
-        self.remember_scenario();
-        if self.setup.active() && self.setup.lab.validate(&self.draft).is_err() {
-            return;
-        }
-        self.studio.preferences = self
-            .rig
-            .snapshot(&self.setup, self.studio.open.get(EQUIPMENT_PAGES));
-        if let (Some(path), Some(i)) = (self.studio.path.as_deref(), self.selected_preset)
-            && let Err(e) = self.studio.save(path, i, &self.draft, &self.config)
-        {
-            eprintln!("Could not save workbench preferences: {e}");
-        }
-    }
-    pub fn select_scenario(&mut self, ctx: &Context, index: usize) {
-        if self.busy() {
-            return;
-        }
-        self.remember_scenario();
-        match self.studio.resolve(index, &self.draft) {
-            Ok((initial, next)) => {
-                self.initial = initial;
-                self.draft = next;
-                self.selected_preset = Some(index);
-                if ![0, 1, 3, 4].contains(&index) && ALL[index].id != "lane-double" {
-                    self.studio.last_custom = Some(index);
-                }
-                self.studio.panel = None;
-                self.studio.named_error = None;
-                self.playing = false;
-                self.error = None;
-                self.time = 0.;
-                self.detach_trace();
-                if self.draft.validate().is_ok() {
-                    self.stage_or_preview(ctx);
-                } else {
-                    self.note("설정은 유지했습니다. 입력 확인에서 조건을 조정하세요.");
-                }
-            }
-            Err(e) => self.fail(e),
-        }
-    }
-    /// Update generated amplitudes only while the commands are automatic.
-    pub fn rebuild(&mut self) {
-        let Some(i) = self.selected_preset else {
-            return;
-        };
-        self.remember_scenario();
-        if !(1..=1_000).contains(&self.draft.step_us) || !(1..=40_000).contains(&self.draft.ticks())
-        {
-            return;
-        }
-        let mut neutral = self.draft.input;
-        neutral.road = Road {
-            height_m: 0.,
-            ..Default::default()
-        };
-        neutral.controls = Controls::default();
-        if vms_vehicle::validate(&self.draft.params, &neutral, self.draft.step_us).is_err() {
-            return;
-        }
-        match self.studio.resolve(i, &self.draft) {
-            Ok((initial, next)) => {
-                self.initial = initial;
-                self.draft = next;
-                self.studio.named_error = None;
-            }
-            Err(e) => self.studio.named_error = Some(e.to_string()),
-        }
-    }
-
-    pub fn choose_design(&mut self, mut next: Design, keep_edits: bool) {
-        if self.busy() {
-            return;
-        }
-        if next.variant.is_some() && next.check().is_err() {
-            next.variant = None;
-        }
-        if let Err(e) = next.check() {
-            self.fail(e);
-            return;
-        }
-        let mut target = next.params();
-        let current = &self.draft.params;
-        target.aero = current.aero.map(|_| next.aero());
-        let mut params = if let Some(old) = current.design
-            && keep_edits
-        {
-            let mut source = old.params();
-            source.aero = current.aero.map(|_| old.aero());
-            catalog::rebase(&source, current, &target)
-        } else {
-            target
-        };
-        params.mu = current.mu;
-        if current
-            .design
-            .is_none_or(|d| d.kind != next.kind || d.variant != next.variant)
-            || (!keep_edits && next.variant.is_none())
-        {
-            self.clear_vehicle_name();
-        }
-        self.draft.params = params;
-        self.studio.panel = None;
-        self.rebuild();
-        self.edited();
-    }
-    pub fn compare_solver(&mut self, ctx: &Context) {
-        if self.busy() {
-            return;
-        }
-        if let Some(problem) = self.studio.named_error.clone() {
-            self.fail(problem);
-            return;
-        }
-        if !self.calculated() {
-            self.note("현재 조건으로 계산을 마친 뒤 비교하세요.");
-            return;
-        }
-        let mut other = self.run.case.clone();
-        let method = match other.solver() {
-            Method::Ros2w => Method::Rk4,
-            Method::Rk4 => Method::Ros2w,
-        };
-        other.method = method.id().into();
-        if let Err(e) = other.validate() {
-            self.fail(format!(
-                "이 조건에서는 두 계산 방법을 비교할 수 없습니다. {}\n{}",
-                issue(&other, &e),
-                e
-            ));
-            return;
-        }
-        self.pinned = Some(Box::new(self.run.clone()));
-        self.draft = other;
-        self.tab = Tab::Compare;
-        self.section = Section::Experiment;
-        self.studio.panel = None;
-        self.start(ctx, Request::Preview);
     }
 }
 

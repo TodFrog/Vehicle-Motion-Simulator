@@ -1,0 +1,340 @@
+//! Every change of the input as a whole: another test, vehicle, file or experiment. The pages edit
+//! single values of the draft and the setup and then call `edited` or `lab_changed`.
+use super::*;
+use crate::{cockpit::lab_issue, studio::issue};
+use vms_runner::full::scenarios::Scenario;
+use vms_vehicle::{
+    Controls, Road,
+    catalog::{self, Design},
+};
+
+/// Only settings saved by an earlier version hold both. The map page stays open for them.
+const MAP_BESIDE_PAUSED: &str = "잠시 꺼 둔 실험 설정과 별도로 만든 지도가 함께 있습니다. ‘지도와 장애물’에서 필요한 지도를 저장하고 ‘지도 제거’를 누른 뒤 다시 켜세요.";
+
+#[cfg(test)]
+mod tests;
+
+impl Workbench {
+    pub fn active_scenario(&self) -> Option<&'static Scenario> {
+        self.selected_preset.map(|i| &PRESETS[i])
+    }
+
+    pub fn remember_scenario(&mut self) {
+        self.studio
+            .remember(self.selected_preset, &self.draft, &self.initial);
+    }
+
+    pub fn select_scenario(&mut self, ctx: &Context, index: usize) {
+        if self.busy() {
+            return;
+        }
+        self.remember_scenario();
+        match self.studio.resolve(index, &self.draft) {
+            Ok((initial, next)) => {
+                self.initial = initial;
+                self.draft = next;
+                self.selected_preset = Some(index);
+                if ![0, 1, 3, 4].contains(&index) && PRESETS[index].id != "lane-double" {
+                    self.studio.last_custom = Some(index);
+                }
+                self.studio.panel = None;
+                self.studio.named_error = None;
+                self.playing = false;
+                self.error = None;
+                self.time = 0.;
+                self.detach_trace();
+                if self.draft.validate().is_ok() {
+                    self.stage_or_preview(ctx);
+                } else {
+                    self.note("설정은 유지했습니다. 입력 확인에서 조건을 조정하세요.");
+                }
+            }
+            Err(e) => self.fail(e),
+        }
+    }
+
+    pub fn set_draft(&mut self, ctx: &Context, new: Case, preset_id: Option<usize>) {
+        if self.busy() {
+            return;
+        }
+        // An internal batch drill-down must not discard the paused single-run lab.
+        let same_suite = Arc::clone(&self.setup);
+        self.apply_input(ctx, new, preset_id, same_suite);
+    }
+
+    pub(crate) fn apply_input(
+        &mut self,
+        ctx: &Context,
+        new: Case,
+        preset_id: Option<usize>,
+        setup: Arc<work::Setup>,
+    ) {
+        // Everything that can fail comes before the first change.
+        let initial = match preset_id.map(|i| scenarios::apply(&PRESETS[i], &new)) {
+            Some(Ok(initial)) => initial,
+            Some(Err(e)) => {
+                self.fail(e);
+                return;
+            }
+            None => new.clone(),
+        };
+        self.remember_scenario();
+        self.save_preferences();
+        if Arc::ptr_eq(&self.setup, &setup) {
+            self.rig.original = setup;
+            self.rig.dirty = !self.run.matches_setup(&self.setup);
+            self.rig.checked = None;
+            self.rig.invalidate();
+            self.map_editor.reset();
+        } else {
+            self.replace_setup(setup);
+        }
+        self.studio.named_error = None;
+        self.initial = initial;
+        self.draft = new;
+        self.selected_preset = preset_id;
+        let flat = self.draft.profile().is_none() && self.draft.input.road.height_m == 0.;
+        self.time = 0.;
+        self.tab = Tab::Signals;
+        self.section = if flat {
+            Section::Controls
+        } else {
+            Section::Experiment
+        };
+        self.stage_or_preview(ctx);
+    }
+
+    /// Call before replacing a session. The current calibration and any
+    /// per-session steering and brake scaling are independent of the input file.
+    fn return_recordings(&mut self) {
+        for lab in std::iter::once(&self.setup.lab).chain(self.rig.suspended.iter()) {
+            if let Some(driver) = &lab.driver {
+                self.rig.recordings.put_back(driver.clone(), false);
+            }
+        }
+    }
+
+    /// The one way to exchange the whole experiment, for a file, a record or a reset. The page of
+    /// resets returns to it later.
+    pub(crate) fn replace_setup(&mut self, setup: Arc<work::Setup>) {
+        self.return_recordings();
+        self.setup = setup;
+        self.rig.original = Arc::clone(&self.setup);
+        self.rig
+            .reset_for_input(!self.run.matches_setup(&self.setup));
+        self.map_editor.reset();
+    }
+
+    pub fn edited(&mut self) {
+        self.playing = false;
+        if self.rig.dirty || self.run.case != self.draft || self.studio.named_error.is_some() {
+            self.detach_trace();
+        }
+        self.error = None;
+        // Debounce expensive scene rebuilds. Manual edits never integrate the model.
+        self.rig.invalidate();
+        self.dragging_since = Some(Instant::now());
+    }
+
+    pub(crate) fn apply_edit(&mut self, old: &Case) {
+        if self.studio.named_error.is_none()
+            && self.draft.params == self.initial.params
+            && self.draft.input.speed_kmh == self.initial.input.speed_kmh
+            && self.draft.duration_us == self.initial.duration_us
+            && self.draft.step_us == self.initial.step_us
+            && self.draft.seed == self.initial.seed
+        {
+            return;
+        }
+        if self.selected_preset.is_some()
+            && (old.input.speed_kmh != self.draft.input.speed_kmh
+                || old.params != self.draft.params
+                || old.duration_us != self.draft.duration_us
+                || old.step_us != self.draft.step_us
+                || old.seed != self.draft.seed)
+        {
+            // No generator is called with a non-finite speed, invalid geometry or zero step.
+            self.rebuild();
+        }
+    }
+
+    /// Update generated amplitudes only while the commands are automatic.
+    pub fn rebuild(&mut self) {
+        let Some(i) = self.selected_preset else {
+            return;
+        };
+        self.remember_scenario();
+        if !(1..=1_000).contains(&self.draft.step_us) || !(1..=40_000).contains(&self.draft.ticks())
+        {
+            return;
+        }
+        let mut neutral = self.draft.input;
+        neutral.road = Road {
+            height_m: 0.,
+            ..Default::default()
+        };
+        neutral.controls = Controls::default();
+        if vms_vehicle::validate(&self.draft.params, &neutral, self.draft.step_us).is_err() {
+            return;
+        }
+        match self.studio.resolve(i, &self.draft) {
+            Ok((initial, next)) => {
+                self.initial = initial;
+                self.draft = next;
+                self.studio.named_error = None;
+            }
+            Err(e) => self.studio.named_error = Some(e.to_string()),
+        }
+    }
+
+    /// Compare large trajectories once per edit, never per drawing frame.
+    pub fn lab_changed(&mut self) {
+        self.rig.dirty = !self.run.matches_setup(&self.setup);
+        self.edited();
+    }
+
+    pub fn refresh_validation(&mut self) {
+        if self.rig.fresh && self.rig.checked.as_ref() == Some(&self.draft) {
+            return;
+        }
+        self.rig.problem = if let Err(e) = self.draft.validate() {
+            Some((issue(&self.draft, &e), e.to_string()))
+        } else if self.setup.active() {
+            self.setup
+                .lab
+                .validate(&self.draft)
+                .err()
+                .map(|e| (lab_issue(&e).to_owned(), e))
+        } else {
+            None
+        };
+        self.rig.checked = Some(self.draft.clone());
+        self.rig.fresh = true;
+    }
+
+    pub(crate) fn recommend(&mut self) {
+        if let Some(s) = self.active_scenario() {
+            self.draft.input.speed_kmh = s.speed_kmh;
+            self.draft.duration_us = s.duration_us;
+        }
+    }
+
+    pub fn choose_design(&mut self, mut next: Design, keep_edits: bool) {
+        if self.busy() {
+            return;
+        }
+        if next.variant.is_some() && next.check().is_err() {
+            next.variant = None;
+        }
+        if let Err(e) = next.check() {
+            self.fail(e);
+            return;
+        }
+        let mut target = next.params();
+        let current = &self.draft.params;
+        target.aero = current.aero.map(|_| next.aero());
+        let mut params = if let Some(old) = current.design
+            && keep_edits
+        {
+            let mut source = old.params();
+            source.aero = current.aero.map(|_| old.aero());
+            catalog::rebase(&source, current, &target)
+        } else {
+            target
+        };
+        params.mu = current.mu;
+        if current
+            .design
+            .is_none_or(|d| d.kind != next.kind || d.variant != next.variant)
+            || (!keep_edits && next.variant.is_none())
+        {
+            self.clear_vehicle_name();
+        }
+        self.draft.params = params;
+        self.studio.panel = None;
+        self.rebuild();
+        self.edited();
+    }
+
+    pub(crate) fn use_vehicle(&mut self, mut params: vms_vehicle::Params, name: String) {
+        if self.busy() {
+            self.fail("계산이 끝나면 보관함에서 다시 선택해 주세요.");
+            return;
+        }
+        params.mu = self.draft.params.mu;
+        let mut next = self.draft.clone();
+        next.params = params;
+        if let Err(e) = next.validate() {
+            self.fail(format!("{}\n{}", issue(&next, &e), e));
+            return;
+        }
+        if let Err(e) = self.setup.lab.validate(&next) {
+            self.fail(format!("{}\n{}", lab_issue(&e), e));
+            return;
+        }
+        self.studio.panel = None;
+        self.draft = next;
+        Arc::make_mut(&mut self.setup).vehicle_label = Some(name);
+        self.rebuild();
+        self.lab_changed();
+    }
+
+    pub fn clear_vehicle_name(&mut self) {
+        if self.setup.vehicle_label.is_some() {
+            Arc::make_mut(&mut self.setup).vehicle_label = None;
+            self.lab_changed();
+        }
+    }
+
+    /// Nothing may be added to the experiment while it is paused, or it could not come back.
+    pub(crate) fn paused(&self) -> bool {
+        self.rig.suspended.is_some() && !self.setup.active()
+    }
+
+    pub fn suspend_lab(&mut self) {
+        if self.busy() || !self.setup.active() {
+            return;
+        }
+        if self.rig.suspended.is_some() {
+            self.fail(MAP_BESIDE_PAUSED);
+        } else {
+            self.rig.suspended = Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
+            self.map_editor.reset();
+            self.lab_changed();
+            self.note("배치용으로 주행 환경, 차량 컴퓨터와 운전 기록을 잠시 껐습니다.");
+        }
+    }
+
+    pub fn resume_lab(&mut self) {
+        if self.busy() || self.rig.suspended.is_none() {
+            return;
+        }
+        if self.setup.active() {
+            self.fail(MAP_BESIDE_PAUSED);
+        } else if let Some(lab) = self.rig.suspended.take() {
+            Arc::make_mut(&mut self.setup).lab = lab;
+            self.map_editor.reset();
+            self.lab_changed();
+            self.note("기존 단일 시험 설정을 복원했습니다.");
+        }
+    }
+
+    pub fn restore_search(&mut self, ctx: &Context) {
+        if self.busy() {
+            return;
+        }
+        if let Some(search) = &self.results {
+            let case = search.case_input.clone();
+            if self.setup.active() {
+                self.note("주행 환경을 해제한 뒤 이전 배치 조건을 복원하세요.");
+                return;
+            }
+            self.config = search.config.clone();
+            if self.run.case != case || self.draft != case {
+                self.set_draft(ctx, case, self.studio.search_preset);
+            }
+            self.section = Section::Batch;
+            self.tab = Tab::Batch;
+        }
+    }
+}

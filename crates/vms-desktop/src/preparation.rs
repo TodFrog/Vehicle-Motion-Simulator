@@ -1,101 +1,14 @@
 //! Manual setup shows a pose and prescribed input. No call to an integrator.
 use crate::{
     app::Workbench,
-    map_editor::Action,
     pages::Section,
     ui::{names, theme::*, widgets::*},
-    work::{Request, Run, Setup, dialogs},
 };
 use eframe::egui::*;
-use std::{path::Path, sync::Arc};
-use vms_lab::map::{MAX_OSM_BYTES, Map, import_osm};
-use vms_runner::{
-    self as runner,
-    full::{Case, Sample},
-};
-
-#[cfg(test)]
-mod tests;
-
-impl Run {
-    pub(crate) fn initial_pose(case: Case, setup: &Setup) -> runner::Result<Self> {
-        case.validate()?;
-        if setup.active() {
-            setup
-                .lab
-                .validate(&case)
-                .map_err(|e| runner::Error::new(2, "INVALID_INPUT", "validate", e))?;
-        }
-        let state = vms_vehicle::initial(&case.params, &case.input);
-        let obs =
-            vms_vehicle::observe_with(&case.params, &case.input, 0., &state, case.environment());
-        Ok(Self {
-            case,
-            samples: vec![Sample {
-                time_s: 0.,
-                state,
-                obs,
-            }],
-            run_id: None,
-            experiment: None,
-            refinement_limited: false,
-        })
-    }
-}
+use std::sync::Arc;
+use vms_lab::map::Map;
 
 impl Workbench {
-    pub(crate) fn has_trace(&self) -> bool {
-        // A valid run always includes the initial and at least one later sample.
-        self.run.samples.len() > 1
-    }
-    /// Retire the old display immediately, even if a partial edit is invalid.
-    /// Keep saved files and an explicitly pinned comparison independent.
-    pub(crate) fn detach_trace(&mut self) {
-        self.pose_pending = true;
-        self.replay_map = Default::default();
-        self.playing = false;
-        self.from_history = false;
-        self.run.run_id = None;
-        self.run.experiment = None;
-        self.run.samples.truncate(1);
-        self.run.refinement_limited = false;
-        self.scene.set_actors(&[]);
-        self.scene.set_sensor(None);
-        // No scene is drawn while pose_pending. Leave the GPU geometry cached
-        // until prepare_pose or the completed trace supplies the updated map.
-    }
-    pub(crate) fn stage_or_preview(&mut self, ctx: &Context) {
-        if self.busy() {
-            return;
-        }
-        self.detach_trace();
-        self.refresh_validation();
-        if self.studio.named_error.is_some() || self.rig.problem.is_some() {
-            return;
-        }
-        if self.studio.auto_preview {
-            self.start(ctx, Request::Preview);
-        } else {
-            self.prepare_pose(ctx);
-        }
-    }
-    pub(crate) fn prepare_pose(&mut self, ctx: &Context) {
-        match Run::initial_pose(self.draft.clone(), &self.setup) {
-            Ok(pose) => {
-                self.run = pose;
-                self.pose_pending = false;
-                self.time = 0.;
-                self.from_history = false;
-                self.playing = false;
-                self.studio.profile_plot = false;
-                self.scene.prepare(&self.run.case, &self.run.samples);
-                self.scene.set_map(self.setup.lab.map.as_ref());
-                self.note("설정 완료   시험 실행(F5)을 누르면 새로 계산합니다.");
-                ctx.request_repaint();
-            }
-            Err(e) => self.fail(e),
-        }
-    }
     pub(crate) fn preview_toggle(&mut self, ui: &mut Ui) {
         ui.add_space(6.);
         if ui.checkbox(&mut self.studio.auto_preview,"입력 변경 시 자동 미리보기")
@@ -349,54 +262,6 @@ impl Workbench {
                 self.fail(e);
             }
         }
-    }
-    fn map_dialog(&mut self, action: Action) -> Result<(), String> {
-        match action {
-            Action::Save => {
-                if let Some(path) = dialogs::save_as("road.vms-map.json", "json") {
-                    let map = self.setup.lab.map.as_ref().ok_or("지도가 없습니다.")?;
-                    map.validate()?;
-                    let data = serde_json::to_vec(map).map_err(|e| e.to_string())?;
-                    runner::write_new(&path, &data).map_err(|e| e.to_string())?;
-                    self.note("지도와 장애물을 새 파일에 저장했습니다.");
-                }
-            }
-            Action::Load | Action::Import => {
-                let path = if action == Action::Load {
-                    dialogs::open_json()
-                } else {
-                    dialogs::open_osm()
-                };
-                if let Some(path) = path {
-                    self.load_map(&path, action == Action::Import)?;
-                }
-            }
-        }
-        Ok(())
-    }
-    pub(crate) fn load_map(&mut self, path: &Path, osm: bool) -> Result<(), String> {
-        let bytes = runner::read_file(
-            path,
-            if osm {
-                MAX_OSM_BYTES as u64
-            } else {
-                32 * 1024 * 1024
-            },
-        )
-        .map_err(|e| e.to_string())?;
-        let map = if osm {
-            import_osm(&bytes, self.map_editor.import_origin()?)?
-        } else {
-            let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-            serde_json::from_slice::<Map>(text).map_err(|e| e.to_string())?
-        };
-        map.validate()?;
-        let lab = &mut Arc::make_mut(&mut self.setup).lab;
-        lab.map = Some(map);
-        lab.follow_route = None;
-        self.map_editor.reset();
-        self.lab_changed();
-        Ok(())
     }
 }
 

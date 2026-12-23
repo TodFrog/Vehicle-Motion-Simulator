@@ -1,13 +1,10 @@
 //! Equipment that can be edited without replacing a driving scenario.
-use crate::{app::Workbench, lab_panel, studio, wheel::WheelPanel, work::Setup};
+use crate::{app::Workbench, lab_panel, wheel::WheelPanel, work::Setup};
 use eframe::egui::Context;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use vms_lab::experiment::Lab;
 use vms_runner::full::Case;
-
-#[cfg(test)]
-mod tests;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -22,7 +19,7 @@ pub struct Cockpit {
     pub dirty: bool,
     pub checked: Option<Case>,
     pub problem: Option<(String, String)>,
-    fresh: bool,
+    pub fresh: bool,
     pub original: Arc<Setup>,
     pub suspended: Option<Lab>,
     pub panel: lab_panel::Panel,
@@ -80,10 +77,7 @@ impl Cockpit {
     }
 }
 
-/// Only settings saved by an earlier version hold both. The map page stays open for them.
-const MAP_BESIDE_PAUSED: &str = "잠시 꺼 둔 실험 설정과 별도로 만든 지도가 함께 있습니다. ‘지도와 장애물’에서 필요한 지도를 저장하고 ‘지도 제거’를 누른 뒤 다시 켜세요.";
-
-fn lab_issue(raw: &str) -> &'static str {
+pub fn lab_issue(raw: &str) -> &'static str {
     if raw.starts_with("follow_route and") {
         "운전 기록과 도로 따라가기 중 한 가지 조향만 사용하세요."
     } else if raw.starts_with("follow_route") || raw.starts_with("map/") {
@@ -106,86 +100,6 @@ fn lab_issue(raw: &str) -> &'static str {
 }
 
 impl Workbench {
-    /// Call before replacing a session. The current calibration and any
-    /// per-session steering and brake scaling are independent of the input file.
-    fn return_recordings(&mut self) {
-        for lab in std::iter::once(&self.setup.lab).chain(self.rig.suspended.iter()) {
-            if let Some(driver) = &lab.driver {
-                self.rig.recordings.put_back(driver.clone(), false);
-            }
-        }
-    }
-
-    /// The one way to exchange the whole experiment, for a file, a record or a reset. The page of
-    /// resets returns to it later.
-    pub(crate) fn replace_setup(&mut self, setup: Arc<Setup>) {
-        self.return_recordings();
-        self.setup = setup;
-        self.rig.original = Arc::clone(&self.setup);
-        self.rig
-            .reset_for_input(!self.run.matches_setup(&self.setup));
-        self.map_editor.reset();
-    }
-
-    /// Compare large trajectories once per edit, never per drawing frame.
-    pub fn lab_changed(&mut self) {
-        self.rig.dirty = !self.run.matches_setup(&self.setup);
-        self.edited();
-    }
-    pub fn refresh_validation(&mut self) {
-        if self.rig.fresh && self.rig.checked.as_ref() == Some(&self.draft) {
-            return;
-        }
-        self.rig.problem = if let Err(e) = self.draft.validate() {
-            Some((studio::issue(&self.draft, &e), e.to_string()))
-        } else if self.setup.active() {
-            self.setup
-                .lab
-                .validate(&self.draft)
-                .err()
-                .map(|e| (lab_issue(&e).to_owned(), e))
-        } else {
-            None
-        };
-        self.rig.checked = Some(self.draft.clone());
-        self.rig.fresh = true;
-    }
-    /// Nothing may be added to the experiment while it is paused, or it could not come back.
-    pub(crate) fn paused(&self) -> bool {
-        self.rig.suspended.is_some() && !self.setup.active()
-    }
-    pub fn suspend_lab(&mut self) {
-        if self.busy() || !self.setup.active() {
-            return;
-        }
-        if self.rig.suspended.is_some() {
-            self.fail(MAP_BESIDE_PAUSED);
-        } else {
-            self.rig.suspended = Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
-            self.map_editor.reset();
-            self.lab_changed();
-            self.note("배치용으로 주행 환경, 차량 컴퓨터와 운전 기록을 잠시 껐습니다.");
-        }
-    }
-    pub fn resume_lab(&mut self) {
-        if self.busy() || self.rig.suspended.is_none() {
-            return;
-        }
-        if self.setup.active() {
-            self.fail(MAP_BESIDE_PAUSED);
-        } else if let Some(lab) = self.rig.suspended.take() {
-            Arc::make_mut(&mut self.setup).lab = lab;
-            self.map_editor.reset();
-            self.lab_changed();
-            self.note("기존 단일 시험 설정을 복원했습니다.");
-        }
-    }
-    pub fn clear_vehicle_name(&mut self) {
-        if self.setup.vehicle_label.is_some() {
-            Arc::make_mut(&mut self.setup).vehicle_label = None;
-            self.lab_changed();
-        }
-    }
     pub fn open_garage(&mut self) {
         if !self.busy() {
             self.playing = false;
@@ -197,27 +111,5 @@ impl Workbench {
         if let Some((params, name)) = self.garage.show(ctx) {
             self.use_vehicle(params, name);
         }
-    }
-    pub(crate) fn use_vehicle(&mut self, mut params: vms_vehicle::Params, name: String) {
-        if self.busy() {
-            self.fail("계산이 끝나면 보관함에서 다시 선택해 주세요.");
-            return;
-        }
-        params.mu = self.draft.params.mu;
-        let mut next = self.draft.clone();
-        next.params = params;
-        if let Err(e) = next.validate() {
-            self.fail(format!("{}\n{}", studio::issue(&next, &e), e));
-            return;
-        }
-        if let Err(e) = self.setup.lab.validate(&next) {
-            self.fail(format!("{}\n{}", lab_issue(&e), e));
-            return;
-        }
-        self.studio.panel = None;
-        self.draft = next;
-        Arc::make_mut(&mut self.setup).vehicle_label = Some(name);
-        self.rebuild();
-        self.lab_changed();
     }
 }

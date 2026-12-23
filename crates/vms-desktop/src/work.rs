@@ -110,6 +110,29 @@ impl Run {
             refinement_limited,
         })
     }
+    pub fn initial_pose(case: Case, setup: &Setup) -> runner::Result<Self> {
+        case.validate()?;
+        if setup.active() {
+            setup
+                .lab
+                .validate(&case)
+                .map_err(|e| runner::Error::new(2, "INVALID_INPUT", "validate", e))?;
+        }
+        let state = vms_vehicle::initial(&case.params, &case.input);
+        let obs =
+            vms_vehicle::observe_with(&case.params, &case.input, 0., &state, case.environment());
+        Ok(Self {
+            case,
+            samples: vec![Sample {
+                time_s: 0.,
+                state,
+                obs,
+            }],
+            run_id: None,
+            experiment: None,
+            refinement_limited: false,
+        })
+    }
     pub fn load(root: &Path, id: &str) -> runner::Result<Self> {
         if id.starts_with("lab-") {
             return lab::restore(root, id, &mut |_| Decision::Proceed);

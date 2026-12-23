@@ -11,27 +11,6 @@ fn shape(height_m: f64) -> &'static str {
 }
 
 impl Workbench {
-    pub(super) fn apply_edit(&mut self, old: &Case) {
-        if self.studio.named_error.is_none()
-            && self.draft.params == self.initial.params
-            && self.draft.input.speed_kmh == self.initial.input.speed_kmh
-            && self.draft.duration_us == self.initial.duration_us
-            && self.draft.step_us == self.initial.step_us
-            && self.draft.seed == self.initial.seed
-        {
-            return;
-        }
-        if self.selected_preset.is_some()
-            && (old.input.speed_kmh != self.draft.input.speed_kmh
-                || old.params != self.draft.params
-                || old.duration_us != self.draft.duration_us
-                || old.step_us != self.draft.step_us
-                || old.seed != self.draft.seed)
-        {
-            // No generator is called with a non-finite speed, invalid geometry or zero step.
-            self.rebuild();
-        }
-    }
     pub(super) fn repair(&mut self, ui: &mut Ui) {
         if !(1..=1000).contains(&self.draft.step_us) {
             if action(ui, "fix-dt", "간격을 1 ms로 변경", true) {
@@ -55,12 +34,6 @@ impl Workbench {
             && action(ui, "fix-method", "빠른 계산 사용", true)
         {
             self.draft.method = Method::Ros2w.id().into();
-        }
-    }
-    pub(super) fn recommend(&mut self) {
-        if let Some(s) = self.active_scenario() {
-            self.draft.input.speed_kmh = s.speed_kmh;
-            self.draft.duration_us = s.duration_us;
         }
     }
     fn car_card(&mut self, ui: &mut Ui) {

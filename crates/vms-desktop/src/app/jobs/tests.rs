@@ -93,15 +93,3 @@ fn a_finished_preview_keeps_what_was_changed_meanwhile() {
     assert_eq!(app.work.setup.lab.map, Some(Map::sample()));
     assert!(app.work.calculated());
 }
-
-#[test]
-fn a_map_file_may_start_with_a_byte_order_mark() {
-    let mut app = app();
-    let file = app.dir.path().join("map.json");
-    let text = serde_json::to_string(&Map::sample()).unwrap();
-    for mark in ["", "\u{feff}"] {
-        std::fs::write(&file, format!("{mark}{text}")).unwrap();
-        app.work.load_map(&file, false).unwrap();
-        assert_eq!(app.work.setup.lab.map, Some(Map::sample()));
-    }
-}
