@@ -132,7 +132,7 @@ fn lab_replay_requires_matching_recorded_outputs_but_ignores_host_timing() {
             "signals.csv" => recorded.samples[1].state[0] += 1.0,
             "frames.jsonl" => recorded.frames[1].computed = !recorded.frames[1].computed,
             "stats.json" => recorded.stats.detections += 1,
-            "warnings" => recorded.warnings.push("another warning".into()),
+            "warnings" => recorded.warnings.push(experiment::Warning::NoCommand),
             "refinement" => recorded.refinement_limited = !recorded.refinement_limited,
             "timing" => recorded.timing.elapsed_s += 1.0,
             _ => unreachable!(),

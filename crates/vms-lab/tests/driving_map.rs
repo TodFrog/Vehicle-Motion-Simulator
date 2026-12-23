@@ -1,5 +1,5 @@
 use vms_lab::{
-    experiment::{Ecu, Lab, simulate},
+    experiment::{Ecu, Lab, Warning, simulate},
     map::{Map, Obstacle, ObstacleKind, Road, Route},
     session::Session,
     world::{World, default_sensors},
@@ -108,22 +108,10 @@ fn excessive_speed_is_reported_not_hidden_by_end_plane_crossing() {
         );
         assert!(out.stats.first_road_departure_us.unwrap() < out.stats.route_end_us.unwrap());
         assert!(out.stats.max_abs_offset_m.unwrap() > 3.5);
-        assert!(
-            out.warnings
-                .iter()
-                .any(|w| w.contains("outside the selected road width"))
-        );
-        assert!(
-            out.warnings
-                .iter()
-                .any(|w| w.contains("limited by angle or speed"))
-        );
+        assert!(out.warnings.contains(&Warning::MissedRoadEnd));
+        assert!(out.warnings.contains(&Warning::SteeringLimited));
         if speed > 80. {
-            assert!(
-                out.warnings
-                    .iter()
-                    .any(|w| w.contains("behind the rear axle"))
-            );
+            assert!(out.warnings.contains(&Warning::RouteBehind));
             assert!(
                 out.frames
                     .iter()

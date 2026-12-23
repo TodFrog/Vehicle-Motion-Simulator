@@ -138,7 +138,7 @@ pub struct Outcome {
     pub frames: Vec<Frame>,
     pub stats: Stats,
     pub refinement_limited: bool,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
     pub timing: Timing,
 }
 

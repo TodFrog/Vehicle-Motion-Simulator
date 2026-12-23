@@ -1,14 +1,18 @@
 //! Single CPU/f64 experiment with virtual sensors and optional sampled commands.
 //! All scheduling uses simulated integer microseconds. No hardware clock or I/O.
 
+mod error;
 mod record;
 mod run;
+mod warnings;
 
 pub use crate::control::clock::Ecu;
 pub use crate::control::driver::{Driver, MAX_DRIVER_SAMPLES, Pedals};
 pub use crate::control::path::Tracking;
+pub use error::Error;
 pub use record::{Frame, Outcome, SensorFrame, Stats, Timing};
 pub use run::{simulate, simulate_by};
+pub use warnings::Warning;
 
 use crate::control;
 use crate::world::{Detection, TargetState, Waypoint, World};

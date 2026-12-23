@@ -4,45 +4,9 @@ use crate::world::{Rig, Rules};
 use std::time::{Duration, Instant};
 use vms_vehicle as vehicle;
 
-fn warnings(lab: &Lab, stats: &Stats, limited: bool) -> Vec<String> {
-    let mut out = Vec::new();
-    if stats.deadline_misses > 0 {
-        out.push(format!(
-            "ECU delay exceeded the simulated deadline on {} computations",
-            stats.deadline_misses
-        ));
-    }
-    if stats.applications == 0 {
-        out.push("No command arrived before the end of the experiment".into())
-    }
-    if lab.map.is_some() && lab.target_count() > MAX_TARGETS_SHOWN {
-        out.push(format!("Showing the first {MAX_TARGETS_SHOWN} targets in traffic then obstacle order. All targets are sensed and included in statistics."));
-    } else if lab.world.traffic.len() > MAX_TARGETS_SHOWN {
-        out.push(format!("Showing the first {MAX_TARGETS_SHOWN} traffic targets; sensors and statistics cover all targets"));
-    }
-    if !lab.world.sensors.is_empty() && stats.deliveries == 0 {
-        out.push("No sensor reports arrived during the experiment".into());
-    }
-    if stats.first_road_departure_us.is_some() {
-        out.push("The vehicle centre left the selected road width".into());
-    }
-    if stats.route_end_us.is_some() {
-        out.push("Passed the final road cross-section. Steering commands ramp toward zero and longitudinal commands continue.".into());
-    }
-    if stats.first_obstacle_overlap_us.is_some() {
-        out.push("Vehicle and obstacle outlines overlapped. No impact forces are applied.".into());
-    } else if stats.overlap_ticks > 0 {
-        out.push("Vehicle outlines overlapped; no collision force is modeled".into());
-    }
-    if limited {
-        out.push("The numerical refinement limit was reached".into())
-    }
-    out
-}
-
 /// Record grid-time observations before integrating each interval. Without
 /// external inputs the vehicle retains its own continuous off-grid commands.
-pub fn simulate(case: &Case, lab: &Lab, cancel: impl FnMut() -> bool) -> Result<Outcome, String> {
+pub fn simulate(case: &Case, lab: &Lab, cancel: impl FnMut() -> bool) -> Result<Outcome, Error> {
     simulate_by(Rules::Current, case, lab, cancel)
 }
 
@@ -52,7 +16,7 @@ pub fn simulate_by(
     case: &Case,
     lab: &Lab,
     mut cancel: impl FnMut() -> bool,
-) -> Result<Outcome, String> {
+) -> Result<Outcome, Error> {
     let start = Instant::now();
     lab.validate(case)?;
     let input_hash = Outcome::hash_inputs(case, lab)?;
@@ -72,7 +36,7 @@ pub fn simulate_by(
     let mut frames = Vec::with_capacity(n);
     for tick in 0..=case.ticks() {
         if cancel() {
-            return Err("cancelled".into());
+            return Err(Error::Cancelled);
         }
         let time_us = u64::from(tick) * u64::from(case.step_us);
         let time_s = stepper.time_s(tick);
@@ -113,7 +77,7 @@ pub fn simulate_by(
         solver += before.elapsed();
         let obs = *stage.observations();
         if !obs.is_finite() {
-            return Err(fail("nonfinite observation".into()));
+            return Err(fail("nonfinite observation".into()).into());
         }
         let mut frame = stats.record(
             rig.frame(),
@@ -142,18 +106,8 @@ pub fn simulate_by(
         solver_s_per_sim_s: solver_s / duration,
         total_s_per_sim_s: elapsed_s / duration,
     };
-    let mut warnings = warnings(lab, &stats, refinement_limited);
-    if let Some(path) = control.follower {
-        if path.envelope_limited {
-            warnings.push("Route steering target limited by angle or speed. No automatic speed reduction for bends.".into());
-        }
-        if path.behind {
-            warnings.push("Route target behind the rear axle. Tracking may fail on tight turns or after departure.".into());
-        }
-        if path.off_end {
-            warnings.push("Crossed the end plane outside the selected road width.".into());
-        }
-    }
+    let follower = control.follower.as_ref();
+    let warnings = warnings::collect(lab, &stats, refinement_limited, follower);
     Ok(Outcome {
         input_hash,
         samples,

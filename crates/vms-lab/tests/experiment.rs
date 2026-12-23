@@ -1,7 +1,7 @@
 use serde_json::json;
 use std::sync::Arc;
 use vms_lab::{
-    experiment::{Driver, Ecu, Lab, MAX_BUFFER_BYTES, Pedals, simulate},
+    experiment::{Driver, Ecu, Error, Lab, MAX_BUFFER_BYTES, Pedals, simulate},
     world::{Example, Traffic, default_sensors},
 };
 use vms_runner::full::{self, Case};
@@ -296,7 +296,7 @@ fn reject_missing_or_ambiguous_input_and_support_cancellation() {
             calls == 4
         })
         .unwrap_err(),
-        "cancelled"
+        Error::Cancelled
     );
     assert_eq!(calls, 4);
 }

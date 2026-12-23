@@ -147,12 +147,9 @@ fn calculate(
         progress.done += 1;
         matches!(decision, Decision::Cancel)
     })
-    .map_err(|e| {
-        if e == "cancelled" {
-            cancelled()
-        } else {
-            Error::new(5, "EXPERIMENT_ERROR", "simulate", e)
-        }
+    .map_err(|e| match e {
+        experiment::Error::Cancelled => cancelled(),
+        experiment::Error::Failed(e) => Error::new(5, "EXPERIMENT_ERROR", "simulate", e),
     })?;
     // Honour cancellation until the commit boundary. Once writing starts,
     // always return the committed ID, even if the client has stopped polling.
@@ -180,7 +177,7 @@ fn finish(
             setup,
             frames: result.frames,
             stats: result.stats,
-            warnings: result.warnings,
+            warnings: result.warnings.iter().map(ToString::to_string).collect(),
             timing: result.timing,
         })),
     }
