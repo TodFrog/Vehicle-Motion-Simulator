@@ -1,6 +1,6 @@
 //! Where snow lies: on everything beside the road, never on a part of a vehicle.
 use super::{offscreen::*, *};
-use mesh::{Car, Kind, Mesh, Parked, STRIDE};
+use mesh::{Car, Kind, Mesh, STRIDE};
 use vms_lab::map::{Map, Obstacle, ObstacleKind};
 
 #[test]
@@ -15,7 +15,7 @@ fn no_part_of_a_vehicle_is_drawn_like_a_thing_beside_the_road() {
     for (name, body) in Body::all() {
         assert_eq!(solid(&Car::new(body, [0.5; 3]).mesh), 0, "{name}");
     }
-    assert_eq!(solid(&Parked::new(things::body()).mesh), 0);
+    assert_eq!(solid(&things::parked()), 0);
     let boxes = [Obstacle::new("box".into(), ObstacleKind::Box, [0.; 2])];
     assert!(solid(&things::solids(&boxes)) > 0);
 }

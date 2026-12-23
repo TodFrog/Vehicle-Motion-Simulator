@@ -3,14 +3,14 @@ use super::{
     Kind, Mat, Mesh,
     cabin::cabin,
     mat, mix,
-    skin::{RIBS, body_point, curve},
+    skin::{Stations, body_point, curve},
 };
 use crate::scene::body::Body;
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
 /// Lips and liners of the wheel openings.
-pub(super) fn arches(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], lip: Mat, steps: usize) {
+pub(super) fn arches(m: &mut Mesh, b: &Body, rows: &Stations, lip: Mat, steps: usize) {
     // Nearest body-side width at a side-view position, used to seat the arch lips.
     let side: Vec<Vec3> = (0..rows.len() * 4 - 3)
         .flat_map(|u| (6..50).map(move |v| (u, v)))
@@ -66,7 +66,7 @@ pub(super) fn arches(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], lip: 
     }
 }
 
-pub(super) fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], paint: [f32; 3]) {
+pub(super) fn fittings(m: &mut Mesh, b: &Body, rows: &Stations, paint: [f32; 3]) {
     let trim = mat([0.012, 0.013, 0.015], 0.45, 0.0, Kind::Fitting);
     let painted = mat(paint, 0.32, 0.84, Kind::Paint);
     // Vehicles with cladding get dark arch lips.
@@ -127,10 +127,7 @@ pub(super) fn fittings(m: &mut Mesh, b: &Body, rows: &[(f32, [Vec3; RIBS])], pai
 /// Parts that only some vehicles have.
 fn extras(m: &mut Mesh, b: &Body, painted: Mat, trim: Mat) {
     let bright = mat([0.55, 0.57, 0.60], 0.30, 0.9, Kind::Fitting);
-    let height = |x: f32| {
-        let z = curve(b.top, x) - curve(b.crown, x);
-        0.5 + (z - 0.5) * b.squash
-    };
+    let height = |x: f32| curve(b.top, x) - curve(b.crown, x);
     let [x0, x1, y1, _] = b.look[8];
     if x0 < x1 {
         // Open cargo bed inside the hole that the shader cuts into the shell.

@@ -17,7 +17,7 @@ fn check(mesh: &Mesh) {
 #[test]
 fn geometry_is_finite_and_indexed() {
     check(&Library::new().mesh);
-    check(&Parked::new(Body::of(VehicleKind::Sedan)).mesh);
+    check(&parked(Body::of(VehicleKind::Sedan)));
     for (kind, b) in Body::all() {
         let car = Car::new(b, [0.4; 3]);
         check(&car.mesh);

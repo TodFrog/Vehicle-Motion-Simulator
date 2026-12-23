@@ -1,7 +1,6 @@
 //! Surroundings of the straight road.
 use super::{Kind, Mesh, mat, mix};
 use glam::{Vec3, vec3};
-use std::f32::consts::{PI, TAU};
 
 /// Length of one stretch of scenery, m.
 pub const CHUNK: f32 = 120.0;
@@ -48,9 +47,7 @@ fn tree(m: &mut Mesh, at: Vec3, height: f32, rng: &mut Random) {
             );
         let size = height * mix(0.165, 0.105, level) * rng.range(0.85, 1.15) * slim;
         let phase = rng.range(0.0, 9.0);
-        m.grid(11, 16, true, true, leaf, |r, q| {
-            let (t, p) = (r as f32 / 10.0 * PI, q as f32 / 16.0 * TAU);
-            let d = vec3(t.sin() * p.cos(), t.sin() * p.sin(), t.cos());
+        m.sphere(leaf, |d| {
             let bump = 1.0
                 + 0.13 * (d.x * 5.0 + phase).sin() * (d.y * 6.0 - phase).cos()
                 + 0.09 * (d.z * 9.0 + phase * 2.0 + d.x * 4.0).sin();

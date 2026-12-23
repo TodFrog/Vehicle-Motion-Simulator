@@ -110,18 +110,8 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
             * Mat4::from_rotation_x(pose.roll)
             * Mat4::from_rotation_z(pose.steer[k]);
         let size = Mat4::from_scale(vec3(scale, pose.tyre, scale));
-        // The wheel mesh faces left; the right side is turned around.
-        let (face, mirror) = if left {
-            (Mat4::IDENTITY, Mat4::IDENTITY)
-        } else {
-            (
-                Mat4::from_rotation_z(PI),
-                Mat4::from_scale(vec3(1.0, -1.0, 1.0)),
-            )
-        };
-        model[2 + k] =
-            hub * Mat4::from_rotation_y(pose.wheel_angle[k].rem_euclid(2.0 * PI)) * face * size;
-        model[6 + k] = hub * mirror * size;
+        let angle = pose.wheel_angle[k].rem_euclid(2.0 * PI);
+        [model[2 + k], model[6 + k]] = wheel(hub, size, angle, left);
     }
     let first = (eye.x / CHUNK - 0.5).floor() - 1.0;
     for k in 0..4 {
@@ -182,6 +172,23 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
         sensor: Vec4::ZERO,
         sweep: Vec4::ZERO,
     }
+}
+
+/// Places the meshes of a wheel, turned by `angle`, and of its caliper. Both face left, so the
+/// wheel of the right side is turned around and its caliper mirrored.
+pub fn wheel(hub: Mat4, size: Mat4, angle: f32, left: bool) -> [Mat4; 2] {
+    let (face, mirror) = if left {
+        (Mat4::IDENTITY, Mat4::IDENTITY)
+    } else {
+        (
+            Mat4::from_rotation_z(PI),
+            Mat4::from_scale(vec3(1.0, -1.0, 1.0)),
+        )
+    };
+    [
+        hub * Mat4::from_rotation_y(angle) * face * size,
+        hub * mirror * size,
+    ]
 }
 
 /// Lower body and cabin in the frame of the vehicle.

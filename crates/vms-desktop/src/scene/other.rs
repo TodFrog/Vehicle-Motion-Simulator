@@ -6,13 +6,11 @@ use super::{
     Actor,
     body::Body,
     mesh::{Car, STRIDE, WHEEL_RADIUS},
+    pose,
     uniforms::{Frame, MODELS},
 };
 use glam::{Mat4, Vec4, vec3, vec4};
-use std::{
-    f32::consts::{PI, TAU},
-    sync::OnceLock,
-};
+use std::{f32::consts::TAU, sync::OnceLock};
 use vms_vehicle::VehicleKind;
 
 /// Outermost drawn points of a body in its own frame. Mirrors are left out, as in a listed width.
@@ -123,17 +121,7 @@ pub fn frame(actor: &Actor, frame: &Frame) -> Frame {
         let side = if left { 0.5 } else { -0.5 } * body.track * sy;
         let at = sx * (fit.axle[k / 2] - fit.middle);
         let hub = ground * Mat4::from_translation(vec3(at, side, fit.radius));
-        // The wheel mesh faces left, as in `pose::frame`.
-        let (face, mirror) = if left {
-            (Mat4::IDENTITY, Mat4::IDENTITY)
-        } else {
-            (
-                Mat4::from_rotation_z(PI),
-                Mat4::from_scale(vec3(1.0, -1.0, 1.0)),
-            )
-        };
-        model[2 + k] = hub * Mat4::from_rotation_y(turned) * face * size;
-        model[6 + k] = hub * mirror * size;
+        [model[2 + k], model[6 + k]] = pose::wheel(hub, size, turned, left);
     }
     let mut own = frame.clone();
     own.model = model;

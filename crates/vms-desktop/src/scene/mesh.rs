@@ -9,7 +9,7 @@ mod scenery;
 mod skin;
 mod wheel;
 
-pub use car::{Car, Parked};
+pub use car::{Car, parked};
 use glam::{Vec2, Vec3, vec3};
 pub use library::Library;
 pub use scenery::CHUNK;
@@ -187,12 +187,16 @@ impl Mesh {
         self.grid(2, 2, false, false, m, |r, c| (p[[c, 3 - c][r]], [0.0; 2]));
     }
 
-    pub fn ball(&mut self, center: Vec3, half: Vec3, m: Mat) {
+    /// Closed surface around a point. `f` gets every direction from there.
+    fn sphere(&mut self, m: Mat, f: impl Fn(Vec3) -> (Vec3, [f32; 2])) {
         self.grid(11, 16, true, true, m, |r, q| {
             let (t, p) = (r as f32 / 10.0 * PI, q as f32 / 16.0 * TAU);
-            let d = vec3(t.sin() * p.cos(), t.sin() * p.sin(), t.cos());
-            (center + d * half, [0.0; 2])
+            f(vec3(t.sin() * p.cos(), t.sin() * p.sin(), t.cos()))
         });
+    }
+
+    pub fn ball(&mut self, center: Vec3, half: Vec3, m: Mat) {
+        self.sphere(m, |d| (center + d * half, [0.0; 2]));
     }
 
     pub fn tube(&mut self, a: Vec3, b: Vec3, ra: f32, rb: f32, m: Mat) {

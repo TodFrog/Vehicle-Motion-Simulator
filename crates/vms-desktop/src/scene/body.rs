@@ -28,8 +28,6 @@ pub struct Body {
     pub round: [f32; 2],
     /// Heights at which the tail and nose close.
     pub middle: [f32; 2],
-    /// Vertical scale above 0.5 m.
-    pub squash: f32,
     /// Extra cross-sections where the outline turns quickly.
     pub cuts: &'static [f32],
     pub top: Keys,
@@ -85,7 +83,7 @@ impl Body {
         self.nose - self.tail
     }
     pub fn height(&self) -> f32 {
-        0.5 + (Self::peak(self.top) - 0.5) * self.squash
+        Self::peak(self.top)
     }
     /// Tyre width relative to the wheel mesh.
     pub fn tyre(width_m: f64) -> f32 {
@@ -95,7 +93,7 @@ impl Body {
         Self::peak(self.width)
     }
     pub fn belt_height(&self) -> f32 {
-        0.5 + (Self::peak(self.belt) - 0.5) * self.squash
+        Self::peak(self.belt)
     }
     /// Reference x to the x of a vehicle with these axle positions, as in `place` of the shader.
     pub fn fit(&self, x: f32, front: f32, rear: f32) -> f32 {
@@ -127,7 +125,6 @@ static SEDAN: Body = Body {
     ends: [-2.34, 1.78],
     round: [2.6, 2.7],
     middle: [0.66, 0.46],
-    squash: 1.0,
     cuts: &[],
     top: &[
         (-2.64, 0.99),
@@ -244,7 +241,6 @@ static SUV: Body = Body {
     ends: [-2.34, 1.88],
     round: [4.0, 3.4],
     middle: [0.74, 0.66],
-    squash: 1.0,
     cuts: &[-2.26, -2.18, -2.10, -2.02],
     top: &[
         (-2.52, 1.08),
@@ -359,7 +355,6 @@ static REFERENCE: Body = Body {
     ends: [-2.44, 1.90],
     round: [5.0, 4.6],
     middle: [0.72, 0.62],
-    squash: 1.0,
     cuts: &[-2.38, -2.30, -2.22, -2.14],
     top: &[
         (-2.59, 1.035),
@@ -472,7 +467,6 @@ static HATCHBACK: Body = Body {
     ends: [-1.92, 1.72],
     round: [3.2, 2.7],
     middle: [0.68, 0.50],
-    squash: 1.0,
     cuts: &[-1.86, -1.80, -1.72, -1.64],
     top: &[
         (-2.12, 0.96),
@@ -584,7 +578,6 @@ static SPORT: Body = Body {
     ends: [-2.10, 1.76],
     round: [3.0, 2.5],
     middle: [0.64, 0.42],
-    squash: 1.0,
     cuts: &[-2.06, -2.01],
     top: &[
         (-2.34, 0.905),
@@ -700,7 +693,6 @@ static MINIVAN: Body = Body {
     ends: [-2.78, 1.84],
     round: [4.0, 2.7],
     middle: [0.76, 0.54],
-    squash: 1.0,
     cuts: &[-2.72, -2.65, -2.57, -2.49],
     top: &[
         (-2.96, 1.10),
@@ -812,7 +804,6 @@ static PICKUP: Body = Body {
     ends: [-3.32, 1.90],
     round: [5.0, 4.0],
     middle: [0.86, 0.80],
-    squash: 1.0,
     cuts: &[-1.52, -1.47, -1.42, -1.37, -1.32, -1.26, -1.20],
     top: &[
         (-3.44, 1.215),

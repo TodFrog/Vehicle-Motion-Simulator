@@ -37,10 +37,13 @@ pub(super) fn curve(keys: &[(f32, f32)], x: f32) -> f32 {
         + h * (tangent(i) * (t3 - 2.0 * t2 + t) + tangent(i + 1) * (t3 - t2))
 }
 
-pub(super) const RIBS: usize = 19;
-
+const RIBS: usize = 19;
 /// Control points of half a cross-section, underbody centre to roof centre.
-fn section(b: &Body, x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
+type Section = [Vec3; RIBS];
+/// Cross-sections with their x from tail to nose.
+pub(super) type Stations = [(f32, Section)];
+
+fn section(b: &Body, x: f32, cap: f32, middle: f32) -> Section {
     let [top, crown, belt, w, inset, roof, sill] =
         [b.top, b.crown, b.belt, b.width, b.inset, b.roof, b.sill].map(|keys| curve(keys, x));
     let base = w - inset;
@@ -71,12 +74,7 @@ fn section(b: &Body, x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
     ];
     half.map(|p| {
         let y = p.x * mix(0.94, 1.0, cap);
-        let z = if p.y > 0.5 {
-            0.5 + (p.y - 0.5) * b.squash
-        } else {
-            p.y
-        };
-        let z = middle + (z - middle) * cap;
+        let z = middle + (p.y - middle) * cap;
         // Both bumpers tuck under towards the road.
         let under = ((sill + 0.295 - z) / 0.28).clamp(0.0, 1.0).powi(2);
         let tuck = under
@@ -86,8 +84,8 @@ fn section(b: &Body, x: f32, cap: f32, middle: f32) -> [Vec3; RIBS] {
     })
 }
 
-/// Rows of control points from tail to nose; both ends are closed by a superellipse.
-pub(super) fn stations(b: &Body) -> Vec<(f32, [Vec3; RIBS])> {
+/// Both ends are closed by a superellipse.
+pub(super) fn stations(b: &Body) -> Vec<(f32, Section)> {
     let ([rear, front], caps) = (b.ends, 11usize);
     let cap = |k: usize, power: f32| {
         let (s, c) = (k as f32 / (caps - 1) as f32 * PI / 2.0).sin_cos();
@@ -125,7 +123,7 @@ fn weights(t: f32) -> [f32; 4] {
 }
 
 /// Point on the cubic B-spline body. `v` runs -18..18 through zero at the underbody centre.
-pub(super) fn body_point(rows: &[(f32, [Vec3; RIBS])], u: f32, v: f32) -> (Vec3, f32) {
+pub(super) fn body_point(rows: &Stations, u: f32, v: f32) -> (Vec3, f32) {
     let (iu, iv) = (u.floor(), v.floor());
     let (wu, wv) = (weights(u - iu), weights(v - iv));
     let (mut p, mut x) = (Vec3::ZERO, 0.0);
@@ -150,7 +148,7 @@ pub(super) fn body_point(rows: &[(f32, [Vec3; RIBS])], u: f32, v: f32) -> (Vec3,
 pub(super) fn shell(
     m: &mut Mesh,
     b: &Body,
-    rows: &[(f32, [Vec3; RIBS])],
+    rows: &Stations,
     paint: [f32; 3],
     [du, dv]: [usize; 2],
 ) {

@@ -172,7 +172,7 @@ impl Renderer {
         });
         let cars = self.place.as_ref().is_some_and(|p| p.cars.is_some());
         if cars && self.parked.is_none() {
-            let mesh = things::parked().mesh;
+            let mesh = things::parked();
             self.parked = Some(Buffers::new(device, "scene standing cars", &mesh));
         }
         self.fit_layer(device);

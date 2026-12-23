@@ -2,7 +2,7 @@
 //! use: length along its heading, width across and height. Original generic shapes only.
 use super::{
     body::Body,
-    mesh::{Kind, Mat, Mesh, Parked, STRIDE, WHEEL_RADIUS, mat},
+    mesh::{self, Kind, Mat, Mesh, STRIDE, WHEEL_RADIUS, mat},
     other::Fit,
 };
 use glam::{Vec3, vec2, vec3};
@@ -20,8 +20,8 @@ pub fn body() -> &'static Body {
     Body::of(KIND)
 }
 
-pub fn parked() -> Parked {
-    Parked::new(body())
+pub fn parked() -> Mesh {
+    mesh::parked(body())
 }
 
 /// Obstacle cars, in the order of the list.
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn obstacle_cars_fill_their_box_like_other_vehicles() {
-        let mesh = parked().mesh;
+        let mesh = parked();
         for size in [
             ObstacleKind::Car.size_m(),
             [12.0, 2.5, 3.2],
@@ -307,7 +307,7 @@ mod tests {
             let c = cars(&[o])[0];
             let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
             for v in mesh.vertices.as_chunks::<STRIDE>().0 {
-                // The same rule as `vs_parked`
+                // The same rule as `stand` in the shader
                 let p = if v[10] == Kind::Wheel as u32 as f32 {
                     let k = v[12] as usize - 1;
                     let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };

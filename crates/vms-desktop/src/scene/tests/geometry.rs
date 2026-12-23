@@ -1,7 +1,7 @@
 //! Everything the scene computes before the graphics card draws it, as one line per table.
 use super::*;
 use crate::testkit::dump::mark;
-use mesh::{Car, Library, Mesh, Parked, STRIDE};
+use mesh::{Car, Library, Mesh, STRIDE};
 use std::{fmt::Write, fs, path::PathBuf};
 
 fn floats(values: &[f32]) -> u64 {
@@ -25,7 +25,7 @@ fn geometry() -> String {
         let split = car.shell.end / 3;
         add(name, format!("{text}, shell of {split}, look {look:016x}"));
     }
-    add("parked", mesh_line(&Parked::new(things::body()).mesh));
+    add("parked", mesh_line(&things::parked()));
     let l = Library::new();
     add("library", mesh_line(&l.mesh));
     let parts = [&l.wheel, &l.caliper, &l.chunk, &l.ground, &l.bump];
