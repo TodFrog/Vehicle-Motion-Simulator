@@ -69,16 +69,11 @@ pub(super) fn encode(
     samples: &[Sample],
     refinements: Refinements,
 ) -> Result<(Vec<u8>, Value)> {
-    let mut csv = csv::WriterBuilder::new()
-        .has_headers(false)
-        .from_writer(Vec::new());
-    let names = models::of(case).columns();
-    csv.write_record(&names).map_err(Error::io)?;
+    let signals = write_signals(Vec::new(), models::of(case), samples).map_err(Error::io)?;
     let mut peak = &samples[0];
     let mut min_fz = f64::INFINITY;
     let mut max_compression = 0.0_f64;
     for s in samples {
-        csv.serialize(&s.row()[..names.len()]).map_err(Error::io)?;
         if s.obs.body_az_mps2.abs() > peak.obs.body_az_mps2.abs() {
             peak = s;
         }
@@ -124,7 +119,7 @@ pub(super) fn encode(
         summary["profile_max_station_m"] = json!(last);
         summary["profile_end_exceeded"] = json!(last > profile.length_m());
     }
-    Ok((csv.into_inner().map_err(Error::io)?, summary))
+    Ok((signals, summary))
 }
 
 pub fn load_trace(root: &Path, id: &str) -> Result<(Case, Vec<Sample>)> {

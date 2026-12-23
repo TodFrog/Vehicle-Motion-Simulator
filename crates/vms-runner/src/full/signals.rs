@@ -1,6 +1,21 @@
-//! The recorded signals of the full car: their names and their places in a row.
+//! The recorded signals of the full car: their names, their places in a row
+//! and their CSV. Stored runs rely on all three, so a new signal can only be
+//! appended, together with a new version of the model.
 
+use super::models::Model;
+use std::io::{self, Write};
+use std::ops::Range;
 use vms_vehicle::{Observations, State};
+
+const WIDTH: usize = 80;
+/// The time in seconds comes first.
+const TIME: usize = 0;
+/// The state without the deformation of the tires.
+const MOTION: Range<usize> = 1..29;
+/// In the order of `Observations::channels`.
+const OBSERVED: Range<usize> = 29..72;
+/// The rest of the state. Only the extended models record it.
+const TIRES: Range<usize> = 72..WIDTH;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Sample {
@@ -66,39 +81,78 @@ pub fn extended_columns() -> Vec<String> {
 }
 
 impl Sample {
-    pub(super) fn row(&self) -> [f64; 80] {
-        let mut row = [0.; 80];
-        row[0] = self.time_s;
-        row[1..29].copy_from_slice(&self.state[..28]);
-        row[29..72].copy_from_slice(&self.obs.channels());
-        row[72..].copy_from_slice(&self.state[28..]);
+    fn row(&self) -> [f64; WIDTH] {
+        let (motion, tires) = self.state.split_at(MOTION.len());
+        let mut row = [0.; WIDTH];
+        row[TIME] = self.time_s;
+        row[MOTION].copy_from_slice(motion);
+        row[OBSERVED].copy_from_slice(&self.obs.channels());
+        row[TIRES].copy_from_slice(tires);
         row
     }
+
+    /// From a recorded row, with or without the deformation of the tires.
     pub(super) fn from_row(row: &[f64]) -> Self {
         let mut state: State = [0.; 36];
-        state[..28].copy_from_slice(&row[1..29]);
-        if row.len() == 80 {
-            state[28..].copy_from_slice(&row[72..]);
+        let (motion, tires) = state.split_at_mut(MOTION.len());
+        motion.copy_from_slice(&row[MOTION]);
+        if row.len() == WIDTH {
+            tires.copy_from_slice(&row[TIRES]);
         }
-        let wheels = |i: usize| std::array::from_fn(|j| row[i + j]);
+        let (body, corners) = row[OBSERVED].split_at(3);
+        let wheels = |signal: usize| std::array::from_fn(|i| corners[4 * signal + i]);
         Self {
-            time_s: row[0],
+            time_s: row[TIME],
             state,
             obs: Observations {
-                body_ax_mps2: row[29],
-                body_ay_mps2: row[30],
-                body_az_mps2: row[31],
-                road_m: wheels(32),
-                tire_fz_n: wheels(36),
-                tire_fx_n: wheels(40),
-                tire_fy_n: wheels(44),
-                slip_ratio: wheels(48),
-                slip_angle_rad: wheels(52),
-                compression_m: wheels(56),
-                suspension_n: wheels(60),
-                wheel_torque_nm: wheels(64),
-                steer_rad: wheels(68),
+                body_ax_mps2: body[0],
+                body_ay_mps2: body[1],
+                body_az_mps2: body[2],
+                road_m: wheels(0),
+                tire_fz_n: wheels(1),
+                tire_fx_n: wheels(2),
+                tire_fy_n: wheels(3),
+                slip_ratio: wheels(4),
+                slip_angle_rad: wheels(5),
+                compression_m: wheels(6),
+                suspension_n: wheels(7),
+                wheel_torque_nm: wheels(8),
+                steer_rad: wheels(9),
             },
         }
+    }
+}
+
+/// Writes the signals that this model records, one row per sample below their
+/// names, and returns the writer.
+pub fn write_signals<W: Write>(writer: W, model: &Model, samples: &[Sample]) -> io::Result<W> {
+    let mut csv = csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(writer);
+    let names = model.columns();
+    csv.write_record(&names)?;
+    for sample in samples {
+        let row = sample.row();
+        if !row.iter().all(|x| x.is_finite()) {
+            return Err(io::Error::other("nonfinite output sample"));
+        }
+        csv.serialize(&row[..names.len()])?;
+    }
+    csv.into_inner().map_err(|e| e.into_error())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_holds_every_signal_once() {
+        let row: [f64; WIDTH] = std::array::from_fn(|i| i as f64 + 0.5);
+        assert_eq!(Sample::from_row(&row).row(), row);
+        assert_eq!(extended_columns().len(), WIDTH);
+        let mut short = row;
+        short[TIRES].fill(0.);
+        assert_eq!(columns().len(), TIRES.start);
+        assert_eq!(Sample::from_row(&row[..TIRES.start]).row(), short);
     }
 }

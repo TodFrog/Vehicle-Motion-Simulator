@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use vms_runner::full::{self, models};
+use vms_runner::full::{self, models, models::Model};
 use vms_runner::{APP_VERSION, check_new, digest, read_file, write_new};
 
 const SIGNAL_LIMIT: u64 = 100 * 1024 * 1024;
@@ -102,30 +102,10 @@ impl Artifact {
     }
 }
 
-fn signals(dir: Option<&Path>, extended: bool, outcome: &Outcome) -> Result<String, String> {
+fn signals(dir: Option<&Path>, model: &Model, outcome: &Outcome) -> Result<String, String> {
     let artifact = Artifact::new(dir, "signals.csv", SIGNAL_LIMIT)?;
-    let mut csv = csv::WriterBuilder::new()
-        .has_headers(false)
-        .from_writer(artifact);
-    let names = if extended {
-        full::extended_columns()
-    } else {
-        full::columns()
-    };
-    csv.write_record(&names).map_err(err)?;
-    for s in &outcome.samples {
-        // Same positions as vms-runner Sample::row; keep the 72-column prefix stable.
-        let mut row = [0.; 80];
-        row[0] = s.time_s;
-        row[1..29].copy_from_slice(&s.state[..28]);
-        row[29..72].copy_from_slice(&s.obs.channels());
-        row[72..].copy_from_slice(&s.state[28..]);
-        if !row.iter().all(|x| x.is_finite()) {
-            return Err("nonfinite output sample".into());
-        }
-        csv.serialize(&row[..names.len()]).map_err(err)?;
-    }
-    csv.into_inner().map_err(err)?.finish()
+    let written = full::write_signals(artifact, model, &outcome.samples);
+    written.map_err(err)?.finish()
 }
 
 fn frames(dir: Option<&Path>, outcome: &Outcome) -> Result<String, String> {
@@ -179,7 +159,7 @@ pub fn save_run(root: &Path, session: &Session, outcome: &Outcome) -> Result<Pat
     let session_sha256 = digest(&bytes);
     write_new(&dir.join("session.json"), &bytes).map_err(err)?;
     drop(bytes);
-    let signals_sha256 = signals(Some(&dir), session.case.model() != full::MODEL, outcome)?;
+    let signals_sha256 = signals(Some(&dir), models::of(&session.case), outcome)?;
     let frames_sha256 = frames(Some(&dir), outcome)?;
     let stats=serde_json::to_vec_pretty(&json!({
         "schema_version":"1.0","kind":"vms-lab-stats","stats":outcome.stats,
@@ -247,6 +227,7 @@ pub fn load_run(dir: &Path) -> Result<Session, String> {
 /// Checksums and summaries from the same verified snapshot as the input.
 pub struct Replay {
     expected_input: String,
+    model: &'static Model,
     manifest: Manifest,
     stats: serde_json::Value,
 }
@@ -262,7 +243,7 @@ impl Replay {
         {
             return Err("replay input or sample count mismatch".into());
         }
-        if signals(None, m.model != full::MODEL, outcome)? != m.signals_sha256 {
+        if signals(None, self.model, outcome)? != m.signals_sha256 {
             return Err("replay differs from recorded signals.csv".into());
         }
         if frames(None, outcome)? != m.frames_sha256 {
@@ -301,8 +282,9 @@ impl Session {
         }
         let session = Session::decode(&bytes)?;
         drop(bytes);
-        if m.model != session.case.model()
-            || !models::of(&session.case).readable_from(&m.app_version)
+        let model = models::of(&session.case);
+        if m.model != model.name
+            || !model.readable_from(&m.app_version)
             || (session.lab.map.is_some() && !models::readable(&m.app_version, FIRST_MAPS))
             || m.plan_hash != session.case.hash_for(&m.app_version)
             || m.samples != session.case.ticks() as usize + 1
@@ -341,6 +323,7 @@ impl Session {
             session,
             Replay {
                 expected_input,
+                model,
                 manifest: m,
                 stats,
             },

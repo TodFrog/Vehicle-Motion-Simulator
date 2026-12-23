@@ -15,7 +15,7 @@ pub mod terrain;
 pub mod tire_test;
 mod trace;
 pub use models::{AERO, DRIVING, EXTENDED, MODEL, REFERENCE};
-pub use signals::{Sample, columns, extended_columns};
+pub use signals::{Sample, columns, extended_columns, write_signals};
 use terrain::Terrain;
 pub use trace::{load_trace, load_trace_with_warning, preview, preview_with_warning};
 
