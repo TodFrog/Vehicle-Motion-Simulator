@@ -111,11 +111,14 @@ pub(super) fn simulate(
     root: Option<&Path>,
     notify: &mut dyn FnMut(Progress) -> Decision,
 ) -> runner::Result<Run> {
+    let unwritable = |e| Error::new(6, "IO_ERROR", "storage", e);
+    if let Some(root) = root {
+        session::check_runs_folder(root).map_err(unwritable)?;
+    }
     let result = calculate(Rules::Current, &case, &setup.lab, root.is_some(), notify)?;
     let (case, run_id) = if let Some(root) = root {
         let input = setup.session(case);
-        let path = session::save_run(root, &input, &result)
-            .map_err(|e| Error::new(6, "IO_ERROR", "storage", e))?;
+        let path = session::save_run(root, &input, &result).map_err(unwritable)?;
         let id = path
             .file_name()
             .and_then(|p| p.to_str())

@@ -270,6 +270,46 @@ fn cancellation_prevents_persistence_and_active_sweeps_are_rejected() {
 }
 
 #[test]
+fn a_run_that_cannot_be_kept_leaves_no_run_folder() {
+    let dir = tempdir().unwrap();
+    let persist = |root: &Path, case: &Case, asked: &mut u64| {
+        let mut notify = |_| {
+            *asked += 1;
+            Decision::Proceed
+        };
+        // The driver would brake before the car leaves the range of its model.
+        let mut setup = (*setup(case)).clone();
+        setup.lab.world.acc = None;
+        run(
+            root.to_owned(),
+            case.clone(),
+            Arc::new(setup),
+            Request::Persist,
+            &mut notify,
+        )
+        .err()
+        .expect("nothing to keep")
+        .code
+    };
+    let taken = dir.path().join("taken");
+    std::fs::write(&taken, b"").unwrap();
+    let mut asked = 0;
+    assert_eq!(persist(&taken, &car(), &mut asked), "IO_ERROR");
+    assert_eq!(asked, 0, "simulated before the folder was checked");
+
+    let mut spinning = car();
+    spinning.duration_us = 2_000_000;
+    spinning.params.mu = 0.05;
+    spinning.input.controls.rear_drive_nm = 3000.;
+    spinning.input.controls.ramp_s = 0.01;
+    let runs = dir.path().join("runs");
+    assert_eq!(persist(&runs, &spinning, &mut asked), "EXPERIMENT_ERROR");
+    assert!(asked > 0);
+    assert_eq!(std::fs::read_dir(&runs).map_or(0, Iterator::count), 0);
+    assert!(recent(&runs).is_empty());
+}
+
+#[test]
 fn background_replay_uses_saved_setup_and_a_label_alone_allows_a_cpu_sweep() {
     let dir = tempdir().unwrap();
     let ctx = egui::Context::default();
