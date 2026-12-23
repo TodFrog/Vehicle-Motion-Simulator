@@ -4,7 +4,7 @@ use clap::Args;
 use serde_json::{Value, json};
 use std::path::Path;
 use vms_runner::{Result, full};
-use vms_vehicle::catalog::{self, Design, Driven, Linkage, Power, Ride, VehicleKind};
+use vms_vehicle::catalog::{self, Design, Driven, Linkage, Power, Ride, Variant, VehicleKind};
 
 /// List vehicles, equipment and driving scenarios with recommended values.
 #[derive(Args)]
@@ -24,6 +24,14 @@ fn vehicle_text(kind: VehicleKind) -> [&'static str; 2] {
         VehicleKind::Sport => ["스포츠카", "낮고 단단하며 출력이 큰 승용차"],
         VehicleKind::Minivan => ["미니밴", "길고 무거운 다인승 승용차"],
         VehicleKind::Pickup => ["픽업", "축간거리가 길고 무거운 적재함 차량"],
+    }
+}
+fn reference_text(car: Variant) -> [&'static str; 2] {
+    match car {
+        Variant::Ioniq5 => [
+            "Hyundai IONIQ 5",
+            "Long Range 2WD, 19-inch wheels, 84 kWh, Korean specifications. Estimated dynamics and an original simplified body.",
+        ],
     }
 }
 fn linkage_text(linkage: Linkage) -> [&'static str; 2] {
@@ -86,6 +94,11 @@ fn catalog() -> Value {
             row
         })
         .collect();
+    let references = Variant::ALL.map(|car| {
+        let [name, description] = reference_text(car);
+        json!({"id":car.short(),"name":name,"variant":car.id(),"model":full::REFERENCE,
+            "description":description,"aero_default":"on"})
+    });
     let suspensions: Vec<_> = Linkage::ALL
         .iter()
         .map(|&linkage| {
@@ -110,8 +123,7 @@ fn catalog() -> Value {
         "catalog",
         json!({"catalog":catalog::VERSION,"model":full::DRIVING,
         "data_origin":"synthetic",
-        "references":[{"id":"ioniq5","name":"Hyundai IONIQ 5","variant":"ioniq5-kr-lr-rwd-19-v1","model":full::REFERENCE,
-            "description":"Long Range 2WD, 19-inch wheels, 84 kWh, Korean specifications. Estimated dynamics and an original simplified body.","aero_default":"on"}],
+        "references":references,
         "aero":{"model":full::AERO,"default":"off","choices":["off","on"],
             "values":"vehicles[].aero","requires":"--aero on",
             "overrides":{"--cd":{"field":"cd","minimum":0.0,"maximum":2.0},

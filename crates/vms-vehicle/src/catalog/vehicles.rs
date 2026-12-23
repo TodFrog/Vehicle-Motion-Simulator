@@ -71,6 +71,8 @@ pub(super) struct Class {
 /// A real car. Its data replace those of its class, which still supplies the
 /// unsprung mass, the tires, the ride and the roll stiffness.
 pub(super) struct Reference {
+    /// Name on a command line, without the version.
+    short: &'static str,
     /// A design that changes one of these is refused with `mismatch`.
     pub(super) kind: VehicleKind,
     pub(super) power: Power,
@@ -94,6 +96,13 @@ impl VehicleKind {
 
     pub const fn size(self) -> Size {
         self.row().size
+    }
+}
+
+impl Variant {
+    /// Name on a command line. [`Self::id`] is the one for files.
+    pub const fn short(self) -> &'static str {
+        self.row().short
     }
 }
 
@@ -278,6 +287,7 @@ const IONIQ5_RADIUS_M: f64 = 0.235 * 0.55 + 19. * 0.0254 / 2.;
 
 /// `docs/ioniq5.md` separates the published values from the estimates.
 const IONIQ5: Reference = Reference {
+    short: "ioniq5",
     kind: VehicleKind::Suv,
     power: Power::Electric,
     driven: Driven::Rear,

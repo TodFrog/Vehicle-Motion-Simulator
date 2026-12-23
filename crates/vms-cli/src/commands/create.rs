@@ -6,7 +6,7 @@ use clap::builder::{PossibleValuesParser, TypedValueParser};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use vms_runner::{self as vms, Error, Result, full};
-use vms_vehicle::catalog::{Design, Driven, Linkage, Power, Ride, VehicleKind};
+use vms_vehicle::catalog::{Design, Driven, Linkage, Power, Ride, Variant, VehicleKind};
 
 /// Clap parser that accepts exactly the stable identifiers of the catalog.
 fn choice<T: Copy + Send + Sync + 'static>(
@@ -23,7 +23,7 @@ fn choice<T: Copy + Send + Sync + 'static>(
 /// The body classes with their common equipment, then the reference cars.
 fn vehicle() -> impl TypedValueParser<Value = Design> {
     let classes = VehicleKind::ALL.map(|kind| (kind.id(), Design::standard(kind)));
-    let references = [("ioniq5", Design::ioniq5())];
+    let references = Variant::ALL.map(|car| (car.short(), Design::reference(car)));
     let all: Vec<_> = classes.into_iter().chain(references).collect();
     PossibleValuesParser::new(all.iter().map(|v| v.0)).map(move |name| {
         let found = all.iter().find(|v| v.0 == name);
@@ -114,9 +114,9 @@ impl Create {
             self.rear_suspension.unwrap_or(design.linkage[1]),
         ];
         design.check().map_err(|e| {
-            let path = if design.variant.is_some() && design.power != Power::Electric {
+            let path = if design.variant.is_some() && design.power != self.vehicle.power {
                 "/vehicle/design/power"
-            } else if design.variant.is_some() && design.driven != Driven::Rear {
+            } else if design.variant.is_some() && design.driven != self.vehicle.driven {
                 "/vehicle/design/driven"
             } else {
                 "/vehicle/design/linkage/0"
