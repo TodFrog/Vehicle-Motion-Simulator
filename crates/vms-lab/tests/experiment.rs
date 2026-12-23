@@ -2,10 +2,11 @@ use serde_json::json;
 use std::sync::Arc;
 use vms_lab::{
     experiment::{Driver, Ecu, Error, Lab, MAX_BUFFER_BYTES, Pedals, simulate},
-    world::{Example, Traffic, default_sensors},
+    map::{Map, Road, Route},
+    world::{Example, Traffic, World, default_sensors},
 };
 use vms_runner::full::{self, Case};
-use vms_vehicle::{VehicleKind, catalog::Design, idx};
+use vms_vehicle::{Environment, VehicleKind, catalog::Design, idx};
 
 fn car() -> Case {
     let mut case = Case {
@@ -99,6 +100,88 @@ fn ecu_alone_queues_across_periods_and_applies_late_commands() {
     assert!(out.frames[14].commands.steer_rad[0] > out.frames[10].commands.steer_rad[0]);
     assert!(!out.warnings.is_empty());
     assert!(out.timing.elapsed_s >= out.timing.solver_s);
+}
+
+/// The car follows the commands that the frames record, also if only one
+/// controller runs.
+#[test]
+fn every_controller_alone_reaches_the_car() {
+    let mut c = car();
+    c.duration_us = 500_000;
+    c.input.controls.front_steer_deg = 1.;
+    let world = Example::Following.world(&c.params, c.input.speed_kmh, 1, true);
+    // A setting that acts on the car needs a row below.
+    let Lab {
+        world:
+            World {
+                seed: _,
+                sensors: _,
+                traffic: _,
+                acc: _,
+            },
+        map: _,
+        follow_route: _,
+        ecu: _,
+        driver: _,
+    } = Lab::default();
+    let mut long = recording();
+    long.samples[2].time_s = 0.5;
+    let road = Road::straight("r".into(), [-1., -1.], [100., 0.]);
+    for (name, lab) in [
+        (
+            "ecu",
+            Lab {
+                ecu: Some(Ecu::default()),
+                ..Lab::default()
+            },
+        ),
+        (
+            "driver",
+            Lab {
+                driver: Some(long),
+                ..Lab::default()
+            },
+        ),
+        (
+            "acc",
+            Lab {
+                world,
+                ..Lab::default()
+            },
+        ),
+        (
+            "route",
+            Lab {
+                map: Some(Map {
+                    roads: vec![road],
+                    ..Map::default()
+                }),
+                follow_route: Some(Route {
+                    road_id: "r".into(),
+                    reverse: false,
+                }),
+                ..Lab::default()
+            },
+        ),
+    ] {
+        let out = simulate(&c, &lab, || false).unwrap();
+        let stepper = c.stepper();
+        let mut own = 0;
+        for (sample, frame) in out.samples.iter().zip(&out.frames) {
+            let forces = |commands| {
+                let env = Environment {
+                    commands,
+                    ..c.environment()
+                };
+                let stage = stepper.evaluate(env, sample.time_s, &sample.state);
+                stage.observations().channels()
+            };
+            let felt = sample.obs.channels();
+            assert_eq!(felt, forces(Some(frame.commands)), "{name}");
+            own += usize::from(felt != forces(None));
+        }
+        assert!(own > 100, "{name} only acts on {own} ticks");
+    }
 }
 
 fn recording() -> Driver {

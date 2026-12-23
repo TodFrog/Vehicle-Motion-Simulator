@@ -27,7 +27,7 @@ pub fn simulate_by(
     if let Some(map) = &lab.map {
         rig = rig.with_obstacles(&map.obstacles);
     }
-    let mut control = Control::new(case, lab, &rig)?;
+    let mut control = Control::new(case, lab)?;
     let mut stats = Stats::default();
     let mut solver = Duration::ZERO;
     let mut refinement_limited = false;
@@ -82,7 +82,7 @@ pub fn simulate_by(
         let mut frame = stats.record(
             rig.frame(),
             frames.last(),
-            control.clock.command,
+            control.recorded(),
             computed,
             control.clock.source_us,
         );

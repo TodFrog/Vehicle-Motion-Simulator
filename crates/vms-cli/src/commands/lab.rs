@@ -192,16 +192,22 @@ fn encode(session: &Session) -> Result<Vec<u8>> {
 
 /// What the experiment contains, without the recorded points.
 fn describe(s: &Session, sha256: &str) -> Value {
-    let world = &s.lab.world;
+    let Experiment {
+        world,
+        map,
+        follow_route,
+        ecu,
+        driver,
+    } = &s.lab;
     json!({"case_id":s.case.case_id,"model":s.case.model(),"plan_hash":s.case.hash(),
         "session_sha256":sha256,"vehicle_label":s.vehicle_label,
         "speed_kmh":s.case.input.speed_kmh,"duration_s":seconds(s.case.duration_us),
         "step_us":s.case.step_us,"samples":u64::from(s.case.ticks())+1,"method":s.case.method,
-        "map":s.lab.map.as_ref().map(|m| json!({"roads":m.roads.len(),"obstacles":m.obstacles.iter().map(|o|&o.id).collect::<Vec<_>>(),"osm":m.osm,"origin":m.origin})),
-        "follow_route":s.lab.follow_route,
+        "map":map.as_ref().map(|m| json!({"roads":m.roads.len(),"obstacles":m.obstacles.iter().map(|o|&o.id).collect::<Vec<_>>(),"osm":m.osm,"origin":m.origin})),
+        "follow_route":follow_route,
         "traffic":world.traffic.iter().map(|t| &t.id).collect::<Vec<_>>(),
         "sensors":world.sensors.iter().map(|x| &x.id).collect::<Vec<_>>(),
-        "acc":world.acc.is_some(),"ecu":s.lab.ecu,"driver":s.lab.driver.is_some()})
+        "acc":world.acc.is_some(),"ecu":ecu,"driver":driver.is_some()})
 }
 
 impl LabInit {

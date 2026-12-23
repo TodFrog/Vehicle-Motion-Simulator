@@ -43,9 +43,9 @@ impl Ecu {
 #[derive(Default)]
 pub(crate) struct Clock {
     ecu: Option<Ecu>,
-    pending: VecDeque<(u64, Commands)>,
+    pending: VecDeque<(u64, Option<Commands>)>,
     /// In effect now, and the tick that it was computed at.
-    pub command: Commands,
+    pub applied: Option<Commands>,
     pub source_us: Option<u64>,
 }
 
@@ -53,6 +53,8 @@ impl Clock {
     pub fn new(ecu: Option<Ecu>) -> Self {
         Self {
             ecu,
+            // An ECU holds zero until its first commands arrive.
+            applied: ecu.map(|_| Commands::default()),
             ..Self::default()
         }
     }
@@ -63,8 +65,8 @@ impl Clock {
         period.is_none_or(|period| time_us.is_multiple_of(period))
     }
 
-    /// Sends commands on their way.
-    pub fn issue(&mut self, time_us: u64, commands: Commands, stats: &mut Stats) {
+    /// Sends the decision of the controllers on its way.
+    pub fn issue(&mut self, time_us: u64, commands: Option<Commands>, stats: &mut Stats) {
         stats.computations += 1;
         if self.ecu.is_some_and(|e| e.delay_us > e.deadline_us) {
             stats.deadline_misses += 1;
@@ -76,10 +78,10 @@ impl Clock {
     /// period mean at most one arrival.
     pub fn deliver(&mut self, time_us: u64, stats: &mut Stats) {
         let delay = self.ecu.map_or(0, |e| u64::from(e.delay_us));
-        let arrived = |(issued, _): &mut (u64, Commands)| *issued + delay <= time_us;
+        let arrived = |(issued, _): &mut (u64, Option<Commands>)| *issued + delay <= time_us;
         if let Some((issued, commands)) = self.pending.pop_front_if(arrived) {
             self.source_us = Some(issued);
-            self.command = commands;
+            self.applied = commands;
             stats.applications += 1;
         }
     }
