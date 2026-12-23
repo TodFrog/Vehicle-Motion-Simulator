@@ -1,11 +1,11 @@
 //! Native workbench shell. An edited draft never relabels a completed trace.
-use crate::charts::Signal;
 use crate::{
     Args,
     exit::Exit,
     pages::Section,
     results::{self, Tab},
     scene::{Scene, View},
+    signals::Signal,
     studio::{self, Panel, Studio},
     theme::*,
     ui::names,

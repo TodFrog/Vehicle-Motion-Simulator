@@ -24,6 +24,7 @@ mod pages;
 mod preparation;
 mod results;
 mod scene;
+mod signals;
 mod studio;
 #[cfg(test)]
 mod testkit;

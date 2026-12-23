@@ -3,9 +3,9 @@
 use crate::{
     Args,
     app::Workbench,
-    charts::Signal,
     pages::{Open, Section},
     results::Tab,
+    signals::Signal,
     work::{Request, SweepConfig},
     workspace::json_file,
 };

@@ -1,274 +1,10 @@
 //! Linked native playback, wheel measurements and sorted batch results.
-use crate::{app::Workbench, results::MARGIN, theme::*, ui::names, work::Request};
+use crate::{
+    app::Workbench, results::MARGIN, signals::SIGNALS, theme::*, ui::names, work::Request,
+};
 use eframe::egui::*;
-use vms_runner::full::Sample;
 use vms_vehicle::{Method, idx};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Signal {
-    Vertical,
-    Pitch,
-    Roll,
-    Heave,
-    Longitudinal,
-    Lateral,
-    YawRate,
-    Speed,
-    LeftLoad,
-    RightLoad,
-    RearLeftLoad,
-    RearRightLoad,
-    MinimumLoad,
-    FrontLoadDifference,
-    FrontRoad,
-    Compression,
-    FrontSteer,
-    RearSteer,
-    FrontTorque,
-    RearTorque,
-    LongitudinalSlip,
-    RightSlip,
-    RearLeftSlip,
-    RearRightSlip,
-    SlipAngle,
-    RearSlipAngle,
-    BodyY,
-    LeftLateralForce,
-    LeftLongitudinalForce,
-    RollRate,
-    PitchRate,
-    Heading,
-}
-impl Signal {
-    /// Match the catalog's "what to watch" to the completed run. An explicit
-    /// choice always wins and a custom case falls back to its actual inputs.
-    pub fn for_scenario(case: &vms_runner::full::Case) -> Option<[Self; 2]> {
-        use Signal::*;
-        let rear = if case.input.controls.program.is_some_and(|p| p.pedal > 0.) {
-            case.params
-                .design
-                .is_some_and(|d| d.driven == vms_vehicle::catalog::Driven::Rear)
-        } else {
-            case.input.controls.rear_drive_nm.abs() > case.input.controls.front_drive_nm.abs()
-        };
-        Some(match case.case_id.as_str() {
-            "bump-both" => [Vertical, Pitch],
-            "bump-left" | "bump-right" => [Roll, FrontLoadDifference],
-            "pothole-left" | "washboard" => [LeftLoad, Vertical],
-            "step-up" | "bump-series" | "wave-long" => [Heave, Vertical],
-            "speed-hump" => [Pitch, Compression],
-            "wave-roll" => [Roll, RollRate],
-            "wave-pitch" => [Pitch, Heave],
-            "road-sweep" | "bridge-joints" | "rough-paved" => [Vertical, FrontRoad],
-            "rough-broken" => [RollRate, MinimumLoad],
-            "bump-oblique" => [Roll, Pitch],
-            "brake-straight" | "launch" => [Pitch, Speed],
-            "cruise-flat" => [Longitudinal, Speed],
-            "accel-full" => [if rear { RearTorque } else { FrontTorque }, Longitudinal],
-            "pedal-tip" | "brake-release" => [Longitudinal, Pitch],
-            "brake-hard" | "slippery-brake" | "brake-to-ice" => [LongitudinalSlip, Longitudinal],
-            "accel-brake" => [LeftLoad, Speed],
-            "lane-single" | "lane-in-phase" | "turn-corner" => [BodyY, Heading],
-            "lane-double" => [BodyY, Roll],
-            "sine-dwell" | "steer-sweep" | "steer-step" | "steer-pulse" => [FrontSteer, YawRate],
-            "slalom" => [YawRate, Roll],
-            "steer-four-wheel" | "steer-rear" | "circle-steady" | "turn-counter-phase" => {
-                [Lateral, YawRate]
-            }
-            "circle-tighten" | "slippery-lane" => [SlipAngle, YawRate],
-            "brake-in-turn" => [Longitudinal, YawRate],
-            "turn-in-braking" | "turn-over-pothole" => [LeftLateralForce, YawRate],
-            "power-in-turn" => [SlipAngle, RearSlipAngle],
-            "lift-in-turn" => [YawRate, RearLeftLoad],
-            "brake-over-bump" => [LeftLoad, LongitudinalSlip],
-            "slippery-launch" => [if rear { RearLeftSlip } else { LongitudinalSlip }, Speed],
-            "split-brake" => [Heading, YawRate],
-            "split-launch" if rear => [RearLeftSlip, RearRightSlip],
-            "split-launch" => [LongitudinalSlip, RightSlip],
-            _ => return None,
-        })
-    }
-    const ALL: [Self; 32] = [
-        Self::Vertical,
-        Self::Pitch,
-        Self::Roll,
-        Self::Heave,
-        Self::Longitudinal,
-        Self::Lateral,
-        Self::YawRate,
-        Self::Speed,
-        Self::LeftLoad,
-        Self::RightLoad,
-        Self::RearLeftLoad,
-        Self::RearRightLoad,
-        Self::MinimumLoad,
-        Self::FrontLoadDifference,
-        Self::FrontRoad,
-        Self::Compression,
-        Self::FrontSteer,
-        Self::RearSteer,
-        Self::FrontTorque,
-        Self::RearTorque,
-        Self::LongitudinalSlip,
-        Self::RightSlip,
-        Self::RearLeftSlip,
-        Self::RearRightSlip,
-        Self::SlipAngle,
-        Self::RearSlipAngle,
-        Self::BodyY,
-        Self::LeftLateralForce,
-        Self::LeftLongitudinalForce,
-        Self::RollRate,
-        Self::PitchRate,
-        Self::Heading,
-    ];
-    fn name(self) -> &'static str {
-        match self {
-            Self::Vertical => "차체 수직가속도",
-            Self::Pitch => "피치각 (앞뒤 기울기)",
-            Self::Roll => "롤각 (좌우 기울기)",
-            Self::Heave => "히브 (상하 변위)",
-            Self::Longitudinal => "종가속도 (앞뒤)",
-            Self::Lateral => "횡가속도 (좌우)",
-            Self::YawRate => "요 각속도 (회전)",
-            Self::Speed => "주행 속도",
-            Self::LeftLoad => "왼쪽 앞바퀴 하중",
-            Self::RightLoad => "오른쪽 앞바퀴 하중",
-            Self::RearLeftLoad => "왼쪽 뒷바퀴 하중",
-            Self::RearRightLoad => "오른쪽 뒷바퀴 하중",
-            Self::MinimumLoad => "네 바퀴 최소 하중",
-            Self::FrontLoadDifference => "앞바퀴 좌우 하중차",
-            Self::FrontRoad => "왼쪽 앞 노면",
-            Self::Compression => "왼쪽 앞 현가 압축",
-            Self::FrontSteer => "왼쪽 앞 조향각",
-            Self::RearSteer => "왼쪽 뒤 조향각",
-            Self::FrontTorque => "왼쪽 앞 순토크",
-            Self::RearTorque => "왼쪽 뒤 순토크",
-            Self::LongitudinalSlip => "왼쪽 앞 슬립률",
-            Self::RightSlip => "오른쪽 앞 슬립률",
-            Self::RearLeftSlip => "왼쪽 뒤 슬립률",
-            Self::RearRightSlip => "오른쪽 뒤 슬립률",
-            Self::SlipAngle => "왼쪽 앞 슬립각",
-            Self::RearSlipAngle => "왼쪽 뒤 슬립각",
-            Self::BodyY => "옆 위치 (전역 Y)",
-            Self::LeftLateralForce => "왼쪽 앞 횡력",
-            Self::LeftLongitudinalForce => "왼쪽 앞 종력",
-            Self::RollRate => "롤 각속도",
-            Self::PitchRate => "피치 각속도",
-            Self::Heading => "요각 (주행 방향)",
-        }
-    }
-    fn help(self) -> &'static str {
-        match self {
-            Self::Vertical => {
-                "차체가 위아래로 가속하는 정도입니다. 요철을 넘는 동안의 충격을 봅니다."
-            }
-            Self::Pitch | Self::PitchRate => "차체 앞이 내려가고 뒤가 올라가는 방향이 양수입니다.",
-            Self::Roll | Self::RollRate => {
-                "차체 왼쪽이 올라가고 오른쪽이 내려가는 방향이 양수입니다."
-            }
-            Self::Heave => "평지에서 정지한 높이와 비교한 차체 무게중심의 상하 이동입니다.",
-            Self::Longitudinal => "차량 앞쪽이 양수이고 제동 중에는 보통 음수입니다.",
-            Self::Lateral => "차량 왼쪽으로 가속할 때 양수입니다.",
-            Self::YawRate | Self::Heading => "차량 앞부분이 왼쪽으로 도는 방향이 양수입니다.",
-            Self::Speed => "평면 속도의 크기입니다. 후진해도 양수로 표시합니다.",
-            Self::MinimumLoad => {
-                "매 순간 네 바퀴 중 가장 작은 수직하중입니다. 0이면 한 바퀴 이상이 노면을 누르지 못합니다."
-            }
-            Self::FrontLoadDifference => {
-                "왼쪽 앞바퀴 하중에서 오른쪽 앞바퀴 하중을 뺀 값입니다. 왼쪽에 더 많이 실리면 양수입니다."
-            }
-            Self::LeftLoad | Self::RightLoad | Self::RearLeftLoad | Self::RearRightLoad => {
-                "노면이 바퀴를 위로 미는 힘입니다. 0이면 수직하중이 없습니다."
-            }
-            Self::FrontRoad => "현재 앞 왼쪽 바퀴 아래의 노면 높이입니다.",
-            Self::Compression => "정적 평형에서 현가장치가 더 눌리면 양수입니다.",
-            Self::FrontSteer | Self::RearSteer => {
-                "바퀴가 차체에 대해 실제로 향하는 각도입니다. 왼쪽이 양수입니다."
-            }
-            Self::FrontTorque | Self::RearTorque => {
-                "구동 토크와 제동 토크를 합한 값입니다. 가속 페달을 놓으면 달라집니다."
-            }
-            Self::LongitudinalSlip | Self::RightSlip | Self::RearLeftSlip | Self::RearRightSlip => {
-                "바퀴 둘레와 노면의 상대적인 속도 차이입니다. 구동할 때 양수, 제동할 때 음수입니다."
-            }
-            Self::SlipAngle | Self::RearSlipAngle => {
-                "바퀴가 향하는 방향과 바퀴가 움직이는 방향 사이의 각도입니다. 왼쪽 횡력을 내는 쪽이 양수입니다."
-            }
-            Self::BodyY => "출발 지점의 왼쪽으로 얼마나 이동했는지 보여줍니다.",
-            Self::LeftLateralForce => "바퀴를 기준으로 왼쪽으로 작용하는 타이어 힘이 양수입니다.",
-            Self::LeftLongitudinalForce => {
-                "바퀴를 기준으로 앞쪽으로 작용하는 타이어 힘이 양수입니다."
-            }
-        }
-    }
-    fn unit(self) -> &'static str {
-        match self {
-            Self::Vertical | Self::Longitudinal | Self::Lateral => "m/s²",
-            Self::Pitch
-            | Self::Roll
-            | Self::FrontSteer
-            | Self::RearSteer
-            | Self::SlipAngle
-            | Self::RearSlipAngle
-            | Self::Heading => "°",
-            Self::YawRate | Self::RollRate | Self::PitchRate => "°/s",
-            Self::Speed => "km/h",
-            Self::Heave | Self::FrontRoad | Self::Compression => "mm",
-            Self::LeftLoad
-            | Self::RightLoad
-            | Self::RearLeftLoad
-            | Self::RearRightLoad
-            | Self::MinimumLoad
-            | Self::FrontLoadDifference
-            | Self::LeftLateralForce
-            | Self::LeftLongitudinalForce => "N",
-            Self::LongitudinalSlip | Self::RightSlip | Self::RearLeftSlip | Self::RearRightSlip => {
-                "%"
-            }
-            Self::BodyY => "m",
-            Self::FrontTorque | Self::RearTorque => "N·m",
-        }
-    }
-    fn at(self, s: &Sample) -> f64 {
-        let v = &s.state;
-        match self {
-            Self::Vertical => s.obs.body_az_mps2,
-            Self::Pitch => v[idx::PITCH].to_degrees(),
-            Self::Roll => v[idx::ROLL].to_degrees(),
-            Self::Heave => v[idx::Z] * 1000.,
-            Self::Longitudinal => s.obs.body_ax_mps2,
-            Self::Lateral => s.obs.body_ay_mps2,
-            Self::YawRate => v[idx::R].to_degrees(),
-            Self::Speed => v[idx::VX].hypot(v[idx::VY]) * 3.6,
-            Self::LeftLoad => s.obs.tire_fz_n[0],
-            Self::RightLoad => s.obs.tire_fz_n[1],
-            Self::RearLeftLoad => s.obs.tire_fz_n[2],
-            Self::RearRightLoad => s.obs.tire_fz_n[3],
-            Self::MinimumLoad => s.obs.tire_fz_n.into_iter().fold(f64::INFINITY, f64::min),
-            Self::FrontLoadDifference => s.obs.tire_fz_n[0] - s.obs.tire_fz_n[1],
-            Self::FrontRoad => s.obs.road_m[0] * 1000.,
-            Self::Compression => s.obs.compression_m[0] * 1000.,
-            Self::FrontSteer => s.obs.steer_rad[0].to_degrees(),
-            Self::RearSteer => s.obs.steer_rad[2].to_degrees(),
-            Self::FrontTorque => s.obs.wheel_torque_nm[0],
-            Self::RearTorque => s.obs.wheel_torque_nm[2],
-            Self::LongitudinalSlip => s.obs.slip_ratio[0] * 100.,
-            Self::RightSlip => s.obs.slip_ratio[1] * 100.,
-            Self::RearLeftSlip => s.obs.slip_ratio[2] * 100.,
-            Self::RearRightSlip => s.obs.slip_ratio[3] * 100.,
-            Self::SlipAngle => s.obs.slip_angle_rad[0].to_degrees(),
-            Self::RearSlipAngle => s.obs.slip_angle_rad[2].to_degrees(),
-            Self::BodyY => v[idx::Y],
-            Self::LeftLateralForce => s.obs.tire_fy_n[0],
-            Self::LeftLongitudinalForce => s.obs.tire_fx_n[0],
-            Self::RollRate => v[idx::P].to_degrees(),
-            Self::PitchRate => v[idx::Q].to_degrees(),
-            Self::Heading => v[idx::YAW].to_degrees(),
-        }
-    }
-}
 pub fn value(v: f64) -> String {
     if v.abs() >= 1000. {
         format!("{v:.0}")
@@ -585,36 +321,31 @@ impl Workbench {
             let mut child =
                 ui.new_child(UiBuilder::new().id_salt(("channel", row)).max_rect(box_r));
             let selected = &mut self.studio.channels[row];
-            let signal = selected.unwrap_or(recommended);
+            let signal = selected.unwrap_or(recommended).row();
             ComboBox::from_id_salt(("y-axis", row))
                 .width(name_width - 3.)
-                .selected_text(RichText::new(signal.name()).font(bold(12.5)))
+                .selected_text(RichText::new(signal.name).font(bold(12.5)))
                 .show_ui(&mut child, |ui| {
                     ui.selectable_value(selected, None, "자동 (시험별 추천)")
                         .on_hover_text("현재 시험에 어울리는 신호를 표시합니다. 아래에서 직접 고른 신호는 시험을 바꿔도 유지됩니다.");
                     ui.separator();
-                    for option in Signal::ALL {
-                        ui.selectable_value(selected, Some(option), option.name())
-                            .on_hover_text(option.help());
+                    for option in SIGNALS {
+                        ui.selectable_value(selected, Some(option.id), option.name)
+                            .on_hover_text(option.help);
                     }
                 })
                 .response
-                .on_hover_text(signal.help());
-            let val = signal.at(sample);
+                .on_hover_text(signal.help);
+            let val = (signal.at)(sample);
             label(
                 &p,
                 pos2(r.left() + 6., a.center().y + 16.),
                 Align2::LEFT_CENTER,
-                format!("{}  {}", value(val), signal.unit()),
+                format!("{}  {}", value(val), signal.unit),
                 mono(13.),
                 color,
             );
-            let values = self
-                .run
-                .samples
-                .iter()
-                .map(|s| signal.at(s))
-                .collect::<Vec<_>>();
+            let values: Vec<_> = self.run.samples.iter().map(signal.at).collect();
             let (lo, hi) = bounds(&values);
             let ypos = |v: f64| a.bottom() - ((v - lo) / (hi - lo)) as f32 * a.height();
             for v in [lo, 0., hi] {
@@ -1001,63 +732,6 @@ impl Workbench {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn recommendations_cover_the_library_and_follow_the_driven_axle() {
-        use vms_vehicle::catalog::Driven;
-        let mut case = crate::studio::base();
-        for test in crate::app::PRESETS {
-            case.case_id = test.id.into();
-            let [a, b] = Signal::for_scenario(&case).expect(test.id);
-            assert_ne!(a, b, "{}", test.id);
-            assert!(Signal::ALL.contains(&a) && Signal::ALL.contains(&b));
-        }
-        let mut start = vms_runner::full::scenarios::apply(
-            vms_runner::full::scenarios::find("split-launch").unwrap(),
-            &case,
-        )
-        .unwrap();
-        for (axle, pair) in [
-            (Driven::Front, [Signal::LongitudinalSlip, Signal::RightSlip]),
-            (Driven::Rear, [Signal::RearLeftSlip, Signal::RearRightSlip]),
-        ] {
-            start.params.design.as_mut().unwrap().driven = axle;
-            assert_eq!(Signal::for_scenario(&start), Some(pair));
-        }
-        start.case_id = "custom".into();
-        assert_eq!(Signal::for_scenario(&start), None);
-    }
-    #[test]
-    fn published_channels_keep_the_wheel_and_sign_conventions() {
-        let c = crate::app::preset(3);
-        let run = vms_runner::full::preview(&c).unwrap();
-        let s = &run[950];
-        assert!(Signal::FrontSteer.at(s) > 0. && Signal::RearSteer.at(s) < 0.);
-        assert_eq!(Signal::FrontSteer.at(s), s.obs.steer_rad[0].to_degrees());
-        assert_eq!(Signal::RearTorque.at(s), s.obs.wheel_torque_nm[2]);
-        assert_eq!(Signal::LongitudinalSlip.at(s), s.obs.slip_ratio[0] * 100.);
-        assert_eq!(Signal::BodyY.at(s), s.state[idx::Y]);
-        let mut distinct = *s;
-        distinct.obs.slip_ratio = [-0.1, 0.25, 0.5, -0.75];
-        distinct.obs.tire_fz_n = [1250., 1500., 2150., 360.];
-        distinct.obs.slip_angle_rad[2] = -0.042;
-        assert_eq!(Signal::RightSlip.at(&distinct), 25.);
-        assert_eq!(Signal::RearLeftSlip.at(&distinct), 50.);
-        assert_eq!(Signal::RearRightSlip.at(&distinct), -75.);
-        assert_eq!(
-            Signal::RearSlipAngle.at(&distinct),
-            (-0.042_f64).to_degrees()
-        );
-        assert_eq!(Signal::RearLeftLoad.at(&distinct), 2150.);
-        assert_eq!(Signal::RearRightLoad.at(&distinct), 360.);
-        assert_eq!(Signal::MinimumLoad.at(&distinct), 360.);
-        assert_eq!(Signal::FrontLoadDifference.at(&distinct), -250.);
-        let mut labels = std::collections::HashSet::new();
-        for signal in Signal::ALL {
-            assert!(labels.insert(signal.name()));
-            assert!(!signal.help().is_empty() && !signal.unit().is_empty());
-            assert!(signal.at(s).is_finite());
-        }
-    }
     #[test]
     fn peak_preserving_display() {
         let mut signal = vec![0.; 1231];
