@@ -1,16 +1,13 @@
 //! Native workbench shell. An edited draft never relabels a completed trace.
 use crate::{
     pages::Section,
+    pickers::Panel,
     results::Tab,
     scene::{Scene, View},
     signals::Signal,
     ui::{icons::*, names, theme::*, widgets::*},
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
-    workspace::{
-        messages,
-        preferences::{Panel, Studio},
-        scenario_edits,
-    },
+    workspace::{messages, preferences::Studio, scenario_edits},
 };
 use eframe::egui::*;
 use std::{

@@ -3,8 +3,8 @@
 use super::Section;
 use crate::{
     app::Workbench,
+    pickers::Panel,
     ui::{form::*, names, theme::*, widgets::*},
-    workspace::preferences::Panel,
 };
 use eframe::egui::*;
 use vms_runner::full::Case;

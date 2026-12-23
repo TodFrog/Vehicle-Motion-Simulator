@@ -11,9 +11,9 @@ use super::{
 use crate::{
     app::Exit,
     pages::{PAGES, Section},
+    pickers::Panel,
     results::{Needs, RESULTS, Tab},
     work::Request,
-    workspace::preferences::Panel,
 };
 use vms_compute::Backend;
 

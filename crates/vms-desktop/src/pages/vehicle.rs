@@ -2,9 +2,10 @@
 use super::Section;
 use crate::{
     app::Workbench,
+    pickers::Panel,
     ui::{form::*, icons::*, names, theme::*, widgets::*},
     vehicle_art,
-    workspace::{preferences::Panel, scenario_edits},
+    workspace::scenario_edits,
 };
 use eframe::egui::*;
 use vms_runner::full::Case;

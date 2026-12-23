@@ -2,6 +2,7 @@
 //! belong to no single test. No selection is merged into a file or a replay.
 use crate::{
     pages::{Open, Section},
+    pickers::Panel,
     signals::Signal,
     work::SweepConfig,
     workspace::{json_file, scenario_edits::ScenarioEdits},
@@ -13,14 +14,6 @@ use vms_runner::{
     full::{Case, scenarios::ALL},
 };
 use vms_vehicle::Params;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Panel {
-    Vehicles,
-    Scenarios,
-    Solver,
-    Reset,
-}
 
 /// The settings file has two fields for the pages with open details, in this order. The details of
 /// a page that is in neither are closed at every start.

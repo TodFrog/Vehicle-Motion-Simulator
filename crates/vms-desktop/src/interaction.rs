@@ -541,10 +541,7 @@ fn real_vehicle_picker_and_compare_solver_bind_to_the_displayed_run() {
     t.click((1280., 162.));
     t.frame(vec![]);
     t.frame(vec![]);
-    assert_eq!(
-        t.work.studio.panel,
-        Some(crate::workspace::preferences::Panel::Vehicles)
-    );
+    assert_eq!(t.work.studio.panel, Some(crate::pickers::Panel::Vehicles));
     t.click((746., 350.));
     t.finish();
     assert_eq!(
@@ -581,10 +578,7 @@ fn scenario_browser_filters_and_selects_a_test_without_replacing_the_clock() {
     t.work.studio.query = "이중 차로".into();
     t.frame(vec![]);
     t.frame(vec![]);
-    assert_eq!(
-        t.work.studio.panel,
-        Some(crate::workspace::preferences::Panel::Scenarios)
-    );
+    assert_eq!(t.work.studio.panel, Some(crate::pickers::Panel::Scenarios));
     t.click((480., 311.));
     t.finish();
     assert_eq!(t.work.draft.case_id, "lane-double");
