@@ -5,11 +5,7 @@
 
 mod app;
 mod args;
-#[cfg(test)]
-mod form_perf;
 mod garage;
-#[cfg(test)]
-mod interaction;
 mod map_editor;
 mod movie;
 mod native;
@@ -19,6 +15,8 @@ mod results;
 mod scene;
 #[cfg(test)]
 mod testkit;
+#[cfg(test)]
+mod tests;
 mod ui;
 mod vehicle_art;
 mod wheel;

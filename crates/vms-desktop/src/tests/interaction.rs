@@ -1,12 +1,12 @@
-//! Drive real egui controls with an isolated event stream. The native viewport
-//! and its renderer are exercised separately by --capture on the target machine.
+//! Keys, pages, pickers and playback.
+use super::preview;
 use crate::{
-    app::{Exit, PRESETS, Workbench, preset},
+    app::{PRESETS, Workbench, preset},
     args::Args,
     pages::Section,
     results::Tab,
-    testkit::{App, Part, driver},
-    work::{self, Request},
+    testkit::App,
+    work::Request,
     workspace::{
         paths::Paths,
         preferences::{EQUIPMENT_PAGES, TEST_PAGES},
@@ -16,13 +16,8 @@ use crate::{
 use clap::Parser;
 use eframe::egui::{self, Context, Event, Key};
 use std::time::Duration;
-use vms_compute::Backend;
 use vms_runner::full;
 use vms_vehicle::Track;
-
-fn preview() -> App {
-    App::open(&["VMS-Desktop", "--preview"])
-}
 
 #[test]
 fn default_setup_waits_for_f5_and_never_persists_the_display_buffer() {
@@ -223,35 +218,6 @@ fn rendered_inputs_start_replay_and_share_cli_artifacts() {
 }
 
 #[test]
-fn batch_ranking_drills_into_a_real_cpu_trace() {
-    let mut t = preview();
-    t.click((121., 522.));
-    assert_eq!(t.work.section, Section::Batch);
-    t.work.config.options.backend = Backend::Cpu;
-    t.work.config.samples = [3, 2];
-    t.click((1420., 30.));
-    t.finish();
-    assert_eq!(t.work.tab, Tab::Batch);
-    let results = t.work.results.as_ref().unwrap();
-    assert_eq!(results.report.results.len(), 6);
-    let best = results.case(results.order[0]).unwrap();
-    let peak = results.report.results[results.order[0]].peak_az_mps2;
-    t.click((1110., 604.));
-    t.finish();
-    assert_eq!(t.work.tab, Tab::Signals);
-    assert_eq!(t.work.run.case, best);
-    assert_eq!(
-        peak,
-        t.work
-            .run
-            .samples
-            .iter()
-            .map(|s| s.obs.body_az_mps2.abs())
-            .fold(0., f64::max)
-    );
-}
-
-#[test]
 fn bad_capture_input_never_starts_or_records_a_fallback_experiment() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = Context::default();
@@ -272,134 +238,6 @@ fn bad_capture_input_never_starts_or_records_a_fallback_experiment() {
         assert!(Workbench::new(&cc, &args, Paths::default()).is_err());
         assert!(!args.runs_dir.exists());
     }
-}
-
-#[test]
-fn the_batch_page_starts_its_comparison() {
-    let size = egui::vec2(1500., 1600.);
-    let mut t = App::sized(&["VMS-Desktop", "--fresh"], size, Part::Everything);
-    t.work.section = Section::Batch;
-    t.work.config.options.backend = Backend::Cpu;
-    t.work.config.samples = [2, 2];
-    t.settle();
-    t.click_text("여러 조건 계산하기");
-    assert!(t.work.job.as_ref().is_some_and(|job| job.batch));
-    t.finish();
-    assert_eq!(t.work.current_search().unwrap().order.len(), 4);
-    assert_eq!(t.work.tab, Tab::Batch);
-}
-
-#[test]
-fn batch_results_are_bound_to_case_axes_and_device_selection() {
-    let mut t = preview();
-    t.work.config.options.backend = Backend::Cpu;
-    t.work.config.samples = [2, 2];
-    let original = t.work.config.clone();
-    t.work
-        .start(&t.window.ctx, Request::Sweep(original.clone()));
-    t.work.export(); // No dialog during a job, even when an earlier run exists.
-    assert!(t.work.log.front().unwrap().contains("계산이 끝나면"));
-    t.finish();
-    assert!(t.work.current_search().is_some());
-    t.work.config.speed[0] += 1.;
-    assert!(t.work.current_search().is_none());
-    t.work.export();
-    assert!(
-        t.work
-            .log
-            .front()
-            .unwrap()
-            .contains("현재 조건의 배치 결과가 없습니다")
-    );
-    t.work.config = original.clone();
-    t.work.config.options.backend = Backend::Auto;
-    assert!(t.work.current_search().is_none());
-    t.work.config = original.clone();
-    t.work.set_draft(&t.window.ctx, preset(1), Some(1));
-    t.finish();
-    assert!(t.work.current_search().is_none());
-    t.work.restore_search(&t.window.ctx);
-    t.finish();
-    let search = t.work.current_search().unwrap();
-    assert_eq!(search.report.results.len(), 4);
-    assert_eq!(t.work.run.case, preset(0));
-    assert_eq!(t.work.selected_preset, Some(0));
-    assert_eq!(t.work.tab, Tab::Batch);
-    assert_eq!(t.work.section, Section::Batch);
-    assert_eq!(t.work.config, original);
-}
-
-#[test]
-fn cancellation_and_invalid_edits_keep_last_trace() {
-    let mut t = preview();
-    t.work.config.options.backend = Backend::Cpu;
-    t.work.config.samples = [64, 64];
-    t.work
-        .start(&t.window.ctx, Request::Sweep(t.work.config.clone()));
-    t.work.job.as_ref().unwrap().stop();
-    t.finish();
-    assert!(t.work.results.is_none());
-    assert!(t.work.log.front().unwrap().contains("취소"));
-    t.work.draft.input.road.length_m = 0.;
-    t.work.start(&t.window.ctx, Request::Persist);
-    assert!(t.work.error.is_some());
-    assert_eq!(t.work.run.case, preset(0));
-    assert!(!t.work.root.exists());
-}
-
-#[test]
-fn profile_files_and_history_keep_the_requested_vehicle() {
-    let mut t = preview();
-    let file = t.dir.path().join("advanced.json");
-    let mut source = include_bytes!("../../../examples/full/advanced.json").to_vec();
-    source.resize(1_100_000, b' ');
-    std::fs::write(&file, &source).unwrap();
-    let path = file.to_str().unwrap();
-    assert!(Args::try_parse_from(["VMS-Desktop", path, "--case", path]).is_err());
-    assert!(Args::try_parse_from(["VMS-Desktop", "--case", path, "--run-id", "run-x"]).is_err());
-    for args in [
-        vec!["VMS-Desktop", path],
-        vec!["VMS-Desktop", "--case", path],
-    ] {
-        t.restart(&args);
-        t.frame(vec![]);
-        assert_eq!(t.work.draft.model(), full::EXTENDED);
-        assert!(!t.work.has_trace());
-        t.key(Key::F5);
-        t.finish();
-        assert!(t.work.run.samples.iter().any(|s| s.obs.road_m != [0.; 4]));
-    }
-    let case = t.work.draft.clone();
-    assert!(work::save_case(&case, &file).is_err());
-    assert_eq!(std::fs::read(file).unwrap(), source);
-    let copy = t.dir.path().join("copy.json");
-    work::save_case(&case, &copy).unwrap();
-    assert_eq!(work::read_case(&copy).unwrap(), case);
-    t.work.section = Section::Vehicle;
-    t.frame(vec![]);
-    assert_eq!(t.work.draft, case);
-    t.work.start(&t.window.ctx, Request::Persist);
-    t.finish();
-    let id = t.work.run.run_id.clone().unwrap();
-    assert_eq!(t.work.history[0], (id.clone(), case.case_id.clone()));
-    t.work.set_draft(&t.window.ctx, preset(0), Some(0));
-    t.finish();
-    t.work.start(&t.window.ctx, Request::Load(id));
-    t.finish();
-    assert_eq!(t.work.draft, case);
-    assert_eq!(t.work.initial, case);
-    t.work.section = Section::Batch;
-    t.work.tab = Tab::Batch;
-    t.frame(vec![]);
-    t.key(Key::F5);
-    t.finish();
-    let result = t
-        .work
-        .current_search()
-        .expect("nonlinear comparison available");
-    assert_eq!(result.grid.axes[1].path, vms_runner::batch::DAMPING_SCALE);
-    assert_eq!(result.grid.axes[1].values[0], 0.7);
-    assert_eq!(t.work.run.case, case);
 }
 
 #[test]
@@ -630,28 +468,6 @@ fn road_display_toggles_keep_the_original_run_and_playhead() {
 }
 
 #[test]
-fn explicit_files_do_not_inherit_ui_edits_or_change_persistent_settings() {
-    let mut t = preview();
-    let original = full::Case::default();
-    let file = t.dir.path().join("fresh.json");
-    work::save_case(&original, &file).unwrap();
-    t.restart(&["VMS-Desktop", "--case", file.to_str().unwrap()]);
-    for section in [
-        Section::Experiment,
-        Section::Vehicle,
-        Section::Controls,
-        Section::Batch,
-    ] {
-        t.work.section = section;
-        t.work.studio.open.set(TEST_PAGES, [true; 4]);
-        t.frame(vec![]);
-        assert_eq!(t.work.draft, original);
-    }
-    t.work.save_preferences();
-    assert_eq!(work::read_case(&file).unwrap(), original);
-}
-
-#[test]
 fn movies_and_lab_screens_keep_the_same_trace() {
     let mut t = preview();
     let path =
@@ -713,80 +529,4 @@ fn the_first_presented_frame_reaches_the_detail_row_and_returns_to_the_top() {
             assert!(!t.work.busy());
         }
     }
-}
-
-#[test]
-fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
-    let mut t = preview();
-    let lab = &mut std::sync::Arc::make_mut(&mut t.work.setup).lab;
-    lab.driver = Some(driver());
-    lab.ecu = Some(Default::default());
-    let original = lab.clone();
-    t.work.lab_changed();
-    assert!(
-        t.work
-            .equipment
-            .snapshot(&t.work.setup, [false; 3])
-            .setup
-            .lab
-            .driver
-            .is_none()
-    );
-    t.work.suspend_lab();
-    let saved = t
-        .work
-        .equipment
-        .snapshot(&t.work.setup, [false; 3])
-        .suspended
-        .unwrap();
-    assert!(saved.driver.is_none() && saved.ecu.is_some());
-    t.work.config.options.backend = Backend::Cpu;
-    t.work.config.samples = [3, 2];
-    t.work
-        .start(&t.window.ctx, Request::Sweep(t.work.config.clone()));
-    t.finish();
-    let row = t.work.results.as_ref().unwrap().case(0).unwrap();
-    t.work.set_draft(&t.window.ctx, row, None);
-    t.finish();
-    assert_eq!(t.work.equipment.suspended.as_ref(), Some(&original));
-    t.work.restore_search(&t.window.ctx);
-    t.finish();
-    t.work.resume_lab();
-    assert_eq!(t.work.setup.lab, original);
-    assert!(t.work.selected_preset.is_some());
-}
-
-#[test]
-fn new_files_and_history_return_the_previous_driver_and_protect_unsaved_recordings() {
-    let mut t = preview();
-    t.work.start(&t.window.ctx, Request::Persist);
-    t.finish();
-    let id = t.work.run.run_id.clone().unwrap();
-    t.work.equipment.recordings.put_back(driver(), true);
-    let mut changed = driver();
-    changed.steer_scale_deg = 30.;
-    std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
-    t.work.suspend_lab();
-    t.work.start(&t.window.ctx, Request::Load(id));
-    t.finish();
-    assert_eq!(
-        t.work.equipment.recordings.selected().as_deref(),
-        Some(&changed)
-    );
-    assert!(t.work.equipment.suspended.is_none());
-    changed.max_brake_nm = 765.;
-    std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
-    t.work
-        .apply_input(&t.window.ctx, preset(0), None, Default::default());
-    t.finish();
-    assert_eq!(
-        t.work.equipment.recordings.selected().as_deref(),
-        Some(&changed)
-    );
-    t.close();
-    assert_eq!(t.work.exit, Exit::Asking);
-    assert!(!t.window.closed);
-    t.key(Key::Escape);
-    assert_eq!(t.work.exit, Exit::Open);
-    assert_eq!(t.work.equipment.recordings.unsaved(), 1);
 }
