@@ -1,6 +1,7 @@
 //! Nonlinear suspension of one axle: spring, asymmetric digressive damper,
 //! bump and rebound stops and anti-roll bar. See `ADVANCED.md`.
 
+use crate::range::check_ranges;
 use serde::{Deserialize, Serialize};
 
 /// Suspension coefficients of one axle, per wheel and at the wheel. The
@@ -55,6 +56,25 @@ impl Default for Suspension {
 }
 
 impl Suspension {
+    pub(crate) fn check_ranges(&self, axle: &str) -> Result<(), String> {
+        check_ranges! { self, format_args!("{axle} suspension "), Suspension {
+            spring_n_per_m: 1_000.0..=1_000_000.0,
+            compression_low_n_s_per_m: 0.0..=100_000.0,
+            compression_high_n_s_per_m: 0.0..=100_000.0,
+            compression_knee_mps: 0.005..=5.0,
+            rebound_low_n_s_per_m: 0.0..=100_000.0,
+            rebound_high_n_s_per_m: 0.0..=100_000.0,
+            rebound_knee_mps: 0.005..=5.0,
+            bump_gap_m: 0.0..=0.5,
+            rebound_gap_m: 0.0..=0.5,
+            bump_stop_n_per_m: 0.0..=5e6,
+            rebound_stop_n_per_m: 0.0..=5e6,
+            stop_blend_m: 0.001..=0.2,
+            stop_damping_s_per_m: 0.0..=10.0,
+            anti_roll_n_per_m: 0.0..=1e6,
+        } }
+    }
+
     /// Change of the force on the body from static equilibrium, positive up,
     /// without the anti-roll bar.
     pub fn force_n(&self, compression_m: f64, rate_mps: f64) -> f64 {

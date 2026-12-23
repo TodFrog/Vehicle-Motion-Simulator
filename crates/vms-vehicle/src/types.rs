@@ -1,3 +1,4 @@
+use crate::range::{check_ranges, within};
 use crate::serde_util::provided;
 use crate::{Road, Suspension, Tire};
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,14 @@ pub struct Aero {
 }
 
 impl Aero {
+    pub(crate) fn check_ranges(&self) -> Result<(), String> {
+        check_ranges! { self, "aero/", Aero {
+            cd: 0.0..=2.0,
+            front_area_m2: 0.1..=10.0,
+            density_kg_m3: 0.1..=2.0,
+        } }
+    }
+
     /// Coefficient shared by the CPU model and the GPU packet.
     pub fn factor_kg_per_m(self) -> f64 {
         0.5 * self.density_kg_m3 * self.cd * self.front_area_m2
@@ -164,6 +173,34 @@ impl Default for Params {
     }
 }
 
+impl Params {
+    /// The numbers of the car itself; its optional parts have their own.
+    pub(crate) fn check_ranges(&self) -> Result<(), String> {
+        check_ranges! { self, "", Params {
+            a_m: 0.3..=5.0,
+            b_m: 0.3..=5.0,
+            track_m: 0.5..=3.0,
+            cg_height_m: 0.1..=2.0,
+            sprung_mass_kg: 100.0..=20_000.0,
+            unsprung_mass_kg: 5.0..=1_000.0,
+            roll_inertia_kg_m2: 10.0..=100_000.0,
+            pitch_inertia_kg_m2: 10.0..=300_000.0,
+            yaw_inertia_kg_m2: 10.0..=300_000.0,
+            wheel_spin_inertia_kg_m2: 0.05..=100.0,
+            wheel_radius_m: 0.1..=1.0,
+            spring_n_per_m: 1_000.0..=1_000_000.0,
+            damper_n_s_per_m: 0.0..=100_000.0,
+            tire_n_per_m: 10_000.0..=5_000_000.0,
+            mu: 0.05..=2.0,
+            longitudinal_stiffness_per_load: 1.0..=60.0,
+            front_cornering_stiffness_per_load: 1.0..=60.0,
+            rear_cornering_stiffness_per_load: 1.0..=60.0,
+            slip_speed_mps: 0.1..=5.0;
+            skip design, aero, tire, suspension
+        } }
+    }
+}
+
 /// Open-loop commands. Without a program they share one smooth ramp.
 /// Torques are per wheel.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -202,6 +239,21 @@ impl Default for Controls {
     }
 }
 
+impl Controls {
+    pub(crate) fn check_ranges(&self) -> Result<(), String> {
+        check_ranges! { self, "", Controls {
+            front_steer_deg: -45.0..=45.0,
+            rear_steer_deg: -45.0..=45.0,
+            front_drive_nm: -10_000.0..=10_000.0,
+            rear_drive_nm: -10_000.0..=10_000.0,
+            brake_nm: 0.0..=20_000.0,
+            start_s: 0.0..=100_000.0,
+            ramp_s: 0.01..=1_000.0;
+            skip program
+        } }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Input {
@@ -217,6 +269,20 @@ impl Default for Input {
             road: Road::default(),
             controls: Controls::default(),
         }
+    }
+}
+
+impl Input {
+    /// Every number but those of the program, which needs the car as well.
+    pub(crate) fn check_ranges(&self) -> Result<(), String> {
+        let Input {
+            speed_kmh,
+            road,
+            controls,
+        } = self;
+        within("speed_kmh", *speed_kmh, 0.0, 250.0)?;
+        road.check_ranges()?;
+        controls.check_ranges()
     }
 }
 

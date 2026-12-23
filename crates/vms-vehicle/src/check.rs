@@ -1,99 +1,10 @@
 use crate::powertrain::Powertrain;
-use crate::range::within;
 use crate::tire::LOAD_FLOOR;
 use crate::types::idx::*;
-use crate::{BRAKE_SPIN, GRAVITY, Input, Params, State, Suspension, Tire, rk4_substeps};
+use crate::{BRAKE_SPIN, GRAVITY, Input, Params, State, Tire, rk4_substeps};
 
 /// Stop compression assumed when bounding stop damping, m.
 pub(crate) const STOP_DEPTH: f64 = 0.1;
-
-fn check_tire(axle: &str, t: &Tire) -> Result<(), String> {
-    for (name, value, low, high) in [
-        ("nominal_load_n", t.nominal_load_n, 100.0, 200_000.0),
-        ("peak_x", t.peak_x, 0.1, 3.0),
-        ("peak_y", t.peak_y, 0.1, 3.0),
-        ("peak_load_x", t.peak_load_x, 0.0, 2.0),
-        ("peak_load_y", t.peak_load_y, 0.0, 2.0),
-        ("stiffness_x", t.stiffness_x, 1.0, 100.0),
-        ("stiffness_y", t.stiffness_y, 1.0, 100.0),
-        ("stiffness_load_x", t.stiffness_load_x, 0.0, 5.0),
-        ("stiffness_load_y", t.stiffness_load_y, 0.0, 5.0),
-        ("shape_x", t.shape_x, 1.0, 1.9),
-        ("shape_y", t.shape_y, 1.0, 1.9),
-        ("curvature_x", t.curvature_x, -20.0, 1.0),
-        ("curvature_y", t.curvature_y, -20.0, 1.0),
-        ("carcass_x_n_per_m", t.carcass_x_n_per_m, 1e4, 1e7),
-        ("carcass_y_n_per_m", t.carcass_y_n_per_m, 1e4, 1e7),
-        ("damping_x_n_s_per_m", t.damping_x_n_s_per_m, 0.0, 1e5),
-        ("damping_y_n_s_per_m", t.damping_y_n_s_per_m, 0.0, 1e5),
-        (
-            "relaxation_speed_y_s_per_m",
-            t.relaxation_speed_y_s_per_m,
-            0.0,
-            1.0,
-        ),
-        ("relaxation_cap_mps", t.relaxation_cap_mps, 1.0, 100.0),
-        ("rolling_constant", t.rolling_constant, 0.0, 0.2),
-        (
-            "rolling_linear_s_per_m",
-            t.rolling_linear_s_per_m,
-            0.0,
-            0.01,
-        ),
-        (
-            "rolling_quartic_s4_per_m4",
-            t.rolling_quartic_s4_per_m4,
-            0.0,
-            1e-6,
-        ),
-        ("low_speed_mps", t.low_speed_mps, 0.001, 0.5),
-    ] {
-        within(format_args!("{axle} tire {name}"), value, low, high)?;
-    }
-    Ok(())
-}
-
-fn check_suspension(axle: &str, u: &Suspension) -> Result<(), String> {
-    for (name, value, low, high) in [
-        ("spring_n_per_m", u.spring_n_per_m, 1_000.0, 1_000_000.0),
-        (
-            "compression_low_n_s_per_m",
-            u.compression_low_n_s_per_m,
-            0.0,
-            100_000.0,
-        ),
-        (
-            "compression_high_n_s_per_m",
-            u.compression_high_n_s_per_m,
-            0.0,
-            100_000.0,
-        ),
-        ("compression_knee_mps", u.compression_knee_mps, 0.005, 5.0),
-        (
-            "rebound_low_n_s_per_m",
-            u.rebound_low_n_s_per_m,
-            0.0,
-            100_000.0,
-        ),
-        (
-            "rebound_high_n_s_per_m",
-            u.rebound_high_n_s_per_m,
-            0.0,
-            100_000.0,
-        ),
-        ("rebound_knee_mps", u.rebound_knee_mps, 0.005, 5.0),
-        ("bump_gap_m", u.bump_gap_m, 0.0, 0.5),
-        ("rebound_gap_m", u.rebound_gap_m, 0.0, 0.5),
-        ("bump_stop_n_per_m", u.bump_stop_n_per_m, 0.0, 5e6),
-        ("rebound_stop_n_per_m", u.rebound_stop_n_per_m, 0.0, 5e6),
-        ("stop_blend_m", u.stop_blend_m, 0.001, 0.2),
-        ("stop_damping_s_per_m", u.stop_damping_s_per_m, 0.0, 10.0),
-        ("anti_roll_n_per_m", u.anti_roll_n_per_m, 0.0, 1e6),
-    ] {
-        within(format_args!("{axle} suspension {name}"), value, low, high)?;
-    }
-    Ok(())
-}
 
 /// Static load on the more heavily loaded wheel.
 fn heavier_load(v: &Params) -> f64 {
@@ -108,89 +19,10 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
         return Err(format!("step_us must be between 1 and 1000, got {step_us}"));
     }
     let v = params;
-    for (name, value, low, high) in [
-        ("a_m", v.a_m, 0.3, 5.0),
-        ("b_m", v.b_m, 0.3, 5.0),
-        ("track_m", v.track_m, 0.5, 3.0),
-        ("cg_height_m", v.cg_height_m, 0.1, 2.0),
-        ("sprung_mass_kg", v.sprung_mass_kg, 100.0, 20_000.0),
-        ("unsprung_mass_kg", v.unsprung_mass_kg, 5.0, 1_000.0),
-        ("roll_inertia_kg_m2", v.roll_inertia_kg_m2, 10.0, 100_000.0),
-        (
-            "pitch_inertia_kg_m2",
-            v.pitch_inertia_kg_m2,
-            10.0,
-            300_000.0,
-        ),
-        ("yaw_inertia_kg_m2", v.yaw_inertia_kg_m2, 10.0, 300_000.0),
-        (
-            "wheel_spin_inertia_kg_m2",
-            v.wheel_spin_inertia_kg_m2,
-            0.05,
-            100.0,
-        ),
-        ("wheel_radius_m", v.wheel_radius_m, 0.1, 1.0),
-        ("spring_n_per_m", v.spring_n_per_m, 1_000.0, 1_000_000.0),
-        ("damper_n_s_per_m", v.damper_n_s_per_m, 0.0, 100_000.0),
-        ("tire_n_per_m", v.tire_n_per_m, 10_000.0, 5_000_000.0),
-        ("mu", v.mu, 0.05, 2.0),
-        (
-            "longitudinal_stiffness_per_load",
-            v.longitudinal_stiffness_per_load,
-            1.0,
-            60.0,
-        ),
-        (
-            "front_cornering_stiffness_per_load",
-            v.front_cornering_stiffness_per_load,
-            1.0,
-            60.0,
-        ),
-        (
-            "rear_cornering_stiffness_per_load",
-            v.rear_cornering_stiffness_per_load,
-            1.0,
-            60.0,
-        ),
-        ("slip_speed_mps", v.slip_speed_mps, 0.1, 5.0),
-        ("speed_kmh", input.speed_kmh, 0.0, 250.0),
-        (
-            "front_distance_m",
-            input.road.front_distance_m,
-            0.0,
-            10_000.0,
-        ),
-        ("height_m", input.road.height_m, -0.15, 0.15),
-        ("length_m", input.road.length_m, 0.2, 1_000.0),
-        (
-            "front_steer_deg",
-            input.controls.front_steer_deg,
-            -45.0,
-            45.0,
-        ),
-        ("rear_steer_deg", input.controls.rear_steer_deg, -45.0, 45.0),
-        (
-            "front_drive_nm",
-            input.controls.front_drive_nm,
-            -10_000.0,
-            10_000.0,
-        ),
-        (
-            "rear_drive_nm",
-            input.controls.rear_drive_nm,
-            -10_000.0,
-            10_000.0,
-        ),
-        ("brake_nm", input.controls.brake_nm, 0.0, 20_000.0),
-        ("start_s", input.controls.start_s, 0.0, 100_000.0),
-        ("ramp_s", input.controls.ramp_s, 0.01, 1_000.0),
-    ] {
-        within(name, value, low, high)?;
-    }
+    v.check_ranges()?;
+    input.check_ranges()?;
     if let Some(aero) = v.aero {
-        within("aero/cd", aero.cd, 0.0, 2.0)?;
-        within("aero/front_area_m2", aero.front_area_m2, 0.1, 10.0)?;
-        within("aero/density_kg_m3", aero.density_kg_m3, 0.1, 2.0)?;
+        aero.check_ranges()?;
     }
     if let Some(design) = &v.design {
         // Lead with the JSON path below /vehicle.
@@ -203,7 +35,7 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
     }
     for (i, axle) in ["front", "rear"].into_iter().enumerate() {
         if let Some(tires) = &v.tire {
-            check_tire(axle, &tires[i])?;
+            tires[i].check_ranges(axle)?;
             let peak = tires[i].peak_n(3.0 * heavier_load(v), v.mu);
             let t = &tires[i];
             let factor = (1. + t.relaxation_speed_y_s_per_m * t.relaxation_cap_mps).sqrt();
@@ -216,7 +48,7 @@ pub fn validate(params: &Params, input: &Input, step_us: u32) -> Result<(), Stri
             }
         }
         if let Some(suspensions) = &v.suspension {
-            check_suspension(axle, &suspensions[i])?;
+            suspensions[i].check_ranges(axle)?;
         }
     }
     if input.road.height_m.abs() * std::f64::consts::PI / input.road.length_m > 0.5 {

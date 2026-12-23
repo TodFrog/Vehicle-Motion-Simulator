@@ -1,6 +1,7 @@
 //! The road of the open-loop input: flat with one bump. Longer roads are
 //! tables in `profile`.
 
+use crate::range::check_ranges;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -38,6 +39,15 @@ impl Default for Road {
 }
 
 impl Road {
+    pub(crate) fn check_ranges(&self) -> Result<(), String> {
+        check_ranges! { self, "", Road {
+            front_distance_m: 0.0..=10_000.0,
+            height_m: -0.15..=0.15,
+            length_m: 0.2..=1_000.0;
+            skip track
+        } }
+    }
+
     /// Height in m and slope along global x under a left or right wheel.
     /// `ahead_m` counts from the front axle at time zero.
     #[inline]

@@ -11,3 +11,21 @@ pub(crate) fn within(name: impl Display, value: f64, low: f64, high: f64) -> Res
         ))
     }
 }
+
+/// Checks the numbers of a struct in the order listed and names them after
+/// the prefix. The pattern has no `..`, so a new field does not compile until
+/// it has a range or follows `skip`.
+macro_rules! check_ranges {
+    ($of:expr, $prefix:expr, $type:ident {
+        $($field:ident: $low:literal..=$high:literal),+ $(,)?
+        $(; skip $($other:ident),+)?
+    }) => {{
+        let $type { $($field,)+ $($($other: _,)+)? } = *$of;
+        [$((stringify!($field), $field, $low, $high)),+]
+            .into_iter()
+            .try_for_each(|(name, value, low, high)| {
+                $crate::range::within(format_args!("{}{name}", $prefix), value, low, high)
+            })
+    }};
+}
+pub(crate) use check_ranges;

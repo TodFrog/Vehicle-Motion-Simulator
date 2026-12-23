@@ -5,6 +5,7 @@
 //! deflections are positive when they push the car along the positive axis.
 
 use super::Reaction;
+use crate::range::check_ranges;
 use serde::{Deserialize, Serialize};
 
 /// Below this fraction of the nominal load, relaxation uses this load. It
@@ -128,6 +129,34 @@ pub struct Response {
 }
 
 impl Tire {
+    pub(crate) fn check_ranges(&self, axle: &str) -> Result<(), String> {
+        check_ranges! { self, format_args!("{axle} tire "), Tire {
+            nominal_load_n: 100.0..=200_000.0,
+            peak_x: 0.1..=3.0,
+            peak_y: 0.1..=3.0,
+            peak_load_x: 0.0..=2.0,
+            peak_load_y: 0.0..=2.0,
+            stiffness_x: 1.0..=100.0,
+            stiffness_y: 1.0..=100.0,
+            stiffness_load_x: 0.0..=5.0,
+            stiffness_load_y: 0.0..=5.0,
+            shape_x: 1.0..=1.9,
+            shape_y: 1.0..=1.9,
+            curvature_x: -20.0..=1.0,
+            curvature_y: -20.0..=1.0,
+            carcass_x_n_per_m: 1e4..=1e7,
+            carcass_y_n_per_m: 1e4..=1e7,
+            damping_x_n_s_per_m: 0.0..=1e5,
+            damping_y_n_s_per_m: 0.0..=1e5,
+            relaxation_speed_y_s_per_m: 0.0..=1.0,
+            relaxation_cap_mps: 1.0..=100.0,
+            rolling_constant: 0.0..=0.2,
+            rolling_linear_s_per_m: 0.0..=0.01,
+            rolling_quartic_s4_per_m4: 0.0..=1e-6,
+            low_speed_mps: 0.001..=0.5,
+        } }
+    }
+
     /// Peak friction forces at `load_n`.
     pub fn peak_n(&self, load_n: f64, friction: f64) -> [f64; 2] {
         let ratio = load_n / self.nominal_load_n;
