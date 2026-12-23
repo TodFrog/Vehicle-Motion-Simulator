@@ -404,6 +404,15 @@ fn execute(cli: Cli) -> Result<Value> {
         } => vms::compare(root, &run_id, &Import::load(&source, &map)?),
     }
 }
+/// "rejected" when the input was refused, "failed" once a run, a file or its
+/// verification went wrong.
+fn status(e: &Error) -> &'static str {
+    match e.stage {
+        "run" | "simulate" | "storage" | "verify" => "failed",
+        _ => "rejected",
+    }
+}
+
 fn main() -> ExitCode {
     let response = match Cli::try_parse() {
         Ok(cli) => execute(cli),
@@ -418,17 +427,10 @@ fn main() -> ExitCode {
     };
     let (code, body) = match response {
         Ok(body) => (0u8, body),
-        Err(e) => {
-            let status = if e.stage == "run" || e.stage == "storage" || e.stage == "verify" {
-                "failed"
-            } else {
-                "rejected"
-            };
-            (
-                e.exit,
-                json!({"schema_version":"1.0","kind":"error","status":status,"error":e}),
-            )
-        }
+        Err(e) => (
+            e.exit,
+            json!({"schema_version":"1.0","kind":"error","status":status(&e),"error":e}),
+        ),
     };
     if writeln!(io::stdout().lock(), "{body}").is_err() {
         return ExitCode::from(6);

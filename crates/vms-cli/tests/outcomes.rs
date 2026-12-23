@@ -185,20 +185,33 @@ fn numerical_failure_is_exit_5_and_blocks_its_request_key() {
 #[test]
 fn full_car_outside_its_range_is_exit_5() {
     let s = Sandbox::new();
+    let controls = json!({"rear_drive_nm":3000,"ramp_s":0.01});
     s.case(
         "spin.json",
         "full/bump.json",
         &[
             ("/vehicle/mu", json!(0.05)),
-            ("/controls", json!({"rear_drive_nm":3000,"ramp_s":0.01})),
+            ("/controls", controls.clone()),
         ],
     );
     let body = s.fail("run spin.json", 5, "MODEL_RANGE");
+    assert_eq!(body["status"], "failed");
     let id = body["error"]["path"].as_str().unwrap();
     let stored = s.json(&format!("runs/{id}/failure.json"));
     assert_eq!(stored["status"], "failed");
     let sweep = "sweep spin.json --axis /speed_kmh=30 --backend cpu";
     let body = s.fail(sweep, 5, "NUMERICAL_FAILURE");
+    assert_eq!(body["status"], "failed");
+    s.case(
+        "session.json",
+        "lab/follow.json",
+        &[
+            ("/case/vehicle/mu", json!(0.05)),
+            ("/case/controls", controls),
+            ("/lab/world/acc", Value::Null),
+        ],
+    );
+    let body = s.fail("lab session.json", 5, "MODEL_RANGE");
     assert_eq!(body["status"], "failed");
 }
 
