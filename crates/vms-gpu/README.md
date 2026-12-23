@@ -100,7 +100,9 @@ implements the default W-method only.
 
 Run on a worker thread. Adapter selection prefers discrete hardware then
 integrated hardware, with Vulkan preferred within a class. Use the CPU path
-if hardware compute is unavailable. At most 8,192 vehicles occupy the device
+if hardware compute is unavailable. The wgpu instances live as long as the
+process, because the NVIDIA Vulkan driver can crash when the last instance is
+destroyed on a busy CPU. Devices are created and dropped per batch. At most 8,192 vehicles occupy the device
 buffers at once. Dispatches span at most 128 ticks and 262,144 vehicle-steps
 (131,072 with nonlinear suspensions). Batches with any transient tire
 are limited to 32 ticks and 16,384 vehicle-steps per dispatch to leave

@@ -2,7 +2,7 @@
 //! A command finishes before another is issued, providing regular opportunities
 //! for cancellation and limiting the amount of queued non-interactive work.
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 use vms_vehicle::{Input, Outcome, Params, check_state, profile::Profile, validate};
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
@@ -94,19 +94,31 @@ impl Record {
     }
 }
 
+/// Instances for the life of the process, one per backend group.
+///
+/// Do not create one per device. The NVIDIA Vulkan driver (seen with 610.88)
+/// starts a low priority thread with the first device of a process and ends it
+/// with the last instance. On a busy CPU that thread can start after its data
+/// was freed, which kills the process (0xC0000005). A kept instance also saves
+/// the teardown, which waits for that thread for seconds under load.
+static INSTANCES: [OnceLock<wgpu::Instance>; 2] = [const { OnceLock::new() }; 2];
+
 /// Use the same adapter policy for both physics profiles. Avoid loading a
 /// second driver stack if Vulkan already identifies a discrete compute GPU.
 pub fn compute_adapter() -> Result<(wgpu::Adapter, String), String> {
     use wgpu::{Backends, DeviceType, DownlevelFlags};
     let mut integrated = None;
-    for backends in [Backends::VULKAN, Backends::DX12 | Backends::METAL] {
+    let groups = [Backends::VULKAN, Backends::DX12 | Backends::METAL];
+    for (backends, instance) in groups.into_iter().zip(&INSTANCES) {
         let available = backends & wgpu::Instance::enabled_backend_features();
         if available.is_empty() {
             continue;
         }
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: available,
-            ..Default::default()
+        let instance = instance.get_or_init(|| {
+            wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                backends: available,
+                ..Default::default()
+            })
         });
         for adapter in instance.enumerate_adapters(available) {
             if !adapter
