@@ -117,13 +117,32 @@ impl Workbench {
 
     /// The one way to exchange the whole experiment, for a file, a record or a reset. The page of
     /// resets returns to it later.
-    pub(crate) fn replace_setup(&mut self, setup: Arc<work::Setup>) {
+    pub(super) fn replace_setup(&mut self, setup: Arc<work::Setup>) {
         self.return_recordings();
         self.setup = setup;
         self.equipment.original = Arc::clone(&self.setup);
         self.equipment
             .reset_for_input(!self.run.matches_setup(&self.setup));
         self.map_editor.reset();
+    }
+
+    /// The test as the file or the record brought it.
+    pub(crate) fn reopen_input(&mut self) {
+        self.draft = self.initial.clone();
+        self.replace_setup(self.equipment.original.clone());
+    }
+
+    /// The first test with nothing kept from the edits. Saved files and earlier runs stay.
+    pub(crate) fn start_over(&mut self, ctx: &Context) {
+        self.studio.reset_edits();
+        self.replace_setup(Default::default());
+        self.selected_preset = None;
+        self.studio.panel = None;
+        self.draft = scenario_edits::base();
+        self.config = SweepConfig::default();
+        self.section = Section::Experiment;
+        self.tab = Tab::Signals;
+        self.select_scenario(ctx, 0);
     }
 
     pub fn edited(&mut self) {

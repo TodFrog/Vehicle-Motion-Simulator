@@ -4,7 +4,6 @@ use crate::{
     results::MARGIN,
     signals::SIGNALS,
     ui::{names, plot::*, theme::*, widgets::*},
-    work::Request,
 };
 use eframe::egui::*;
 use vms_vehicle::{Method, idx};
@@ -434,7 +433,7 @@ impl Workbench {
             )
             .clicked()
             {
-                self.start(&ctx, Request::Sweep(self.config.clone()));
+                self.start_sweep(&ctx);
             }
             return;
         };

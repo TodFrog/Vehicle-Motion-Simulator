@@ -1,6 +1,6 @@
 //! Many conditions of one test in a grid of speed and damping.
 use super::Section;
-use crate::{app::Workbench, ui::form::*, work::Request};
+use crate::{app::Workbench, ui::form::*};
 use eframe::egui::*;
 use vms_compute::{Backend, Budget};
 use vms_vehicle::Method;
@@ -146,7 +146,7 @@ impl Workbench {
         }
         if action(ui, "start-sweep", "여러 조건 계산하기", ok) {
             let ctx = ui.ctx().clone();
-            self.start(&ctx, Request::Sweep(self.config.clone()));
+            self.start_sweep(&ctx);
         }
     }
 }

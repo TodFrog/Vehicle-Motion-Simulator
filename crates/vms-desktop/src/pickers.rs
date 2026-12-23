@@ -18,17 +18,26 @@ pub enum Panel {
     Reset,
 }
 
+type Draw = fn(&mut Workbench, &mut Ui, &Context);
+
+impl Panel {
+    /// Title, width and content of the window.
+    fn window(self) -> (&'static str, f32, Draw) {
+        match self {
+            Panel::Vehicles => ("차량 선택", 850., |w, ui, _| w.vehicles(ui)),
+            Panel::Scenarios => ("시나리오 찾기", 880., Workbench::library),
+            Panel::Solver => ("계산 방법 고르기", 520., Workbench::solvers),
+            Panel::Reset => ("되돌릴 항목 선택", 430., Workbench::reset_menu),
+        }
+    }
+}
+
 impl Workbench {
     pub fn pickers(&mut self, ctx: &Context) {
         let Some(panel) = self.studio.panel else {
             return;
         };
-        let (title, width): (&str, f32) = match panel {
-            Panel::Vehicles => ("차량 선택", 850.),
-            Panel::Scenarios => ("시나리오 찾기", 880.),
-            Panel::Solver => ("계산 방법 고르기", 520.),
-            Panel::Reset => ("되돌릴 항목 선택", 430.),
-        };
+        let (title, width, draw) = panel.window();
         let frame = Frame::new()
             .fill(PANEL)
             .corner_radius(12)
@@ -61,12 +70,7 @@ impl Workbench {
                     self.studio.panel = None;
                 }
                 ui.add_space(2.);
-                match panel {
-                    Panel::Vehicles => self.vehicles(ui),
-                    Panel::Scenarios => self.library(ui, ctx),
-                    Panel::Solver => self.solvers(ui, ctx),
-                    Panel::Reset => self.reset_menu(ui, ctx),
-                }
+                draw(self, ui, ctx);
             });
         if response.should_close() {
             self.studio.panel = None;

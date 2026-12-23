@@ -54,7 +54,14 @@ impl Workbench {
         }
     }
 
-    pub fn start(&mut self, ctx: &Context, request: Request) {
+    /// Several conditions at once, with the ranges of the batch page.
+    pub(crate) fn start_sweep(&mut self, ctx: &Context) {
+        self.start(ctx, Request::Sweep(self.config.clone()));
+    }
+
+    /// The one place where a calculation begins. Pages and results call `request_run`,
+    /// `start_sweep` or a function that changes the test.
+    pub(crate) fn start(&mut self, ctx: &Context, request: Request) {
         if self.busy() {
             return;
         }
@@ -309,7 +316,7 @@ impl Workbench {
         self.start(ctx, Request::Preview);
     }
 
-    pub(crate) fn stage_or_preview(&mut self, ctx: &Context) {
+    pub(super) fn stage_or_preview(&mut self, ctx: &Context) {
         if self.busy() {
             return;
         }
@@ -325,7 +332,7 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn prepare_pose(&mut self, ctx: &Context) {
+    pub(super) fn prepare_pose(&mut self, ctx: &Context) {
         match Run::initial_pose(self.draft.clone(), &self.setup) {
             Ok(pose) => {
                 self.run = pose;
@@ -345,7 +352,7 @@ impl Workbench {
 
     /// Retire the old display immediately, even if a partial edit is invalid.
     /// Keep saved files and an explicitly pinned comparison independent.
-    pub(crate) fn detach_trace(&mut self) {
+    pub(super) fn detach_trace(&mut self) {
         self.pose_pending = true;
         self.replay_map = Default::default();
         self.playing = false;

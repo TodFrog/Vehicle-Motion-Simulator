@@ -1,8 +1,5 @@
 //! What can be put back to its first state.
-use crate::{
-    app::Workbench, pages::Section, results::Tab, ui::form::*, work::SweepConfig,
-    workspace::scenario_edits,
-};
+use crate::{app::Workbench, ui::form::*, work::SweepConfig};
 use eframe::egui::*;
 use vms_vehicle::{Method, catalog::Design};
 
@@ -45,8 +42,7 @@ impl Workbench {
                 apply = true;
             }
         } else if action(ui, "reset-file", "처음 열었던 시험 조건으로 복원", true) {
-            self.draft = self.initial.clone();
-            self.replace_setup(self.equipment.original.clone());
+            self.reopen_input();
             apply = true;
         }
         if let Some(d) = self.draft.params.design
@@ -75,15 +71,7 @@ impl Workbench {
             "모든 시험 설정과 직접 편집한 값 초기화",
             true,
         ) {
-            self.studio.reset_edits();
-            self.replace_setup(Default::default());
-            self.selected_preset = None;
-            self.studio.panel = None;
-            self.draft = scenario_edits::base();
-            self.config = SweepConfig::default();
-            self.section = Section::Experiment;
-            self.tab = Tab::Signals;
-            self.select_scenario(ctx, 0);
+            self.start_over(ctx);
             return;
         }
         if apply {
