@@ -998,25 +998,4 @@ fn texture(
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn shader_is_valid_and_matches_the_uniform_size() {
-        use wgpu::naga::{
-            front::wgsl,
-            valid::{Capabilities, ValidationFlags, Validator},
-        };
-        let module = wgsl::parse_str(include_str!("scene.wgsl")).unwrap();
-        Validator::new(ValidationFlags::all(), Capabilities::empty())
-            .validate(&module)
-            .unwrap();
-        let size = module
-            .types
-            .iter()
-            .find(|(_, t)| t.name.as_deref() == Some("Globals"))
-            .map(|(_, t)| match t.inner {
-                wgpu::naga::TypeInner::Struct { span, .. } => span as usize,
-                _ => 0,
-            });
-        assert_eq!(size, Some(super::Frame::LEN * 4));
-    }
-}
+mod tests;
