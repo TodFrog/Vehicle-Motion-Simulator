@@ -3,7 +3,10 @@
 //! model.
 mod body;
 mod hatchback;
+mod ioniq5;
 mod look;
+mod minivan;
+mod pickup;
 mod sedan;
 mod side_view;
 mod sport;
@@ -16,7 +19,7 @@ use side_view::SideView;
 use std::sync::OnceLock;
 use vms_vehicle::{
     Params, VehicleKind,
-    catalog::{Design, Size, Variant},
+    catalog::{Size, Variant},
 };
 
 /// Everything that is drawn for one vehicle.
@@ -38,14 +41,14 @@ impl Vehicle {
             VehicleKind::Suv => &suv::SUV,
             VehicleKind::Hatchback => &hatchback::HATCHBACK,
             VehicleKind::Sport => &sport::SPORT,
-            VehicleKind::Minivan => &MINIVAN,
-            VehicleKind::Pickup => &PICKUP,
+            VehicleKind::Minivan => &minivan::MINIVAN,
+            VehicleKind::Pickup => &pickup::PICKUP,
         }
     }
 
     pub fn reference(variant: Variant) -> &'static Self {
         match variant {
-            Variant::Ioniq5 => &IONIQ5,
+            Variant::Ioniq5 => &ioniq5::IONIQ5,
         }
     }
 
@@ -70,28 +73,3 @@ impl Vehicle {
         kinds.into_iter().chain(references)
     }
 }
-
-static MINIVAN: Vehicle = Vehicle {
-    size: VehicleKind::Minivan.size(),
-    color: Color32::from_rgb(222, 219, 208),
-    body: body::MINIVAN,
-    side: side_view::MINIVAN,
-    outline: OnceLock::new(),
-};
-
-static PICKUP: Vehicle = Vehicle {
-    size: VehicleKind::Pickup.size(),
-    color: Color32::from_rgb(112, 124, 160),
-    body: body::PICKUP,
-    side: side_view::PICKUP,
-    outline: OnceLock::new(),
-};
-
-/// In the colour of its class.
-static IONIQ5: Vehicle = Vehicle {
-    size: Design::ioniq5().size(),
-    color: Color32::from_rgb(74, 130, 116),
-    body: body::REFERENCE,
-    side: side_view::REFERENCE,
-    outline: OnceLock::new(),
-};
