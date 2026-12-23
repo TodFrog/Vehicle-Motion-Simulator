@@ -2,18 +2,46 @@
 //! catalog.
 use super::Vehicle;
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
-use std::f32::consts::{PI, TAU};
+use std::{
+    f32::consts::{PI, TAU},
+    sync::OnceLock,
+};
 
 /// Metres from the front axle, x forward and z up. `true` marks a corner, other points are smoothed.
 type Path = &'static [(f32, f32, bool)];
+
+/// Closed outline from the lower front corner over the roof to the lower rear corner.
+pub struct Outline {
+    points: Path,
+    /// Made when the vehicle is first painted.
+    smooth: OnceLock<Vec<Pos2>>,
+}
+
+impl Outline {
+    pub const fn new(points: Path) -> Self {
+        Self {
+            points,
+            smooth: OnceLock::new(),
+        }
+    }
+    fn smooth(&self) -> &[Pos2] {
+        self.smooth.get_or_init(|| smooth(self.points))
+    }
+    /// Smallest and largest x, and the height of the roof.
+    fn extent(&self) -> (f32, f32, f32) {
+        let start = (f32::MAX, f32::MIN, 0.0_f32);
+        self.smooth()
+            .iter()
+            .fold(start, |s, p| (s.0.min(p.x), s.1.max(p.x), s.2.max(p.y)))
+    }
+}
 
 /// Side window between two leaning edges: front x, front lean, rear x, rear lean.
 /// Edges are given at the window line and move by the lean per metre of height.
 type Pane = [f32; 4];
 
 pub struct SideView {
-    /// Closed outline from the lower front corner over the roof to the lower rear corner.
-    pub outline: Path,
+    pub outline: Outline,
     /// Window line heights at the front axle and per metre towards the front.
     pub belt: [f32; 2],
     /// Distance between the roof edge and the windows.
@@ -128,28 +156,11 @@ struct Canvas<'a> {
     p: &'a Painter,
     origin: Pos2,
     scale: f32,
-    enabled: bool,
 }
 
 impl Canvas<'_> {
     fn at(&self, x: f32, z: f32) -> Pos2 {
         self.origin + vec2(x, -z) * self.scale
-    }
-    /// Unavailable vehicles are drawn dim and nearly grey.
-    fn tone(&self, c: Color32) -> Color32 {
-        if self.enabled {
-            return c;
-        }
-        let [r, g, b, a] = c.to_array();
-        let grey = 0.30 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b);
-        let f = |v: u8, ground: f32| {
-            mix(
-                ground * f32::from(a) / 255.0,
-                mix(grey, f32::from(v), 0.25),
-                0.42,
-            ) as u8
-        };
-        Color32::from_rgba_premultiplied(f(r, 26.0), f(g, 35.0), f(b, 46.0), a)
     }
     fn width(&self, metres: f32) -> f32 {
         (metres * self.scale).max(0.7)
@@ -157,25 +168,24 @@ impl Canvas<'_> {
     fn line(&self, points: &[(f32, f32)], metres: f32, c: Color32) {
         self.p.add(Shape::line(
             points.iter().map(|p| self.at(p.0, p.1)).collect(),
-            Stroke::new(self.width(metres), self.tone(c)),
+            Stroke::new(self.width(metres), c),
         ));
     }
     fn convex(&self, points: &[(f32, f32)], c: Color32) {
         self.p.add(Shape::convex_polygon(
             points.iter().map(|p| self.at(p.0, p.1)).collect(),
-            self.tone(c),
+            c,
             Stroke::NONE,
         ));
     }
     fn disc(&self, x: f32, z: f32, r: f32, c: Color32) {
-        self.p
-            .circle_filled(self.at(x, z), r * self.scale, self.tone(c));
+        self.p.circle_filled(self.at(x, z), r * self.scale, c);
     }
     fn ring(&self, x: f32, z: f32, r: f32, metres: f32, c: Color32) {
         self.p.circle_stroke(
             self.at(x, z),
             r * self.scale,
-            Stroke::new(self.width(metres), self.tone(c)),
+            Stroke::new(self.width(metres), c),
         );
     }
     /// Grid of points with one colour each.
@@ -190,7 +200,7 @@ impl Canvas<'_> {
         for r in 0..rows {
             for c in 0..cols {
                 let (x, z, color) = f(r, c);
-                mesh.colored_vertex(self.at(x, z), self.tone(color));
+                mesh.colored_vertex(self.at(x, z), color);
             }
         }
         let cols = cols as u32;
@@ -248,16 +258,14 @@ impl Canvas<'_> {
     }
 }
 
-pub fn paint(p: &Painter, rect: Rect, vehicle: &Vehicle, enabled: bool) {
+pub fn paint(p: &Painter, rect: Rect, vehicle: &Vehicle) {
     let (a, size, color) = (&vehicle.side, vehicle.size, vehicle.color);
-    let outline = vehicle.outline.get_or_init(|| smooth(a.outline));
+    let outline = a.outline.smooth();
     if rect.width() < 8.0 || rect.height() < 8.0 {
         return;
     }
     let (radius, rear) = (size.wheel_radius_m as f32, -size.wheelbase_m as f32);
-    let (tail, nose, roof) = outline.iter().fold((f32::MAX, f32::MIN, 0.0_f32), |s, p| {
-        (s.0.min(p.x), s.1.max(p.x), s.2.max(p.y))
-    });
+    let (tail, nose, roof) = a.outline.extent();
     // One scale for all kinds keeps their sizes comparable on neighbouring cards.
     let scale = (rect.width() * 0.94 / 5.60).min(rect.height() * 0.86 / 1.90);
     let height = 0.5 * (rect.height() + roof * scale);
@@ -268,7 +276,6 @@ pub fn paint(p: &Painter, rect: Rect, vehicle: &Vehicle, enabled: bool) {
             rect.top() + height.min(rect.height() - 0.09 * scale),
         ),
         scale,
-        enabled,
     };
     let fine = scale > 38.0;
     let belt = |x: f32| a.belt[0] + a.belt[1] * x;
@@ -406,7 +413,7 @@ pub fn paint(p: &Painter, rect: Rect, vehicle: &Vehicle, enabled: bool) {
     for around in surrounds {
         p.add(Shape::closed_line(
             around,
-            Stroke::new(c.width(0.030), c.tone(Color32::from_rgb(12, 15, 19))),
+            Stroke::new(c.width(0.030), Color32::from_rgb(12, 15, 19)),
         ));
     }
 
@@ -442,7 +449,7 @@ pub fn paint(p: &Painter, rect: Rect, vehicle: &Vehicle, enabled: bool) {
             })
             .collect()
     };
-    let light = if enabled { 0.50 } else { 0.16 };
+    let light = 0.50;
     c.line(&run(0.42, tail + 0.30, 0.085), 0.013, white(light));
     if fine {
         c.line(&run(-0.50, rear + 0.50, 0.33), 0.010, white(0.5 * light));
@@ -629,10 +636,7 @@ mod tests {
         let params = vms_vehicle::ioniq5();
         let size = params.vehicle_size();
         let car = Vehicle::for_params(&params);
-        let outline = smooth(car.side.outline);
-        let (tail, nose, roof) = outline.iter().fold((0.0_f32, 0.0_f32, 0.0_f32), |s, p| {
-            (s.0.min(p.x), s.1.max(p.x), s.2.max(p.y))
-        });
+        let (tail, nose, roof) = car.side.outline.extent();
         for (drawn, listed) in [
             (nose - tail, size.length_m),
             (roof, size.height_m),
@@ -642,17 +646,15 @@ mod tests {
         }
         for (w, h) in [(160.0, 60.0), (280.0, 100.0), (90.0, 80.0), (104.0, 44.0)] {
             let rect = Rect::from_min_size(pos2(20.0, 30.0), vec2(w, h));
-            for enabled in [false, true] {
-                let own = shapes(rect, &|p, r| paint(p, r, car, enabled));
-                assert!(own.len() > 30);
-                for shape in &own {
-                    let bounds = shape.visual_bounding_rect();
-                    assert!(rect.expand(1.0).contains_rect(bounds), "{bounds:?}");
-                }
-                let suv = Vehicle::of(VehicleKind::Suv);
-                let shared = shapes(rect, &|p, r| paint(p, r, suv, enabled));
-                assert!(own != shared);
+            let own = shapes(rect, &|p, r| paint(p, r, car));
+            assert!(own.len() > 30);
+            for shape in &own {
+                let bounds = shape.visual_bounding_rect();
+                assert!(rect.expand(1.0).contains_rect(bounds), "{bounds:?}");
             }
+            let suv = Vehicle::of(VehicleKind::Suv);
+            let shared = shapes(rect, &|p, r| paint(p, r, suv));
+            assert!(own != shared);
         }
     }
 
@@ -670,10 +672,7 @@ mod tests {
         let ctx = Context::default();
         for kind in VehicleKind::ALL {
             let size = kind.size();
-            let outline = smooth(Vehicle::of(kind).side.outline);
-            let (tail, nose, roof) = outline.iter().fold((0.0_f32, 0.0_f32, 0.0_f32), |s, p| {
-                (s.0.min(p.x), s.1.max(p.x), s.2.max(p.y))
-            });
+            let (tail, nose, roof) = Vehicle::of(kind).side.outline.extent();
             for (drawn, listed) in [
                 (nose - tail, size.length_m),
                 (roof, size.height_m),
@@ -685,21 +684,19 @@ mod tests {
                 );
             }
             for (w, h) in [(160.0, 60.0), (280.0, 100.0), (90.0, 80.0)] {
-                for enabled in [false, true] {
-                    let rect = Rect::from_min_size(pos2(20.0, 30.0), vec2(w, h));
-                    let out = ctx.run(RawInput::default(), |ctx| {
-                        let layer = egui::LayerId::background();
-                        paint(&ctx.layer_painter(layer), rect, Vehicle::of(kind), enabled);
-                    });
-                    assert!(out.shapes.len() > 30);
-                    for shape in out.shapes {
-                        let bounds = shape.shape.visual_bounding_rect();
-                        assert!(bounds.is_finite(), "{kind:?}");
-                        assert!(
-                            rect.expand(1.0).contains_rect(bounds),
-                            "{kind:?} {bounds:?}"
-                        );
-                    }
+                let rect = Rect::from_min_size(pos2(20.0, 30.0), vec2(w, h));
+                let out = ctx.run(RawInput::default(), |ctx| {
+                    let layer = egui::LayerId::background();
+                    paint(&ctx.layer_painter(layer), rect, Vehicle::of(kind));
+                });
+                assert!(out.shapes.len() > 30);
+                for shape in out.shapes {
+                    let bounds = shape.shape.visual_bounding_rect();
+                    assert!(bounds.is_finite(), "{kind:?}");
+                    assert!(
+                        rect.expand(1.0).contains_rect(bounds),
+                        "{kind:?} {bounds:?}"
+                    );
                 }
             }
         }

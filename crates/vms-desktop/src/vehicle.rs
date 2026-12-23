@@ -16,10 +16,9 @@ mod sport;
 mod suv;
 
 pub use body::Body;
-use eframe::egui::{Color32, Painter, Pos2, Rect};
+use eframe::egui::{Color32, Painter, Rect};
 pub use look::Look;
 use side_view::SideView;
-use std::sync::OnceLock;
 use vms_vehicle::{
     Params, VehicleKind,
     catalog::{Size, Variant},
@@ -36,8 +35,6 @@ pub struct Vehicle {
     pub color: Color32,
     pub body: Body,
     side: SideView,
-    /// Outline of the side view, smoothed when it is first painted.
-    outline: OnceLock<Vec<Pos2>>,
 }
 
 impl Vehicle {
@@ -69,7 +66,7 @@ impl Vehicle {
     /// Side view facing right in the default colour, centred on the ground line of `rect`. Only shapes
     /// are added: the caller owns the card, the name and the interaction.
     pub fn paint(&self, p: &Painter, rect: Rect) {
-        side_view::paint(p, rect, self, true);
+        side_view::paint(p, rect, self);
     }
 
     #[cfg(test)]

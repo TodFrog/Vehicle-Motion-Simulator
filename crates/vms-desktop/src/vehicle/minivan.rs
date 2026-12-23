@@ -3,11 +3,10 @@ use super::{
     Vehicle,
     body::Body,
     look::{Corners, Grille, HeadLamp, Look, TailLamp, edge},
-    side_view::{Roof, SideView},
+    side_view::{Outline, Roof, SideView},
 };
 use eframe::egui::Color32;
 use glam::vec3;
-use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static MINIVAN: Vehicle = Vehicle {
@@ -150,7 +149,7 @@ pub(super) static MINIVAN: Vehicle = Vehicle {
         },
     },
     side: SideView {
-        outline: &[
+        outline: Outline::new(&[
             (0.62, 0.21, true),
             (0.86, 0.24, false),
             (0.96, 0.38, false),
@@ -173,7 +172,7 @@ pub(super) static MINIVAN: Vehicle = Vehicle {
             (-4.17, 0.62, false),
             (-4.12, 0.36, false),
             (-3.94, 0.27, true),
-        ],
+        ]),
         belt: [1.015, -0.014],
         frame: 0.085,
         panes: &[
@@ -194,5 +193,4 @@ pub(super) static MINIVAN: Vehicle = Vehicle {
         wing: None,
         bed: None,
     },
-    outline: OnceLock::new(),
 };

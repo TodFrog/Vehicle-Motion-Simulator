@@ -3,11 +3,10 @@ use super::{
     Vehicle,
     body::Body,
     look::{Corners, Grille, HeadLamp, Look, TailLamp, edge},
-    side_view::{Roof, SideView, Wing},
+    side_view::{Outline, Roof, SideView, Wing},
 };
 use eframe::egui::Color32;
 use glam::vec3;
-use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static SPORT: Vehicle = Vehicle {
@@ -154,7 +153,7 @@ pub(super) static SPORT: Vehicle = Vehicle {
         },
     },
     side: SideView {
-        outline: &[
+        outline: Outline::new(&[
             (0.62, 0.135, true),
             (0.84, 0.155, false),
             (0.90, 0.25, false),
@@ -179,7 +178,7 @@ pub(super) static SPORT: Vehicle = Vehicle {
             (-3.57, 0.44, false),
             (-3.50, 0.27, false),
             (-3.34, 0.20, true),
-        ],
+        ]),
         belt: [0.815, -0.036],
         frame: 0.055,
         panes: &[[-0.70, 0.0, -1.98, -0.25], [-2.04, -0.25, -2.72, 1.4]],
@@ -203,5 +202,4 @@ pub(super) static SPORT: Vehicle = Vehicle {
         }),
         bed: None,
     },
-    outline: OnceLock::new(),
 };

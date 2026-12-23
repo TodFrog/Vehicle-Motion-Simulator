@@ -3,11 +3,10 @@ use super::{
     Vehicle,
     body::Body,
     look::{Corners, Grille, HeadLamp, Look, TailLamp, edge},
-    side_view::{Roof, SideView},
+    side_view::{Outline, Roof, SideView},
 };
 use eframe::egui::Color32;
 use glam::vec3;
-use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static SEDAN: Vehicle = Vehicle {
@@ -155,7 +154,7 @@ pub(super) static SEDAN: Vehicle = Vehicle {
         },
     },
     side: SideView {
-        outline: &[
+        outline: Outline::new(&[
             (0.62, 0.18, true),
             (0.82, 0.21, false),
             (0.90, 0.33, false),
@@ -180,7 +179,7 @@ pub(super) static SEDAN: Vehicle = Vehicle {
             (-3.81, 0.48, false),
             (-3.74, 0.31, false),
             (-3.56, 0.24, true),
-        ],
+        ]),
         belt: [0.935, -0.022],
         frame: 0.052,
         panes: &[
@@ -205,5 +204,4 @@ pub(super) static SEDAN: Vehicle = Vehicle {
         wing: None,
         bed: None,
     },
-    outline: OnceLock::new(),
 };

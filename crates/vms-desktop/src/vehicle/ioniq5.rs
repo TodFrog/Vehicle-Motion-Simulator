@@ -5,12 +5,11 @@ use super::{
     Vehicle,
     body::Body,
     look::{Corners, Grille, HeadLamp, Look, TailLamp, edge},
-    side_view::{Roof, SideView},
+    side_view::{Outline, Roof, SideView},
 };
 use crate::ui::names;
 use eframe::egui::Color32;
 use glam::vec3;
-use std::sync::OnceLock;
 use vms_vehicle::catalog::Design;
 
 pub(super) static IONIQ5: Vehicle = Vehicle {
@@ -155,7 +154,7 @@ pub(super) static IONIQ5: Vehicle = Vehicle {
         },
     },
     side: SideView {
-        outline: &[
+        outline: Outline::new(&[
             (0.50, 0.20, true),
             (0.72, 0.23, false),
             (0.82, 0.33, false),
@@ -182,7 +181,7 @@ pub(super) static IONIQ5: Vehicle = Vehicle {
             (-3.56, 0.27, false),
             // Exactly as low as the first point: `fill` needs a level or clearly leaning edge.
             (-3.44, 0.20, true),
-        ],
+        ]),
         belt: [0.946, -0.045],
         frame: 0.055,
         panes: &[
@@ -207,5 +206,4 @@ pub(super) static IONIQ5: Vehicle = Vehicle {
         wing: None,
         bed: None,
     },
-    outline: OnceLock::new(),
 };

@@ -3,11 +3,10 @@ use super::{
     Vehicle,
     body::Body,
     look::{Corners, Grille, HeadLamp, Look, TailLamp, edge},
-    side_view::{Roof, SideView},
+    side_view::{Outline, Roof, SideView},
 };
 use eframe::egui::Color32;
 use glam::vec3;
-use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static HATCHBACK: Vehicle = Vehicle {
@@ -150,7 +149,7 @@ pub(super) static HATCHBACK: Vehicle = Vehicle {
         },
     },
     side: SideView {
-        outline: &[
+        outline: Outline::new(&[
             (0.56, 0.19, true),
             (0.75, 0.22, false),
             (0.82, 0.35, false),
@@ -174,7 +173,7 @@ pub(super) static HATCHBACK: Vehicle = Vehicle {
             (-3.27, 0.50, false),
             (-3.21, 0.32, false),
             (-3.04, 0.25, true),
-        ],
+        ]),
         belt: [0.955, -0.026],
         frame: 0.062,
         panes: &[
@@ -199,5 +198,4 @@ pub(super) static HATCHBACK: Vehicle = Vehicle {
         wing: None,
         bed: None,
     },
-    outline: OnceLock::new(),
 };

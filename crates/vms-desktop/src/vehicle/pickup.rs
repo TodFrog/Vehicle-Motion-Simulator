@@ -3,11 +3,10 @@ use super::{
     Vehicle,
     body::Body,
     look::{Bed, Corners, Grille, HeadLamp, Look, TailLamp, edge},
-    side_view::{BedSide, Roof, SideView},
+    side_view::{BedSide, Outline, Roof, SideView},
 };
 use eframe::egui::Color32;
 use glam::vec3;
-use std::sync::OnceLock;
 use vms_vehicle::VehicleKind;
 
 pub(super) static PICKUP: Vehicle = Vehicle {
@@ -155,7 +154,7 @@ pub(super) static PICKUP: Vehicle = Vehicle {
         },
     },
     side: SideView {
-        outline: &[
+        outline: Outline::new(&[
             (0.66, 0.40, true),
             (0.90, 0.42, false),
             (0.95, 0.54, false),
@@ -181,7 +180,7 @@ pub(super) static PICKUP: Vehicle = Vehicle {
             (-4.63, 0.80, false),
             (-4.60, 0.54, false),
             (-4.42, 0.48, true),
-        ],
+        ]),
         belt: [1.17, -0.008],
         frame: 0.085,
         panes: &[[-0.44, 0.0, -1.44, 0.04], [-1.53, 0.04, -2.45, 0.10]],
@@ -201,5 +200,4 @@ pub(super) static PICKUP: Vehicle = Vehicle {
             rim_rear: 1.236,
         }),
     },
-    outline: OnceLock::new(),
 };
