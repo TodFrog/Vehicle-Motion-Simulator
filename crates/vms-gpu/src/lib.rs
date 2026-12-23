@@ -6,5 +6,5 @@ mod adapter;
 mod error;
 mod full;
 pub use adapter::{adapter_info, compute_adapter};
-pub use error::DeviceErrors;
+pub use error::{DeviceErrors, Error};
 pub use full::{Gpu, MAX_FULL_GPU_US, preflight};

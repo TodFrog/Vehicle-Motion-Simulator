@@ -74,11 +74,10 @@ impl Failure {
     fn cancelled() -> Self {
         Self::new("CANCELLED", "stopped at a work boundary")
     }
-    fn gpu(msg: String) -> Self {
-        if msg == "CANCELLED" {
-            Self::cancelled()
-        } else {
-            Self::new("GPU_EXECUTION_FAILED", msg)
+    fn gpu(error: vms_gpu::Error) -> Self {
+        match error {
+            vms_gpu::Error::Cancelled => Self::cancelled(),
+            vms_gpu::Error::Failed(message) => Self::new("GPU_EXECUTION_FAILED", message),
         }
     }
 }
@@ -749,6 +748,13 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err.code, "CANCELLED");
+    }
+
+    #[test]
+    fn only_a_cancelled_run_is_reported_as_cancelled() {
+        assert_eq!(Failure::gpu(vms_gpu::Error::Cancelled).code, "CANCELLED");
+        let failed = Failure::gpu("CANCELLED".into());
+        assert_eq!(failed.code, "GPU_EXECUTION_FAILED");
     }
 
     #[test]

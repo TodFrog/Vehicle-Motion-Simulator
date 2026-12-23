@@ -147,7 +147,7 @@ impl Device {
         batch: &Batch,
         n: usize,
         progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> Result<Vec<Metrics>, String> {
+    ) -> Result<Vec<Metrics>, vms_gpu::Error> {
         let dt = batch.step_us;
         let ticks = batch.steps;
         match (self, &batch.cases) {

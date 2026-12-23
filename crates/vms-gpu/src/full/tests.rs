@@ -276,12 +276,13 @@ fn trajectories() {
     validate(&p, &runaway, 1000).unwrap();
     let err = gpu
         .run(&[sample[0], (p, runaway)], 1000, 500, &mut yes)
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("case 1: invalid GPU trajectory"), "{err}");
     assert_eq!(
         gpu.run(&sample, 1000, 500, &mut |done, _| done == 0)
             .unwrap_err(),
-        "CANCELLED"
+        Error::Cancelled
     );
     for (n, dt, steps) in [
         (1, 1000, 1),

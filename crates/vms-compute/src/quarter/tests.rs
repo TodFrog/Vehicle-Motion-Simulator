@@ -290,16 +290,16 @@ fn gpu_tiles_progress_and_errors() {
     assert!(gpu.run(&base, 1000, 0, &mut go).is_err());
     let mut bad = base.clone();
     bad[5].speed_kmh = f64::NAN;
-    let error = gpu.run(&bad, 1000, steps, &mut go).unwrap_err();
+    let error = gpu.run(&bad, 1000, steps, &mut go).unwrap_err().to_string();
     assert!(error.starts_with("case 5:"), "{error}");
     let cancelled = gpu.run(&cases, 1000, steps, &mut |done, _| done == 0);
-    assert_eq!(cancelled.unwrap_err(), "CANCELLED");
+    assert_eq!(cancelled.unwrap_err(), vms_gpu::Error::Cancelled);
     // Finite in f64 and representable as f32 input, but overflows on the way.
     bad[5] = Case {
         height_m: 1e35,
         ..case()
     };
-    let error = gpu.run(&bad, 1000, steps, &mut go).unwrap_err();
+    let error = gpu.run(&bad, 1000, steps, &mut go).unwrap_err().to_string();
     assert!(
         error.starts_with("case 5: GPU calculation failed at step"),
         "{error}"

@@ -1,7 +1,7 @@
 use super::{Case, Outcome, check_grid};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use vms_gpu::DeviceErrors;
+use vms_gpu::{DeviceErrors, Error};
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
 /// Trajectories per dispatch. Buffers stay near 3 MiB each.
@@ -175,7 +175,7 @@ impl Gpu {
     /// `progress` receives completed and total vehicle-steps, first with zero
     /// and then after each finished command. Nothing is queued while it runs,
     /// so it may pause to yield the GPU. Returning `false` gives
-    /// `Err("CANCELLED")`. Command length adapts towards 3 ms, which changes
+    /// [`Error::Cancelled`]. Command length adapts towards 3 ms, which changes
     /// the callback timing but not the results.
     pub fn run(
         &mut self,
@@ -183,7 +183,7 @@ impl Gpu {
         step_us: u32,
         steps: u32,
         progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> Result<Vec<Outcome>, String> {
+    ) -> Result<Vec<Outcome>, Error> {
         self.check()?;
         check_grid(step_us, steps)?;
         if cases.is_empty() {
@@ -200,9 +200,9 @@ impl Gpu {
                     .and_then(|()| Packet::new(case, step_us))
                     .map_err(|e| format!("case {i}: {e}"))
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, String>>()?;
         if !progress(0, total) {
-            return Err("CANCELLED".into());
+            return Err(Error::Cancelled);
         }
         let mut out = Vec::with_capacity(cases.len());
         for tile in packets.chunks(TILE) {
@@ -221,7 +221,7 @@ impl Gpu {
         steps: u32,
         out: &mut Vec<Outcome>,
         progress: &mut dyn FnMut(u64) -> bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         let count = packets.len() as u32;
         let bytes =
             size_of_val(packets) as u64 / size_of::<Packet>() as u64 * size_of::<Record>() as u64;
@@ -304,7 +304,7 @@ impl Gpu {
             }
             start = end;
             if !progress(u64::from(count) * u64::from(end)) {
-                return Err("CANCELLED".into());
+                return Err(Error::Cancelled);
             }
         }
 

@@ -1,5 +1,5 @@
 //! The 14-DOF car: up to 8192 cases per tile, a fixed bound for each command.
-use crate::{adapter::compute_adapter, error::DeviceErrors};
+use crate::{Error, adapter::compute_adapter, error::DeviceErrors};
 use std::collections::HashMap;
 use std::sync::mpsc;
 use vms_vehicle::{Input, Outcome, Params, profile::Profile};
@@ -120,7 +120,7 @@ impl Gpu {
         step_us: u32,
         steps: u32,
         progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> Result<Vec<Outcome>, String> {
+    ) -> Result<Vec<Outcome>, Error> {
         self.run_with(cases, step_us, steps, None, progress)
     }
 
@@ -131,14 +131,14 @@ impl Gpu {
         steps: u32,
         profile: Option<&Profile>,
         progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> Result<Vec<Outcome>, String> {
+    ) -> Result<Vec<Outcome>, Error> {
         preflight(cases, step_us, steps, profile)?;
         let total = (cases.len() as u64)
             .checked_mul(steps.into())
             .ok_or("GPU workload too large")?;
         let mut out = Vec::new();
         if !progress(0, total) {
-            return Err("CANCELLED".into());
+            return Err(Error::Cancelled);
         }
         // Specialize the common brush/linear batch to reduce register pressure.
         let features = Features::for_cases(cases);
@@ -269,7 +269,7 @@ impl Gpu {
                 let done =
                     (out.len() as u64) * u64::from(steps) + u64::from(count) * u64::from(start);
                 if !progress(done, total) {
-                    return Err("CANCELLED".into());
+                    return Err(Error::Cancelled);
                 }
                 std::thread::yield_now();
             }
