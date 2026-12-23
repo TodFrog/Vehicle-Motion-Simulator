@@ -51,6 +51,27 @@ fn reference_suv_uses_curb_mass_without_generic_payload_or_extra_ev_mass() {
     }
 }
 
+#[test]
+fn every_reference_car_is_valid_and_keeps_its_own_data() {
+    for variant in Variant::ALL {
+        let d = Design::reference(variant);
+        assert_eq!(d.variant, Some(variant));
+        d.check().unwrap();
+        let p = d.params();
+        validate(&p, &full_pedal(100.0), 1000).unwrap_or_else(|e| panic!("{variant:?}: {e}"));
+        assert_eq!((p.design, p.aero), (Some(d), Some(d.aero())));
+        let size = d.size();
+        close("wheelbase", p.a_m + p.b_m, size.wheelbase_m, 1e-9);
+        assert_eq!(
+            (p.track_m, p.wheel_radius_m),
+            (size.track_m, size.wheel_radius_m)
+        );
+        assert_ne!(size, d.kind.size());
+        let text = serde_json::to_string(&p).unwrap();
+        assert_eq!(serde_json::from_str::<Params>(&text).unwrap(), p);
+    }
+}
+
 fn designs() -> Vec<Design> {
     let mut all = Vec::new();
     for kind in VehicleKind::ALL {
@@ -173,6 +194,7 @@ fn identifiers_and_json_are_strict() {
         }
     }
     ids(&VehicleKind::ALL, |x| x.id());
+    ids(&Variant::ALL, |x| x.id());
     ids(&Linkage::ALL, |x| x.id());
     ids(&Ride::ALL, |x| x.id());
     ids(&Power::ALL, |x| x.id());

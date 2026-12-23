@@ -2,7 +2,25 @@
 
 use serde::{Deserialize, Serialize};
 
+/// An enum with one line per variant: its name, its identifier in JSON and,
+/// after `=>`, the row of data that `row()` returns.
 macro_rules! choices {
+    ($(#[$meta:meta])* $name:ident: $row:ty {
+        $($variant:ident = $id:literal => $data:expr),+ $(,)?
+    }) => {
+        choices! { $(#[$meta])* $name { $($variant = $id),+ } }
+
+        impl $name {
+            pub(super) const fn row(self) -> &'static $row {
+                match self {
+                    $(Self::$variant => {
+                        const ROW: $row = $data;
+                        &ROW
+                    })+
+                }
+            }
+        }
+    };
     ($(#[$meta:meta])* $name:ident { $($variant:ident = $id:literal),+ $(,)? }) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

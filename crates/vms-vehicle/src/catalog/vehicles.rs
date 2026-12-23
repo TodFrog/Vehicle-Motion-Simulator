@@ -1,18 +1,28 @@
-//! Vehicle classes and reference cars.
+//! Vehicle classes and reference cars. Each one is a line in a table and the
+//! record with everything the catalog knows about it.
 
 use super::choices::choices;
+use super::{Driven, Linkage, Power};
 use crate::Aero;
+use crate::powertrain::Powertrain;
 use serde::{Deserialize, Serialize};
 
 choices! {
     /// Vehicle class: masses, dimensions and drive power.
-    VehicleKind {
-        Sedan = "sedan",
-        Suv = "suv",
-        Hatchback = "hatchback",
-        Sport = "sport",
-        Minivan = "minivan",
-        Pickup = "pickup",
+    VehicleKind: Class {
+        Sedan = "sedan" => SEDAN,
+        Suv = "suv" => SUV,
+        Hatchback = "hatchback" => HATCHBACK,
+        Sport = "sport" => SPORT,
+        Minivan = "minivan" => MINIVAN,
+        Pickup = "pickup" => PICKUP,
+    }
+}
+choices! {
+    /// Reference car. The identifier has a version, which keeps the dimensions
+    /// and the torque curve of saved files unambiguous.
+    Variant: Reference {
+        Ioniq5 = "ioniq5-kr-lr-rwd-19-v1" => IONIQ5,
     }
 }
 
@@ -33,8 +43,15 @@ pub struct Size {
     pub wheel_width_m: f64,
 }
 
-/// Class constants for a front-driven gasoline car.
+/// One vehicle class. Masses, power and torque are those of a front-driven
+/// gasoline car, whatever the common equipment is.
 pub(super) struct Class {
+    pub(super) size: Size,
+    pub(super) aero: Aero,
+    /// Common equipment.
+    pub(super) linkage: [Linkage; 2],
+    pub(super) power: Power,
+    pub(super) driven: Driven,
     pub(super) curb_kg: f64,
     /// Static load share of the front axle.
     pub(super) front: f64,
@@ -51,94 +68,244 @@ pub(super) struct Class {
     pub(super) torque_nm: f64,
 }
 
+/// A real car. Its data replace those of its class, which still supplies the
+/// unsprung mass, the tires, the ride and the roll stiffness.
+pub(super) struct Reference {
+    /// A design that changes one of these is refused with `mismatch`.
+    pub(super) kind: VehicleKind,
+    pub(super) power: Power,
+    pub(super) driven: Driven,
+    pub(super) mismatch: &'static str,
+    pub(super) size: Size,
+    pub(super) aero: Aero,
+    /// Complete car. Neither a battery nor [`super::PAYLOAD_KG`] is added.
+    pub(super) curb_kg: f64,
+    /// Static load share of the front axle.
+    pub(super) front: f64,
+    pub(super) cg_height_m: f64,
+    pub(super) powertrain: Powertrain,
+}
+
 impl VehicleKind {
     /// Synthetic suggestions, independent of Design::params() for replay.
     pub const fn aero(self) -> Aero {
-        let [cd, front_area_m2] = match self {
-            Self::Sedan => [0.28, 2.20],
-            Self::Suv => [0.34, 2.65],
-            Self::Hatchback => [0.32, 2.15],
-            Self::Sport => [0.30, 2.00],
-            Self::Minivan => [0.35, 2.95],
-            Self::Pickup => [0.40, 3.00],
-        };
-        Aero {
-            cd,
-            front_area_m2,
-            density_kg_m3: 1.225,
-        }
+        self.row().aero
     }
 
     pub const fn size(self) -> Size {
-        let [
-            length_m,
-            width_m,
-            height_m,
-            wheelbase_m,
-            track_m,
-            front_overhang_m,
-            ground_clearance_m,
-            wheel_radius_m,
-            wheel_width_m,
-        ] = match self {
-            Self::Sedan => [4.75, 1.84, 1.45, 2.80, 1.60, 0.92, 0.14, 0.32, 0.215],
-            Self::Suv => [4.65, 1.88, 1.68, 2.75, 1.63, 0.92, 0.19, 0.36, 0.235],
-            Self::Hatchback => [4.10, 1.76, 1.48, 2.60, 1.54, 0.83, 0.14, 0.31, 0.195],
-            Self::Sport => [4.50, 1.87, 1.32, 2.68, 1.60, 0.90, 0.12, 0.335, 0.255],
-            Self::Minivan => [5.15, 1.98, 1.76, 3.05, 1.70, 0.98, 0.16, 0.35, 0.235],
-            Self::Pickup => [5.60, 1.95, 1.85, 3.45, 1.70, 0.95, 0.23, 0.39, 0.265],
-        };
-        Size {
-            length_m,
-            width_m,
-            height_m,
-            wheelbase_m,
-            track_m,
-            front_overhang_m,
-            ground_clearance_m,
-            wheel_radius_m,
-            wheel_width_m,
-        }
-    }
-
-    pub(super) const fn class(self) -> Class {
-        let [
-            curb_kg,
-            front,
-            cg_height_m,
-            unsprung_kg,
-            tire_n_per_m,
-            ride_hz,
-            roll_deg_per_g,
-            roll_front,
-            power_w,
-            torque_nm,
-        ] = match self {
-            Self::Sedan => [1480., 0.58, 0.55, 42., 215e3, 1.25, 5.5, 0.58, 125e3, 2600.],
-            Self::Suv => [1720., 0.57, 0.66, 50., 240e3, 1.30, 6.5, 0.58, 140e3, 3500.],
-            Self::Hatchback => [1260., 0.61, 0.54, 36., 205e3, 1.35, 5.5, 0.57, 85e3, 2000.],
-            Self::Sport => [1520., 0.55, 0.48, 43., 240e3, 1.60, 3.8, 0.57, 220e3, 3900.],
-            Self::Minivan => [2020., 0.57, 0.69, 48., 250e3, 1.25, 6.5, 0.58, 170e3, 4000.],
-            Self::Pickup => [2120., 0.60, 0.72, 58., 265e3, 1.35, 7.0, 0.60, 160e3, 4800.],
-        };
-        Class {
-            curb_kg,
-            front,
-            cg_height_m,
-            unsprung_kg,
-            tire_n_per_m,
-            ride_hz,
-            roll_deg_per_g,
-            roll_front,
-            power_w,
-            torque_nm,
-        }
+        self.row().size
     }
 }
 
-/// Versioned to keep the dimensions and torque curve of saved files unambiguous.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Variant {
-    #[serde(rename = "ioniq5-kr-lr-rwd-19-v1")]
-    Ioniq5,
+const fn drag(cd: f64, front_area_m2: f64) -> Aero {
+    Aero {
+        cd,
+        front_area_m2,
+        density_kg_m3: 1.225,
+    }
 }
+
+const SEDAN: Class = Class {
+    size: Size {
+        length_m: 4.75,
+        width_m: 1.84,
+        height_m: 1.45,
+        wheelbase_m: 2.80,
+        track_m: 1.60,
+        front_overhang_m: 0.92,
+        ground_clearance_m: 0.14,
+        wheel_radius_m: 0.32,
+        wheel_width_m: 0.215,
+    },
+    aero: drag(0.28, 2.20),
+    linkage: [Linkage::MacPherson, Linkage::MultiLink],
+    power: Power::Gasoline,
+    driven: Driven::Front,
+    curb_kg: 1480.0,
+    front: 0.58,
+    cg_height_m: 0.55,
+    unsprung_kg: 42.0,
+    tire_n_per_m: 215e3,
+    ride_hz: 1.25,
+    roll_deg_per_g: 5.5,
+    roll_front: 0.58,
+    power_w: 125e3,
+    torque_nm: 2600.0,
+};
+
+const SUV: Class = Class {
+    size: Size {
+        length_m: 4.65,
+        width_m: 1.88,
+        height_m: 1.68,
+        wheelbase_m: 2.75,
+        track_m: 1.63,
+        front_overhang_m: 0.92,
+        ground_clearance_m: 0.19,
+        wheel_radius_m: 0.36,
+        wheel_width_m: 0.235,
+    },
+    aero: drag(0.34, 2.65),
+    linkage: [Linkage::MacPherson, Linkage::MultiLink],
+    power: Power::Gasoline,
+    driven: Driven::All,
+    curb_kg: 1720.0,
+    front: 0.57,
+    cg_height_m: 0.66,
+    unsprung_kg: 50.0,
+    tire_n_per_m: 240e3,
+    ride_hz: 1.30,
+    roll_deg_per_g: 6.5,
+    roll_front: 0.58,
+    power_w: 140e3,
+    torque_nm: 3500.0,
+};
+
+const HATCHBACK: Class = Class {
+    size: Size {
+        length_m: 4.10,
+        width_m: 1.76,
+        height_m: 1.48,
+        wheelbase_m: 2.60,
+        track_m: 1.54,
+        front_overhang_m: 0.83,
+        ground_clearance_m: 0.14,
+        wheel_radius_m: 0.31,
+        wheel_width_m: 0.195,
+    },
+    aero: drag(0.32, 2.15),
+    linkage: [Linkage::MacPherson, Linkage::TorsionBeam],
+    power: Power::Gasoline,
+    driven: Driven::Front,
+    curb_kg: 1260.0,
+    front: 0.61,
+    cg_height_m: 0.54,
+    unsprung_kg: 36.0,
+    tire_n_per_m: 205e3,
+    ride_hz: 1.35,
+    roll_deg_per_g: 5.5,
+    roll_front: 0.57,
+    power_w: 85e3,
+    torque_nm: 2000.0,
+};
+
+const SPORT: Class = Class {
+    size: Size {
+        length_m: 4.50,
+        width_m: 1.87,
+        height_m: 1.32,
+        wheelbase_m: 2.68,
+        track_m: 1.60,
+        front_overhang_m: 0.90,
+        ground_clearance_m: 0.12,
+        wheel_radius_m: 0.335,
+        wheel_width_m: 0.255,
+    },
+    aero: drag(0.30, 2.00),
+    linkage: [Linkage::DoubleWishbone, Linkage::MultiLink],
+    power: Power::Gasoline,
+    driven: Driven::Rear,
+    curb_kg: 1520.0,
+    front: 0.55,
+    cg_height_m: 0.48,
+    unsprung_kg: 43.0,
+    tire_n_per_m: 240e3,
+    ride_hz: 1.60,
+    roll_deg_per_g: 3.8,
+    roll_front: 0.57,
+    power_w: 220e3,
+    torque_nm: 3900.0,
+};
+
+const MINIVAN: Class = Class {
+    size: Size {
+        length_m: 5.15,
+        width_m: 1.98,
+        height_m: 1.76,
+        wheelbase_m: 3.05,
+        track_m: 1.70,
+        front_overhang_m: 0.98,
+        ground_clearance_m: 0.16,
+        wheel_radius_m: 0.35,
+        wheel_width_m: 0.235,
+    },
+    aero: drag(0.35, 2.95),
+    linkage: [Linkage::MacPherson, Linkage::MultiLink],
+    power: Power::Hybrid,
+    driven: Driven::Front,
+    curb_kg: 2020.0,
+    front: 0.57,
+    cg_height_m: 0.69,
+    unsprung_kg: 48.0,
+    tire_n_per_m: 250e3,
+    ride_hz: 1.25,
+    roll_deg_per_g: 6.5,
+    roll_front: 0.58,
+    power_w: 170e3,
+    torque_nm: 4000.0,
+};
+
+const PICKUP: Class = Class {
+    size: Size {
+        length_m: 5.60,
+        width_m: 1.95,
+        height_m: 1.85,
+        wheelbase_m: 3.45,
+        track_m: 1.70,
+        front_overhang_m: 0.95,
+        ground_clearance_m: 0.23,
+        wheel_radius_m: 0.39,
+        wheel_width_m: 0.265,
+    },
+    aero: drag(0.40, 3.00),
+    linkage: [Linkage::DoubleWishbone, Linkage::LeafAxle],
+    power: Power::Diesel,
+    driven: Driven::Rear,
+    curb_kg: 2120.0,
+    front: 0.60,
+    cg_height_m: 0.72,
+    unsprung_kg: 58.0,
+    tire_n_per_m: 265e3,
+    ride_hz: 1.35,
+    roll_deg_per_g: 7.0,
+    roll_front: 0.60,
+    power_w: 160e3,
+    torque_nm: 4800.0,
+};
+
+/// 235/55 R19.
+const IONIQ5_RADIUS_M: f64 = 0.235 * 0.55 + 19. * 0.0254 / 2.;
+
+/// `docs/ioniq5.md` separates the published values from the estimates.
+const IONIQ5: Reference = Reference {
+    kind: VehicleKind::Suv,
+    power: Power::Electric,
+    driven: Driven::Rear,
+    mismatch: "IONIQ 5 reference needs the electric rear-driven SUV design",
+    size: Size {
+        length_m: 4.655,
+        width_m: 1.890,
+        height_m: 1.605,
+        wheelbase_m: 3.0,
+        track_m: (1.638 + 1.647) / 2.,
+        front_overhang_m: 0.865,
+        ground_clearance_m: 0.16,
+        wheel_radius_m: IONIQ5_RADIUS_M,
+        wheel_width_m: 0.235,
+    },
+    aero: drag(0.288, 1.890 * 1.605 * 0.84),
+    // Published mass. The location of the centre of gravity is an estimate.
+    curb_kg: 2015.0,
+    front: 0.49,
+    cg_height_m: 0.54,
+    // Manufacturer motor ratings. Reduction, efficiency and the speed limiter
+    // are explicit VMS assumptions.
+    powertrain: Powertrain {
+        torque_nm: [0., 350.0 * 10.5 * 0.95],
+        power_w: [0., 168000.0 * 0.95],
+        total_power_w: 168000.0 * 0.95,
+        fade_start_rad_s: 48.0 / IONIQ5_RADIUS_M,
+        fade_end_rad_s: 51.0 / IONIQ5_RADIUS_M,
+        front_share: 0.,
+    },
+};

@@ -52,70 +52,52 @@ const fn round(x: f64) -> f64 {
 impl Design {
     /// Common equipment of the class.
     pub const fn standard(kind: VehicleKind) -> Self {
-        use Linkage::*;
-        let (linkage, power, driven) = match kind {
-            VehicleKind::Sedan => ([MacPherson, MultiLink], Power::Gasoline, Driven::Front),
-            VehicleKind::Suv => ([MacPherson, MultiLink], Power::Gasoline, Driven::All),
-            VehicleKind::Hatchback => ([MacPherson, TorsionBeam], Power::Gasoline, Driven::Front),
-            VehicleKind::Sport => ([DoubleWishbone, MultiLink], Power::Gasoline, Driven::Rear),
-            VehicleKind::Minivan => ([MacPherson, MultiLink], Power::Hybrid, Driven::Front),
-            VehicleKind::Pickup => ([DoubleWishbone, LeafAxle], Power::Diesel, Driven::Rear),
-        };
+        let class = kind.row();
         Self {
             variant: None,
             kind,
-            linkage,
+            linkage: class.linkage,
             ride: Ride::Balanced,
-            power,
-            driven,
+            power: class.power,
+            driven: class.driven,
+        }
+    }
+
+    /// A reference car as it is sold.
+    pub const fn reference(variant: Variant) -> Self {
+        let car = variant.row();
+        Self {
+            variant: Some(variant),
+            power: car.power,
+            driven: car.driven,
+            ..Self::standard(car.kind)
         }
     }
 
     pub const fn ioniq5() -> Self {
-        Self {
-            variant: Some(Variant::Ioniq5),
-            power: Power::Electric,
-            driven: Driven::Rear,
-            ..Self::standard(VehicleKind::Suv)
-        }
+        Self::reference(Variant::Ioniq5)
     }
 
     pub const fn size(&self) -> Size {
         match self.variant {
             None => self.kind.size(),
-            Some(Variant::Ioniq5) => Size {
-                length_m: 4.655,
-                width_m: 1.890,
-                height_m: 1.605,
-                wheelbase_m: 3.0,
-                track_m: (1.638 + 1.647) / 2.,
-                front_overhang_m: 0.865,
-                wheel_radius_m: 0.235 * 0.55 + 19. * 0.0254 / 2.,
-                wheel_width_m: 0.235,
-                ground_clearance_m: 0.16,
-            },
+            Some(variant) => variant.row().size,
         }
     }
 
     pub const fn aero(&self) -> Aero {
         match self.variant {
             None => self.kind.aero(),
-            Some(Variant::Ioniq5) => Aero {
-                cd: 0.288,
-                front_area_m2: 1.890 * 1.605 * 0.84,
-                density_kg_m3: 1.225,
-            },
+            Some(variant) => variant.row().aero,
         }
     }
 
     /// Rejects layouts that cannot be built.
     pub fn check(&self) -> Result<(), String> {
-        if self.variant.is_some()
-            && (self.kind != VehicleKind::Suv
-                || self.power != Power::Electric
-                || self.driven != Driven::Rear)
+        if let Some(car) = self.variant.map(Variant::row)
+            && (self.kind, self.power, self.driven) != (car.kind, car.power, car.driven)
         {
-            return Err("IONIQ 5 reference needs the electric rear-driven SUV design".into());
+            return Err(car.mismatch.into());
         }
         if self.linkage[0].steerable() {
             Ok(())
@@ -132,7 +114,7 @@ impl Design {
     /// hide the effect of roll stiffness on balance.
     pub fn params(&self) -> Params {
         let size = self.size();
-        let class = self.kind.class();
+        let class = self.kind.row();
         let [mass_factor, power_shift, cg_shift] = self.power.mass();
         let [driven_kg, driven_shift] = self.driven.mass();
         let [frequency, lean, damping_ratio] = self.ride.tuning();
@@ -146,9 +128,10 @@ impl Design {
                 class.front + power_shift + driven_shift,
                 class.cg_height_m + cg_shift,
             ),
-            // Published curb mass. CG location and inertia are estimates. Do not
-            // add a second battery allowance or the generic 150 kg payload.
-            Some(Variant::Ioniq5) => (2015.0 - 4.0 * unsprung, 0.49, 0.54),
+            Some(variant) => {
+                let car = variant.row();
+                (car.curb_kg - 4.0 * unsprung, car.front, car.cg_height_m)
+            }
         };
         let (length, track, radius) = (size.wheelbase_m, size.track_m, size.wheel_radius_m);
         let share = [front, 1.0 - front];
@@ -225,20 +208,10 @@ impl Design {
 
     /// Torque envelope of this choice. It ignores edits of the parameters.
     pub fn powertrain(&self) -> Powertrain {
-        if self.variant == Some(Variant::Ioniq5) {
-            // Manufacturer motor ratings. Reduction, efficiency and the
-            // speed limiter are explicit VMS assumptions, see docs/ioniq5.md.
-            let radius = self.size().wheel_radius_m;
-            return Powertrain {
-                torque_nm: [0., 350.0 * 10.5 * 0.95],
-                power_w: [0., 168000.0 * 0.95],
-                total_power_w: 168000.0 * 0.95,
-                fade_start_rad_s: 48.0 / radius,
-                fade_end_rad_s: 51.0 / radius,
-                front_share: 0.,
-            };
+        if let Some(variant) = self.variant {
+            return variant.row().powertrain;
         }
-        let class = self.kind.class();
+        let class = self.kind.row();
         // Engine and motor torque, engine and motor power, their total power
         // and the car speeds between which the torque fades.
         let [t0, t1, p0, p1, total, start, end] = match self.power {
