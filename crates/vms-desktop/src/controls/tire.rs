@@ -341,6 +341,7 @@ fn plot(ui: &mut Ui, tire: &Tire, mu: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::{Window, key};
 
     fn fields() -> impl Iterator<Item = &'static Field> {
         const { &GROUPS }.iter().flat_map(|(_, fields)| *fields)
@@ -351,14 +352,13 @@ mod tests {
         fields().map(|f| (f.get)(&mut t).to_bits()).collect()
     }
 
-    fn frame(ctx: &Context, tire: &mut Tire, mu: f64, width: f32, events: Vec<Event>) -> f32 {
-        let input = RawInput {
-            screen_rect: Some(rect(0., 0., 400., 1200.)),
-            events,
-            ..RawInput::default()
-        };
+    fn window() -> Window {
+        Window::new(vec2(400., 1200.))
+    }
+
+    fn frame(window: &mut Window, tire: &mut Tire, mu: f64, width: f32, events: Vec<Event>) -> f32 {
         let mut height = 0.;
-        let _ = ctx.run(input, |ctx| {
+        window.frame(events, |ctx| {
             CentralPanel::default().show(ctx, |ui| {
                 let used = ui.scope(|ui| {
                     ui.set_max_width(width);
@@ -370,22 +370,6 @@ mod tests {
             });
         });
         height
-    }
-
-    fn context() -> Context {
-        let ctx = Context::default();
-        install(&ctx);
-        ctx
-    }
-
-    fn press(key: Key, modifiers: Modifiers) -> Event {
-        Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        }
     }
 
     #[test]
@@ -441,15 +425,15 @@ mod tests {
         broken.shape_y = f64::NEG_INFINITY;
         for (start, mu) in [(Tire::default(), 0.95), (odd, 0.95), (broken, f64::NAN)] {
             for width in [211., 297.] {
-                let (ctx, mut tire) = (context(), start);
-                frame(&ctx, &mut tire, mu, width, vec![]);
-                let height = frame(&ctx, &mut tire, mu, width, vec![]);
+                let (mut window, mut tire) = (window(), start);
+                frame(&mut window, &mut tire, mu, width, vec![]);
+                let height = frame(&mut window, &mut tire, mu, width, vec![]);
                 let mut focused = std::collections::HashSet::new();
                 for _ in 0..30 {
-                    let tab = vec![press(Key::Tab, Modifiers::NONE)];
-                    assert_eq!(frame(&ctx, &mut tire, mu, width, tab), height);
-                    assert_eq!(frame(&ctx, &mut tire, mu, width, vec![]), height);
-                    focused.extend(ctx.memory(|m| m.focused()));
+                    let tab = vec![key(Key::Tab, true, Modifiers::NONE)];
+                    assert_eq!(frame(&mut window, &mut tire, mu, width, tab), height);
+                    assert_eq!(frame(&mut window, &mut tire, mu, width, vec![]), height);
+                    focused.extend(window.focused());
                 }
                 assert_eq!(focused.len(), 23);
                 assert_eq!(bits(&tire), bits(&start));
@@ -465,16 +449,19 @@ mod tests {
             ("1e400", 4000.),
             ("x", 4000.),
         ] {
-            let (ctx, mut tire) = (context(), Tire::default());
-            frame(&ctx, &mut tire, 1., 250., vec![]);
-            let tab = vec![press(Key::Tab, Modifiers::NONE)];
-            frame(&ctx, &mut tire, 1., 250., tab);
-            frame(&ctx, &mut tire, 1., 250., vec![]);
-            let write = vec![press(Key::A, Modifiers::COMMAND), Event::Text(text.into())];
-            frame(&ctx, &mut tire, 1., 250., write);
-            let enter = vec![press(Key::Enter, Modifiers::NONE)];
-            frame(&ctx, &mut tire, 1., 250., enter);
-            frame(&ctx, &mut tire, 1., 250., vec![]);
+            let (mut window, mut tire) = (window(), Tire::default());
+            frame(&mut window, &mut tire, 1., 250., vec![]);
+            let tab = vec![key(Key::Tab, true, Modifiers::NONE)];
+            frame(&mut window, &mut tire, 1., 250., tab);
+            frame(&mut window, &mut tire, 1., 250., vec![]);
+            let write = vec![
+                key(Key::A, true, Modifiers::COMMAND),
+                Event::Text(text.into()),
+            ];
+            frame(&mut window, &mut tire, 1., 250., write);
+            let enter = vec![key(Key::Enter, true, Modifiers::NONE)];
+            frame(&mut window, &mut tire, 1., 250., enter);
+            frame(&mut window, &mut tire, 1., 250., vec![]);
             let wanted = Tire {
                 nominal_load_n: expected,
                 ..Tire::default()

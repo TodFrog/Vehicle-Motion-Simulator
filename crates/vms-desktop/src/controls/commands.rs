@@ -1319,6 +1319,7 @@ fn grip_details(ui: &mut Ui, scope: &Scope, c: &mut Controls) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::{self, pointer};
     use vms_runner::full::scenarios;
     use vms_vehicle::Tire;
 
@@ -1339,7 +1340,7 @@ mod tests {
     }
 
     struct Page {
-        ctx: Context,
+        window: testkit::Window,
         initial: Case,
         draft: Case,
         open: bool,
@@ -1347,10 +1348,8 @@ mod tests {
     }
     impl Page {
         fn new(case: Case, open: bool, width: f32) -> Self {
-            let ctx = Context::default();
-            install(&ctx);
             let mut page = Self {
-                ctx,
+                window: testkit::Window::new(vec2(400., 3_000.)),
                 initial: case.clone(),
                 draft: case,
                 open,
@@ -1361,11 +1360,6 @@ mod tests {
         }
         /// Texts with their bounds, after one frame.
         fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Rect)> {
-            let input = RawInput {
-                screen_rect: Some(rect(0., 0., 400., 3_000.)),
-                events,
-                ..Default::default()
-            };
             let mut c = self.draft.input.controls;
             let scope = Scope {
                 case: &self.draft,
@@ -1374,7 +1368,7 @@ mod tests {
             };
             let open = &mut self.open;
             let width = self.width;
-            let out = self.ctx.run(input, |ctx| {
+            let out = self.window.frame(events, |ctx| {
                 CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
                     // The panel already claims the window, so narrow a child instead.
                     let max = UiBuilder::new().max_rect(rect(0., 0., width, 3_000.));
@@ -1382,12 +1376,8 @@ mod tests {
                 });
             });
             self.draft.input.controls = c;
-            out.shapes
-                .into_iter()
-                .filter_map(|s| match s.shape {
-                    Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
-                    _ => None,
-                })
+            testkit::texts(&out)
+                .map(|(text, r, _)| (text.to_owned(), r))
                 .collect()
         }
         /// Clicks the `nth` text that reads exactly `text`.
@@ -1397,15 +1387,7 @@ mod tests {
             assert!(found.len() > nth, "{text} is not on the page: {texts:?}");
             let pos = found[nth].1.center();
             for pressed in [true, false] {
-                self.frame(vec![
-                    Event::PointerMoved(pos),
-                    Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        modifiers: Modifiers::NONE,
-                    },
-                ]);
+                self.frame(vec![Event::PointerMoved(pos), pointer(pos, pressed)]);
             }
         }
         fn controls(&self) -> Controls {

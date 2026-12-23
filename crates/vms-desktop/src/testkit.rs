@@ -31,6 +31,10 @@ impl Window {
             clock: 0.,
         }
     }
+    /// Lets time pass, for example so that the next click is not half of a double click.
+    pub fn wait(&mut self, seconds: f64) {
+        self.clock += seconds;
+    }
     pub fn input(&mut self, events: Vec<Event>) -> RawInput {
         self.clock += self.step;
         RawInput {

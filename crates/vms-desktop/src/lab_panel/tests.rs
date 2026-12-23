@@ -1,8 +1,9 @@
 use super::*;
+use crate::testkit::{self, key, pointer};
 use vms_lab::world::Waypoint;
 
 struct Rig {
-    ctx: Context,
+    window: testkit::Window,
     panel: Panel,
     case: Case,
     world: World,
@@ -14,16 +15,13 @@ struct Rig {
     /// Exact corners of the pictures, below the text margin.
     corners: Vec<Pos2>,
     actions: Vec<Action>,
-    time: f64,
 }
 impl Rig {
     fn new() -> Self {
-        let ctx = Context::default();
-        install(&ctx);
         let mut case = Case::default();
         case.input.speed_kmh = 60.;
         let mut rig = Self {
-            ctx,
+            window: testkit::Window::new(vec2(211., 4000.)),
             panel: Panel::default(),
             case,
             world: World::default(),
@@ -33,21 +31,15 @@ impl Rig {
             texts: Vec::new(),
             corners: Vec::new(),
             actions: Vec::new(),
-            time: 0.,
         };
+        rig.window.step = 0.05;
         rig.frame(vec![]);
         rig
     }
     fn frame(&mut self, events: Vec<Event>) {
-        self.time += 0.05;
-        let raw = RawInput {
-            screen_rect: Some(rect(0., 0., self.width.max(self.screen), 4000.)),
-            time: Some(self.time),
-            events,
-            ..RawInput::default()
-        };
+        self.window.size.x = self.width.max(self.screen);
         let width = self.width;
-        let out = self.ctx.run(raw, |ctx| {
+        let out = self.window.frame(events, |ctx| {
             CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
                 let column = UiBuilder::new().max_rect(rect(0., 0., width, 4000.));
                 let shown = ui.scope_builder(column, |ui| {
@@ -82,17 +74,11 @@ impl Rig {
             .center()
     }
     fn click_at(&mut self, pos: Pos2) {
-        let press = |pressed| Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
         self.frame(vec![Event::PointerMoved(pos)]);
-        self.frame(vec![press(true)]);
-        self.frame(vec![press(false)]);
+        self.frame(vec![pointer(pos, true)]);
+        self.frame(vec![pointer(pos, false)]);
         // Away from every control, and past a double click.
-        self.time += 1.;
+        self.window.wait(1.);
         self.frame(vec![Event::PointerMoved(pos2(1., 3999.))]);
     }
     /// Press, move in two steps and release.
@@ -108,17 +94,11 @@ impl Rig {
         self.frame(vec![Event::PointerMoved(from.lerp(to, 0.5))]);
         self.frame(vec![Event::PointerMoved(to)]);
         self.frame(vec![press(to, false)]);
-        self.time += 1.;
+        self.window.wait(1.);
         self.frame(vec![Event::PointerMoved(pos2(1., 3999.))]);
     }
-    fn press(&mut self, key: Key, modifiers: Modifiers) {
-        self.frame(vec![Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        }]);
+    fn press(&mut self, code: Key, modifiers: Modifiers) {
+        self.frame(vec![key(code, true, modifiers)]);
         self.frame(vec![]);
     }
     /// The last one is in the window above the column.
@@ -144,16 +124,9 @@ impl Rig {
     fn enter(&mut self, name: &str, value: &str) {
         let y = self.find(name).y;
         self.click_at(pos2(self.width - 73., y));
-        let key = |key, modifiers| Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        };
-        self.frame(vec![key(Key::A, Modifiers::COMMAND)]);
+        self.frame(vec![key(Key::A, true, Modifiers::COMMAND)]);
         self.frame(vec![Event::Text(value.into())]);
-        self.frame(vec![key(Key::Enter, Modifiers::NONE)]);
+        self.frame(vec![key(Key::Enter, true, Modifiers::NONE)]);
         self.frame(vec![]);
     }
     fn valid(&self) {

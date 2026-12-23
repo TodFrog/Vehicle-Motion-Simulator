@@ -1,4 +1,5 @@
 use super::*;
+use crate::testkit::{self, pointer};
 use crate::work::Setup;
 use eframe::egui;
 use vms_lab::{
@@ -36,67 +37,48 @@ fn braking(acc: bool, sensors: usize) -> Lab {
 }
 
 struct Rig {
-    ctx: Context,
+    window: testkit::Window,
     size: Vec2,
     tick: usize,
     sensor: Option<usize>,
     texts: Vec<(String, Rect, Rect)>,
-    time: f64,
 }
 impl Rig {
     fn new(size: Vec2) -> Self {
-        let ctx = Context::default();
-        install(&ctx);
+        let mut window = testkit::Window::new(size + vec2(40., 60.));
+        window.step = 0.05;
         Self {
-            ctx,
+            window,
             size,
             tick: 0,
             sensor: None,
             texts: Vec::new(),
-            time: 0.,
         }
     }
     fn frame(&mut self, run: &Run, events: Vec<Event>) -> Option<usize> {
-        self.time += 0.05;
+        self.window.size = self.size + vec2(40., 60.);
         let area = Rect::from_min_size(pos2(20., 30.), self.size);
-        let raw = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size + vec2(40., 60.))),
-            time: Some(self.time),
-            events,
-            ..RawInput::default()
-        };
         let mut jump = None;
-        let out = self.ctx.run(raw, |ctx| {
+        let out = self.window.frame(events, |ctx| {
             CentralPanel::default()
                 .frame(egui::Frame::NONE)
                 .show(ctx, |ui| {
                     jump = show(ui, area, run, self.tick, self.sensor);
                 });
         });
-        self.texts.clear();
-        for c in out.shapes {
-            if let Shape::Text(t) = c.shape {
-                let r = t.visual_bounding_rect();
-                self.texts
-                    .push((t.galley.text().to_owned(), r, c.clip_rect));
-            }
-        }
+        self.texts = testkit::texts(&out)
+            .map(|(text, r, clip)| (text.to_owned(), r, clip))
+            .collect();
         jump
     }
     fn sees(&self, text: &str) -> bool {
         self.texts.iter().any(|(t, ..)| t.contains(text))
     }
     fn click(&mut self, run: &Run, pos: Pos2) -> Option<usize> {
-        let press = |pressed| Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
-        self.time += 1.;
+        self.window.wait(1.);
         self.frame(run, vec![Event::PointerMoved(pos)]);
-        let a = self.frame(run, vec![press(true)]);
-        let b = self.frame(run, vec![press(false)]);
+        let a = self.frame(run, vec![pointer(pos, true)]);
+        let b = self.frame(run, vec![pointer(pos, false)]);
         a.or(b)
     }
     fn click_text(&mut self, run: &Run, text: &str) -> Option<usize> {

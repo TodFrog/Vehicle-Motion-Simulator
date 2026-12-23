@@ -1,11 +1,12 @@
 use super::*;
+use crate::testkit::{self, pointer};
 use std::time::Instant;
 use vms_wheel::Synthetic;
 
 const WIDTH: f32 = 211.;
 
 struct Rig {
-    ctx: Context,
+    window: testkit::Window,
     device: Synthetic,
     panel: WheelPanel,
     /// Text and center of everything drawn in the last frame.
@@ -13,36 +14,27 @@ struct Rig {
     events: Vec<Event>,
     keep: bool,
     shelf: Shelf,
-    time: f64,
 }
 impl Rig {
     fn new(settings: Settings) -> Self {
         let device = Synthetic::new([Some(0.5), Some(1.), Some(1.), None, None, None]);
-        let ctx = Context::default();
-        install(&ctx);
+        let mut window = testkit::Window::new(vec2(WIDTH, 1600.));
+        window.step = 0.02;
         let monitor = Monitor::new(Box::new(device.clone()));
         Self {
-            ctx,
+            window,
             device,
             panel: WheelPanel::with_monitor(settings, monitor),
             texts: Vec::new(),
             events: Vec::new(),
             keep: false,
             shelf: Shelf::new(None),
-            time: 0.,
         }
     }
     fn frame(&mut self, input: Vec<egui::Event>) {
-        self.time += 0.02;
-        let raw = RawInput {
-            screen_rect: Some(rect(0., 0., WIDTH, 1600.)),
-            time: Some(self.time),
-            events: input,
-            ..RawInput::default()
-        };
         let (panel, events) = (&mut self.panel, &mut self.events);
         let (keep, shelf) = (&mut self.keep, &mut self.shelf);
-        let out = self.ctx.run(raw, |ctx| {
+        let out = self.window.frame(input, |ctx| {
             CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
                 let used = ui
                     .scope(|ui| {
@@ -54,13 +46,9 @@ impl Rig {
                 assert!(used.width() <= WIDTH + 0.5, "{} > {WIDTH}", used.width());
             });
         });
-        self.texts.clear();
-        for clipped in out.shapes {
-            if let egui::Shape::Text(t) = clipped.shape {
-                let r = t.visual_bounding_rect();
-                self.texts.push((t.galley.text().to_owned(), r.center()));
-            }
-        }
+        self.texts = testkit::texts(&out)
+            .map(|(text, r, _)| (text.to_owned(), r.center()))
+            .collect();
     }
     fn sees(&self, text: &str) -> bool {
         self.texts.iter().any(|(t, _)| t.contains(text))
@@ -86,15 +74,9 @@ impl Rig {
         let pos = found
             .unwrap_or_else(|| panic!("no {text:?} in {:?}", self.texts))
             .1;
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
         self.frame(vec![egui::Event::PointerMoved(pos)]);
-        self.frame(vec![button(true)]);
-        self.frame(vec![button(false)]);
+        self.frame(vec![pointer(pos, true)]);
+        self.frame(vec![pointer(pos, false)]);
     }
     fn open(&mut self) {
         self.frame(vec![]);

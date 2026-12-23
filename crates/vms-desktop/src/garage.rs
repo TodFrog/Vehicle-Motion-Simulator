@@ -932,6 +932,7 @@ fn pick_photo() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::{key, pointer};
     use vms_vehicle::catalog::Design;
 
     fn params(kind: VehicleKind) -> Params {
@@ -1192,24 +1193,11 @@ mod tests {
         g.take_photo(&ctx, &dir.path().join("none.png"));
         frame(&mut g, &ctx, vec![]);
         let corner = pos2(5., 5.);
-        let click = |pressed| Event::PointerButton {
-            pos: corner,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
-        frame(&mut g, &ctx, vec![Event::PointerMoved(corner), click(true)]);
-        frame(&mut g, &ctx, vec![click(false)]);
+        let press = vec![Event::PointerMoved(corner), pointer(corner, true)];
+        frame(&mut g, &ctx, press);
+        frame(&mut g, &ctx, vec![pointer(corner, false)]);
         assert!(matches!(&g.page, Page::Form(f) if f.vehicle.name == "입력한 이름"));
-        let escape = || {
-            vec![Event::Key {
-                key: Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            }]
-        };
+        let escape = || vec![key(Key::Escape, true, Modifiers::NONE)];
         frame(&mut g, &ctx, escape());
         assert!(g.is_open() && matches!(g.page, Page::List));
         frame(&mut g, &ctx, escape());
