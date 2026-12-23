@@ -2,12 +2,14 @@
 //! A command finishes before another is issued, providing regular opportunities
 //! for cancellation and limiting the amount of queued non-interactive work.
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc;
 use vms_vehicle::{Input, Params, State, check_state, profile::Profile, validate};
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
+mod errors;
 mod model;
 mod program;
+pub use errors::DeviceErrors;
 use model::Packet;
 use program::ProgramPacket;
 
@@ -192,15 +194,13 @@ pub fn preflight_with(
     Ok(())
 }
 
-type Failure = Arc<Mutex<Option<String>>>;
-
 pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     module: wgpu::ShaderModule,
     pipelines: [Option<wgpu::ComputePipeline>; 4],
     name: String,
-    failure: Failure,
+    errors: DeviceErrors,
 }
 
 #[derive(Clone, Copy)]
@@ -250,13 +250,7 @@ impl Gpu {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default(), None))
                 .map_err(|e| e.to_string())?;
-        let failure = Failure::default();
-        let f = failure.clone();
-        device.on_uncaptured_error(Box::new(move |e| *f.lock().unwrap() = Some(e.to_string())));
-        let f = failure.clone();
-        device.set_device_lost_callback(move |reason, message| {
-            *f.lock().unwrap() = Some(format!("GPU device lost ({reason:?}): {message}"))
-        });
+        let errors = DeviceErrors::watch(&device);
         let module = device.create_shader_module(wgpu::include_wgsl!("vehicle.wgsl"));
         let mut gpu = Self {
             device,
@@ -264,7 +258,7 @@ impl Gpu {
             module,
             pipelines: [const { None }; 4],
             name,
-            failure,
+            errors,
         };
         let features = Features::for_cases(cases);
         gpu.pipelines[features.key()] = Some(gpu.compile(features));
@@ -292,10 +286,7 @@ impl Gpu {
     }
 
     fn check(&self) -> Result<(), String> {
-        match self.failure.lock().unwrap().as_ref() {
-            Some(msg) => Err(msg.clone()),
-            None => Ok(()),
-        }
+        self.errors.check()
     }
 
     /// Returns results in input order, or no results on cancellation or failure.

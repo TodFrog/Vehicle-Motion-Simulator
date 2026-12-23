@@ -128,6 +128,27 @@ fn record_layout_and_failure_detection() {
 
 #[test]
 #[ignore = "requires hardware compute adapter"]
+fn the_first_device_error_is_reported() {
+    if adapter_info().is_err() {
+        eprintln!("skipped: no hardware compute adapter");
+        return;
+    }
+    let gpu = Gpu::new().unwrap();
+    for label in ["cause", "consequence"] {
+        let _invalid = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: 16,
+            usage: Usage::empty(),
+            mapped_at_creation: false,
+        });
+    }
+    let error = gpu.check().unwrap_err();
+    eprintln!("{error}");
+    assert!(error.contains("'cause'"), "{error}");
+}
+
+#[test]
+#[ignore = "requires hardware compute adapter"]
 fn trajectories() {
     let Ok(name) = adapter_info() else {
         eprintln!("skipped: no hardware compute adapter");

@@ -1,6 +1,7 @@
 use super::{Case, Outcome, check_grid};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use vms_gpu::DeviceErrors;
 use wgpu::{BufferUsages as Usage, util::DeviceExt};
 
 /// Trajectories per dispatch. Buffers stay near 3 MiB each.
@@ -118,15 +119,6 @@ pub(super) fn next_ticks(ticks: u32, floor: u32, elapsed: Duration) -> u32 {
     ((f64::from(ticks) * scale.min(2.0)) as u32).max(floor)
 }
 
-type Failure = Arc<Mutex<Option<String>>>;
-
-fn record_failure(slot: &Failure, message: String) {
-    // Keep the first message: later ones are usually consequences.
-    slot.lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_or_insert(message);
-}
-
 /// A hardware device with the compiled quarter-car pipeline.
 ///
 /// Use it from a worker thread: [`Gpu::run`] blocks. After a device error every
@@ -136,7 +128,7 @@ pub struct Gpu {
     queue: wgpu::Queue,
     pipeline: wgpu::ComputePipeline,
     name: String,
-    failure: Failure,
+    errors: DeviceErrors,
 }
 
 impl Gpu {
@@ -145,13 +137,7 @@ impl Gpu {
         let (adapter, name) = vms_gpu::compute_adapter()?;
         let request = adapter.request_device(&wgpu::DeviceDescriptor::default(), None);
         let (device, queue) = pollster::block_on(request).map_err(|e| e.to_string())?;
-        let failure = Failure::default();
-        let slot = failure.clone();
-        device.on_uncaptured_error(Box::new(move |e| record_failure(&slot, e.to_string())));
-        let slot = failure.clone();
-        device.set_device_lost_callback(move |reason, message| {
-            record_failure(&slot, format!("GPU device lost ({reason:?}): {message}"));
-        });
+        let errors = DeviceErrors::watch(&device);
         let module = device.create_shader_module(wgpu::include_wgsl!("quarter.wgsl"));
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("quarter-car RK4"),
@@ -166,7 +152,7 @@ impl Gpu {
             queue,
             pipeline,
             name,
-            failure,
+            errors,
         };
         gpu.check()?;
         Ok(gpu)
@@ -178,8 +164,7 @@ impl Gpu {
     }
 
     fn check(&self) -> Result<(), String> {
-        let slot = self.failure.lock().unwrap_or_else(PoisonError::into_inner);
-        slot.clone().map_or(Ok(()), Err)
+        self.errors.check()
     }
 
     /// Runs all cases on one time grid and returns results in input order.
