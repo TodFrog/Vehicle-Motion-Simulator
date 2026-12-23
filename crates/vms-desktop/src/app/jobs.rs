@@ -116,183 +116,144 @@ impl Workbench {
         true
     }
 
-    pub(super) fn process(&mut self, ctx: &Context) {
-        let dt = self.last_frame.elapsed().as_secs_f64();
-        self.last_frame = Instant::now();
-        if let Some(job) = &self.job {
-            if !self.first_frame && job.batch {
-                job.pressure.store(
-                    dt > 0.055 || ctx.input(|i| i.pointer.any_down()),
-                    Ordering::Relaxed,
-                );
-            }
-            if let Some(out) = job.poll() {
-                let superseded = job.preview && self.requested_run.is_some();
-                let outdated =
-                    !self.studio.loading_record && !job.answers(&self.draft, &self.setup);
-                self.job = None;
-                match out {
-                    _ if superseded => self.note("미리보기를 종료하고 새 시험을 시작합니다."),
-                    Err(e) if e.starts_with("CANCELLED") => self.note("시험을 취소했습니다."),
-                    Err(e) => self.fail(e),
-                    Ok(Output::Simulation(run)) if outdated => {
-                        if run.run_id.is_some() {
-                            self.history = work::recent(&self.root);
-                        }
-                        self.note("입력이 바뀌어 이전 조건의 결과를 표시하지 않았습니다.");
-                        self.edited();
-                    }
-                    Ok(Output::Simulation(run)) => {
-                        let suitable = |r: &Run| {
-                            let trace = r.experiment.as_ref();
-                            trace.map_or(View::Orbit, |e| startup::automatic_view(&e.setup.lab))
-                        };
-                        let view = suitable(&run);
-                        if self.movie.auto_camera && suitable(&self.run) != view {
-                            self.view = view;
-                            self.scene.set_view(view);
-                        }
-                        if run.experiment.as_ref().is_some_and(|e| e.setup.active())
-                            && self
-                                .run
-                                .experiment
-                                .as_ref()
-                                .is_none_or(|e| !e.setup.active())
-                            && self.tab == Tab::Signals
-                        {
-                            self.tab = Tab::Lab;
-                        }
-                        self.from_history = self.studio.loading_record;
-                        self.replay_map = Default::default();
-                        self.run = *run;
-                        self.pose_pending = false;
-                        if self.from_history {
-                            self.replace_setup(self.run.setup());
-                        } else {
-                            self.setup = self.run.setup();
-                            self.rig.dirty = false;
-                            self.rig.invalidate();
-                        }
-                        self.scene.prepare(&self.run.case, &self.run.samples);
-                        self.scene.set_map(self.setup.lab.map.as_ref());
-                        self.draft = self.run.case.clone();
-                        if self.studio.loading_record {
-                            self.studio.loading_record = false;
-                            self.studio.named_error = None;
-                            self.selected_preset = None;
-                            self.initial = self.run.case.clone();
-                        }
-                        self.time = self.time.min(self.duration());
-                        if let Some(id) = &self.run.run_id {
-                            self.history = work::recent(&self.root);
-                            let source = if self.from_history {
-                                "기록 불러오기"
-                            } else {
-                                "새 시험 완료"
-                            };
-                            self.note(format!("{source}   {}단계   {id}", self.run.case.ticks()));
-                        } else {
-                            self.note(format!(
-                                "미리 계산 완료    {}    {}개 표본",
-                                self.run.case.case_id,
-                                self.run.samples.len()
-                            ));
-                        }
-                        if let Some(exp) = self.run.experiment.as_ref() {
-                            for warning in exp.warnings.clone() {
-                                self.note(warning);
-                            }
-                        }
-                        self.warn_refinement(self.run.refinement_limited);
-                    }
-                    Ok(Output::Search(result)) => {
-                        let report = &result.report;
-                        self.note(format!(
-                            "{}    {}개 조건    {:.1} ms    {}",
-                            names::backend(report.backend),
-                            report.cases,
-                            report.timings.elapsed_ms,
-                            report.reason
-                        ));
-                        self.warn_refinement(
-                            report.results.iter().any(|m| m.intervals_at_limit != 0)
-                                || report
-                                    .cpu_rechecks
-                                    .iter()
-                                    .any(|c| c.cpu_f64.intervals_at_limit != 0),
-                        );
-                        self.studio.search_preset = self.selected_preset;
-                        self.results = Some(result);
-                        self.tab = Tab::Batch;
-                    }
-                }
-            }
-            ctx.request_repaint_after(Duration::from_millis(25));
+    /// Takes over the result of a finished job. A sweep gives way to slow frames and to the pointer.
+    pub(super) fn poll_job(&mut self, ctx: &Context, dt: f64) {
+        let Some(job) = &self.job else {
+            return;
+        };
+        if !self.first_frame && job.batch {
+            job.pressure.store(
+                dt > 0.055 || ctx.input(|i| i.pointer.any_down()),
+                Ordering::Relaxed,
+            );
         }
-        if let Some(start) = self.dragging_since {
-            if !self.busy()
-                && self.requested_run.is_none()
-                && (!self.studio.auto_preview || self.may_preview())
-                && !ctx.wants_keyboard_input()
-                && !ctx.input(|i| i.pointer.any_down())
-                && start.elapsed() > Duration::from_millis(180)
-            {
-                self.dragging_since = None;
-                self.refresh_validation();
-                if !self.calculated()
-                    && self.rig.problem.is_none()
-                    && self.studio.named_error.is_none()
-                {
-                    self.stage_or_preview(ctx);
+        if let Some(out) = job.poll() {
+            let superseded = job.preview && self.requested_run.is_some();
+            let outdated = !self.studio.loading_record && !job.answers(&self.draft, &self.setup);
+            self.job = None;
+            match out {
+                _ if superseded => self.note("미리보기를 종료하고 새 시험을 시작합니다."),
+                Err(e) if e.starts_with("CANCELLED") => self.note("시험을 취소했습니다."),
+                Err(e) => self.fail(e),
+                Ok(Output::Simulation(run)) if outdated => {
+                    if run.run_id.is_some() {
+                        self.history = work::recent(&self.root);
+                    }
+                    self.note("입력이 바뀌어 이전 조건의 결과를 표시하지 않았습니다.");
+                    self.edited();
                 }
+                Ok(Output::Simulation(run)) => self.show_run(*run),
+                Ok(Output::Search(result)) => self.show_search(result),
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(25));
+    }
+
+    fn show_run(&mut self, run: Run) {
+        let suitable = |r: &Run| {
+            let trace = r.experiment.as_ref();
+            trace.map_or(View::Orbit, |e| startup::automatic_view(&e.setup.lab))
+        };
+        let view = suitable(&run);
+        if self.movie.auto_camera && suitable(&self.run) != view {
+            self.view = view;
+            self.scene.set_view(view);
+        }
+        if run.experiment.as_ref().is_some_and(|e| e.setup.active())
+            && self
+                .run
+                .experiment
+                .as_ref()
+                .is_none_or(|e| !e.setup.active())
+            && self.tab == Tab::Signals
+        {
+            self.tab = Tab::Lab;
+        }
+        self.from_history = self.studio.loading_record;
+        self.replay_map = Default::default();
+        self.run = run;
+        self.pose_pending = false;
+        if self.from_history {
+            self.replace_setup(self.run.setup());
+        } else {
+            self.setup = self.run.setup();
+            self.rig.dirty = false;
+            self.rig.invalidate();
+        }
+        self.scene.prepare(&self.run.case, &self.run.samples);
+        self.scene.set_map(self.setup.lab.map.as_ref());
+        self.draft = self.run.case.clone();
+        if self.studio.loading_record {
+            self.studio.loading_record = false;
+            self.studio.named_error = None;
+            self.selected_preset = None;
+            self.initial = self.run.case.clone();
+        }
+        self.time = self.time.min(self.duration());
+        if let Some(id) = &self.run.run_id {
+            self.history = work::recent(&self.root);
+            let source = if self.from_history {
+                "기록 불러오기"
             } else {
-                ctx.request_repaint_after(Duration::from_millis(60));
+                "새 시험 완료"
+            };
+            self.note(format!("{source}   {}단계   {id}", self.run.case.ticks()));
+        } else {
+            self.note(format!(
+                "미리 계산 완료    {}    {}개 표본",
+                self.run.case.case_id,
+                self.run.samples.len()
+            ));
+        }
+        if let Some(exp) = self.run.experiment.as_ref() {
+            for warning in exp.warnings.clone() {
+                self.note(warning);
             }
         }
-        self.first_frame = false;
-        if !self.input_taken() && self.error.is_none() && !self.show_help {
-            if ctx.input(|i| i.key_pressed(Key::F5)) {
-                self.request_run(ctx, self.section);
-            } else if !ctx.wants_keyboard_input() {
-                if ctx.input(|i| i.key_pressed(Key::G) && i.modifiers.command) {
-                    self.open_garage();
-                }
-                if ctx.input(|i| i.key_pressed(Key::Space)) {
-                    self.toggle_play();
-                }
-                if ctx.input(|i| i.key_pressed(Key::ArrowLeft)) {
-                    self.advance(-1);
-                }
-                if ctx.input(|i| i.key_pressed(Key::ArrowRight)) {
-                    self.advance(1);
-                }
-                if ctx.input(|i| i.key_pressed(Key::Home)) {
-                    self.playing = false;
-                    self.time = 0.;
-                }
-                if self.has_trace() && ctx.input(|i| i.key_pressed(Key::End)) {
-                    self.playing = false;
-                    self.time = self.duration();
-                }
-                if ctx.input(|i| i.key_pressed(Key::S) && i.modifiers.command) {
-                    self.save();
-                }
-                if ctx.input(|i| i.key_pressed(Key::O) && i.modifiers.command) {
-                    self.open(ctx);
-                }
+        self.warn_refinement(self.run.refinement_limited);
+    }
+
+    fn show_search(&mut self, result: Box<Search>) {
+        let report = &result.report;
+        self.note(format!(
+            "{}    {}개 조건    {:.1} ms    {}",
+            names::backend(report.backend),
+            report.cases,
+            report.timings.elapsed_ms,
+            report.reason
+        ));
+        self.warn_refinement(
+            report.results.iter().any(|m| m.intervals_at_limit != 0)
+                || report
+                    .cpu_rechecks
+                    .iter()
+                    .any(|c| c.cpu_f64.intervals_at_limit != 0),
+        );
+        self.studio.search_preset = self.selected_preset;
+        self.results = Some(result);
+        self.tab = Tab::Batch;
+    }
+
+    /// Prepares or calculates an edited input as soon as the user pauses.
+    pub(super) fn follow_edits(&mut self, ctx: &Context) {
+        let Some(start) = self.dragging_since else {
+            return;
+        };
+        if !self.busy()
+            && self.requested_run.is_none()
+            && (!self.studio.auto_preview || self.may_preview())
+            && !ctx.wants_keyboard_input()
+            && !ctx.input(|i| i.pointer.any_down())
+            && start.elapsed() > Duration::from_millis(180)
+        {
+            self.dragging_since = None;
+            self.refresh_validation();
+            if !self.calculated() && self.rig.problem.is_none() && self.studio.named_error.is_none()
+            {
+                self.stage_or_preview(ctx);
             }
-        }
-        if self.playing {
-            self.time += dt.min(0.12) * self.rate;
-            if self.time >= self.duration() {
-                if self.looping {
-                    self.time %= self.duration();
-                } else {
-                    self.time = self.duration();
-                    self.playing = false;
-                }
-            }
-            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(60));
         }
     }
 

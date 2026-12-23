@@ -25,6 +25,7 @@ mod exit;
 mod files;
 mod jobs;
 mod playback;
+mod shortcuts;
 mod startup;
 pub(crate) use exit::Exit;
 pub use startup::views;
@@ -128,6 +129,16 @@ impl Workbench {
             || self.garage.is_open()
             || self.map_editor.editor_open()
             || self.rig.panel.editor_open()
+    }
+    /// What a frame does before it is drawn.
+    fn process(&mut self, ctx: &Context) {
+        let dt = self.last_frame.elapsed().as_secs_f64();
+        self.last_frame = Instant::now();
+        self.poll_job(ctx, dt);
+        self.follow_edits(ctx);
+        self.first_frame = false;
+        self.shortcuts(ctx);
+        self.play(ctx, dt);
     }
     pub fn show(&mut self, ctx: &Context) {
         self.process(ctx);

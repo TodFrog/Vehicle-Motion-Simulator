@@ -27,4 +27,21 @@ impl Workbench {
         let idx = (self.tick() as i32 + direction).clamp(0, self.run.samples.len() as i32 - 1);
         self.time = self.run.samples[idx as usize].time_s;
     }
+
+    /// Moves the time of a playing run on by a frame of `dt` seconds.
+    pub(super) fn play(&mut self, ctx: &Context, dt: f64) {
+        if !self.playing {
+            return;
+        }
+        self.time += dt.min(0.12) * self.rate;
+        if self.time >= self.duration() {
+            if self.looping {
+                self.time %= self.duration();
+            } else {
+                self.time = self.duration();
+                self.playing = false;
+            }
+        }
+        ctx.request_repaint();
+    }
 }
