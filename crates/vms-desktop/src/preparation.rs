@@ -395,7 +395,8 @@ impl Workbench {
         let map = if osm {
             import_osm(&bytes, self.map_editor.import_origin()?)?
         } else {
-            serde_json::from_slice::<Map>(&bytes).map_err(|e| e.to_string())?
+            let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+            serde_json::from_slice::<Map>(text).map_err(|e| e.to_string())?
         };
         map.validate()?;
         let lab = &mut Arc::make_mut(&mut self.setup).lab;
