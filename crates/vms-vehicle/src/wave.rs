@@ -156,7 +156,7 @@ impl Wave {
         match *self {
             Self::Ramp { .. } | Self::Pulse { .. } => true,
             Self::Sine { cycles, .. } => cycles <= 0.5,
-            _ => false,
+            Self::PairedSine { .. } | Self::SineDwell { .. } | Self::Chirp { .. } => false,
         }
     }
 

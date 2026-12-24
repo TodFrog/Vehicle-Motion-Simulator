@@ -18,7 +18,7 @@ impl Batch {
     pub(crate) fn profile(&self) -> Option<&Profile> {
         match &self.cases {
             Cases::Profiled(_, road) => Some(road),
-            _ => None,
+            Cases::Quarter(_) | Cases::Full(_) => None,
         }
     }
     pub(crate) fn validate_inputs(&self, gpu: bool) -> Result<(), String> {

@@ -204,8 +204,10 @@ fn parse_inner(bytes: &[u8], saved: Option<&[u8]>) -> Result<Case> {
             Some(Arc::new(Terrain::resolve(spec, r.seed, saved)?)),
         ),
     };
-    let method = Method::parse(&r.solver.method)
-        .ok_or_else(|| Error::invalid("/solver/method", "expected ros2w or rk4"))?;
+    let method = Method::parse(&r.solver.method).ok_or_else(|| {
+        let known = Method::ALL.map(Method::id).join(" or ");
+        Error::invalid("/solver/method", &format!("expected {known}"))
+    })?;
     let case = Case {
         case_id: r.case_id,
         params: r.vehicle.params,

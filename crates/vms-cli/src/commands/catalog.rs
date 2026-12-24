@@ -4,7 +4,10 @@ use clap::Args;
 use serde_json::{Value, json};
 use std::path::Path;
 use vms_runner::{Result, full};
-use vms_vehicle::catalog::{self, Design, Driven, Linkage, Power, Ride, Variant, VehicleKind};
+use vms_vehicle::{
+    Method,
+    catalog::{self, Design, Driven, Linkage, Power, Ride, Variant, VehicleKind},
+};
 
 /// List vehicles, equipment and driving scenarios with recommended values.
 #[derive(Args)]
@@ -96,8 +99,17 @@ fn catalog() -> Value {
         .collect();
     let references = Variant::ALL.map(|car| {
         let [name, description] = reference_text(car);
-        json!({"id":car.short(),"name":name,"variant":car.id(),"model":full::REFERENCE,
-            "description":description,"aero_default":"on"})
+        let case = full::Case {
+            params: Design::reference(car).params(),
+            ..Default::default()
+        };
+        let aero = if case.params.aero.is_some() {
+            "on"
+        } else {
+            "off"
+        };
+        json!({"id":car.short(),"name":name,"variant":car.id(),"model":case.model(),
+            "description":description,"aero_default":aero})
     });
     let suspensions: Vec<_> = Linkage::ALL
         .iter()
@@ -143,7 +155,7 @@ fn catalog() -> Value {
                 "equipment":"vehicles[].recommended",
                 "speed_kmh":"scenarios[].recommended.speed_kmh",
                 "duration_s":"scenarios[].recommended.duration_s"},
-            "methods":["ros2w","rk4"]},
+            "methods":Method::ALL.map(Method::id)},
         "usage":["vms create --scenario ID --vehicle ID --out CASE.json --json",
             "vms plan CASE.json --json","vms run CASE.json --json"]}),
     )

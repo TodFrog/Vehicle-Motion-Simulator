@@ -1,4 +1,5 @@
 //! Grids of independent cases, for a result or for a benchmark.
+use super::choice;
 use crate::{io, reply};
 use clap::Args;
 use serde_json::{Value, json};
@@ -82,13 +83,6 @@ impl Work {
         Ok(())
     }
 }
-fn budget(name: &str) -> Budget {
-    match name {
-        "background" => Budget::Background,
-        "throughput" => Budget::Throughput,
-        _ => Budget::Balanced,
-    }
-}
 
 /// Run an ordered grid of independent cases on CPU or GPU.
 #[derive(Args)]
@@ -96,10 +90,10 @@ pub(crate) struct Sweep {
     #[command(flatten)]
     work: Work,
     /// Explicit GPU returns a hardware error if unavailable. Auto can choose CPU.
-    #[arg(long,default_value="auto",value_parser=["cpu","gpu","auto"])]
-    backend: String,
-    #[arg(long,default_value="balanced",value_parser=["background","balanced","throughput"])]
-    budget: String,
+    #[arg(long, default_value = "auto", value_parser = choice(&Backend::ALL, Backend::id))]
+    backend: Backend,
+    #[arg(long, default_value = "balanced", value_parser = choice(&Budget::ALL, Budget::id))]
+    budget: Budget,
     /// Limit stdout to the lowest peak vertical acceleration cases. --out retains the grid.
     #[arg(long)]
     top: Option<usize>,
@@ -117,12 +111,8 @@ impl Sweep {
             return Err(reply::invalid("--top must be positive"));
         }
         let requested = Options {
-            backend: match self.backend.as_str() {
-                "gpu" => Backend::Gpu,
-                "cpu" => Backend::Cpu,
-                _ => Backend::Auto,
-            },
-            budget: budget(&self.budget),
+            backend: self.backend,
+            budget: self.budget,
         };
         if self.dry_run {
             vms_compute::preflight(&grid.batch, requested.backend).map_err(batch::failure)?;
@@ -163,8 +153,8 @@ pub(crate) struct Benchmark {
     /// Timed repeats per backend after the separately timed cold pass.
     #[arg(long,default_value_t=3,value_parser=clap::value_parser!(u32).range(1..=15))]
     repeat: u32,
-    #[arg(long,default_value="throughput",value_parser=["background","balanced","throughput"])]
-    budget: String,
+    #[arg(long, default_value = "throughput", value_parser = choice(&Budget::ALL, Budget::id))]
+    budget: Budget,
 }
 impl Benchmark {
     pub(super) fn run(self, _: &Path) -> Result<Value> {
@@ -173,7 +163,7 @@ impl Benchmark {
         let b = vms_compute::benchmark(
             &grid.batch,
             self.repeat,
-            budget(&self.budget),
+            self.budget,
             &mut self.work.callback(),
         )
         .map_err(batch::failure)?;

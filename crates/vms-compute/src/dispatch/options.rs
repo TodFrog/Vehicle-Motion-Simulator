@@ -12,6 +12,19 @@ pub enum Backend {
     Auto,
 }
 
+impl Backend {
+    pub const ALL: [Self; 3] = [Self::Cpu, Self::Gpu, Self::Auto];
+
+    /// As in commands and results.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+            Self::Auto => "auto",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Budget {
@@ -19,6 +32,19 @@ pub enum Budget {
     #[default]
     Balanced,
     Throughput,
+}
+
+impl Budget {
+    pub const ALL: [Self; 3] = [Self::Background, Self::Balanced, Self::Throughput];
+
+    /// As in commands and results.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Background => "background",
+            Self::Balanced => "balanced",
+            Self::Throughput => "throughput",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

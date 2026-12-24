@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use vms_runner::full::models::{self, Model};
 use vms_runner::{self as vms, Error, Result};
+use vms_vehicle::Method;
 
 /// List installed model profiles.
 #[derive(Args)]
@@ -46,7 +47,7 @@ fn full_car(model: &Model) -> Value {
         (json!(["raised_cosine"]), json!(["raised_cosine"]))
     };
     let mut row = json!({"id":models::ID,"version":model.version(),
-        "backends":["cpu/f64"],"road":road,"methods":["ros2w","rk4"],
+        "backends":["cpu/f64"],"road":road,"methods":Method::ALL.map(Method::id),
         "sweep":{"road":sweep,"methods":["ros2w"],"backends":["cpu/f64","gpu/f32","auto"]},
         "signals":model.columns()});
     let extensions = model.extensions();

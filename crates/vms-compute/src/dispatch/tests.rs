@@ -58,6 +58,17 @@ fn only_a_cancelled_run_is_reported_as_cancelled() {
 }
 
 #[test]
+fn choices_have_the_same_name_in_commands_and_results() {
+    // Results use the names of the variants in lower case.
+    for backend in Backend::ALL {
+        assert_eq!(format!("{backend:?}").to_lowercase(), backend.id());
+    }
+    for budget in Budget::ALL {
+        assert_eq!(format!("{budget:?}").to_lowercase(), budget.id());
+    }
+}
+
+#[test]
 fn preflight_distinguishes_invalid_and_cpu_only() {
     for batch in [full(1, 99, 200), full(1, 1000, 15001), full(1, 100, 40001)] {
         for b in [Backend::Cpu, Backend::Auto] {

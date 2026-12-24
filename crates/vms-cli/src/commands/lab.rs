@@ -1,6 +1,6 @@
 //! Experiments with traffic, sensors, a controller clock or recorded pedals.
 //! One session file holds every input, so a run needs nothing else.
-use super::map;
+use super::{choice, map};
 use crate::io;
 use crate::reply::{self, invalid};
 use clap::Args;
@@ -20,8 +20,8 @@ pub(crate) struct LabInit {
     #[arg(long, conflicts_with = "scene")]
     traffic: Option<PathBuf>,
     /// Synthetic vehicle ahead, placed for the speed of the case.
-    #[arg(long, value_parser = ["follow", "brake", "cut-in"])]
-    scene: Option<String>,
+    #[arg(long, value_parser = choice(&Example::ALL, scene_id))]
+    scene: Option<Example>,
     /// Number of suggested sensors, 0 to 12. Defaults to 1 with traffic or --acc, otherwise 0.
     #[arg(long)]
     sensors: Option<usize>,
@@ -70,6 +70,14 @@ pub(crate) struct Lab {
     check: bool,
 }
 
+fn scene_id(scene: Example) -> &'static str {
+    match scene {
+        Example::Following => "follow",
+        Example::HardBraking => "brake",
+        Example::CutIn => "cut-in",
+    }
+}
+
 fn seconds(us: u32) -> f64 {
     f64::from(us) / 1e6
 }
@@ -101,12 +109,7 @@ impl LabInit {
         }
         let (speed, duration) = (case.input.speed_kmh, seconds(case.duration_us));
         let mut notes = Vec::new();
-        let mut world = if let Some(name) = &self.scene {
-            let scene = match name.as_str() {
-                "follow" => Example::Following,
-                "brake" => Example::HardBraking,
-                _ => Example::CutIn,
-            };
+        let mut world = if let Some(scene) = self.scene {
             if duration < scene.duration_s() {
                 notes.push(format!(
                     "the case lasts {duration} s and was not changed; this scene is suggested for {} s",

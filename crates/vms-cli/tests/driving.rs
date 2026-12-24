@@ -84,6 +84,50 @@ fn every_catalog_choice_is_accepted_and_recorded() {
 }
 
 #[test]
+fn every_reference_car_is_created_as_listed() {
+    let s = Sandbox::new();
+    let catalog = s.ok("catalog");
+    let id = first_scenario(&s);
+    for car in rows(&catalog["references"]) {
+        let case = s.ok(&["create", "--scenario", &id, "--vehicle", text(&car["id"])]);
+        assert_eq!(case["vehicle"]["design"]["variant"], car["variant"]);
+        let drag = !case["vehicle"]["aero"].is_null();
+        assert_eq!(drag, car["aero_default"] == "on");
+        let model = ["id", "version"].map(|key| text(&case["model"][key]));
+        assert_eq!(model.join("@"), text(&car["model"]));
+    }
+}
+
+/// The catalog and the help repeat numbers that belong to the vehicle model.
+#[test]
+fn the_drag_limits_are_those_of_the_model() {
+    let s = Sandbox::new();
+    let catalog = s.ok("catalog");
+    let id = first_scenario(&s);
+    let help = String::from_utf8(s.output("create --help", "").stdout).unwrap();
+    let create = ["create", "--scenario", &id, "--aero", "on"];
+    let overrides = catalog["aero"]["overrides"].as_object().unwrap();
+    assert!(!overrides.is_empty());
+    for (option, limits) in overrides {
+        let [low, high] = ["minimum", "maximum"].map(|key| limits[key].as_f64().unwrap());
+        assert!(help.contains(&format!("{low}..{high}")), "{option}");
+        for value in [low, high] {
+            let case = s.ok(&[&create[..], &[option, &value.to_string()]].concat());
+            assert_eq!(case["vehicle"]["aero"][text(&limits["field"])], value);
+        }
+        let beyond = (high + 0.01).to_string();
+        let error = s.fail(
+            &[&create[..], &[option, &beyond]].concat(),
+            2,
+            "INVALID_INPUT",
+        );
+        let message = text(&error["error"]["message"]);
+        let range = format!("must be between {low} and {high}, got");
+        assert!(message.contains(&range), "{option}: {message}");
+    }
+}
+
+#[test]
 fn explicit_conditions_survive_every_scenario() {
     let s = Sandbox::new();
     let mut vehicle = Value::Null;
