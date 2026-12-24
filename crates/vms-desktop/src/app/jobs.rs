@@ -215,12 +215,15 @@ impl Workbench {
                 self.run.samples.len()
             ));
         }
-        if let Some(exp) = self.run.experiment.as_ref() {
-            for warning in exp.warnings.clone() {
-                self.note(warning);
+        // The refinement limit is one of the warnings of an experiment.
+        match self.run.experiment.clone() {
+            Some(trace) => {
+                for &warning in &trace.warnings {
+                    self.note(messages::warning(warning));
+                }
             }
+            None => self.warn_refinement(self.run.refinement_limited),
         }
-        self.warn_refinement(self.run.refinement_limited);
     }
 
     fn show_search(&mut self, result: Box<Search>) {
@@ -276,9 +279,7 @@ impl Workbench {
 
     pub(super) fn warn_refinement(&mut self, limited: bool) {
         if limited {
-            self.note(
-                "접촉 계산이 분할 한계에 도달했습니다. 시간 간격을 줄여 하중을 다시 확인하세요.",
-            );
+            self.note(messages::REFINEMENT_LIMIT);
         }
     }
 

@@ -1,5 +1,7 @@
-//! What the user reads when an input is refused. The libraries name the field in English, these texts
-//! say where to change it. The original stays visible beside them.
+//! What the user reads when an input is refused and what a finished experiment warns about. The
+//! libraries name a refused field in English, these texts say where to change it, and the original
+//! stays visible beside them. Warnings are English in the files of a run and Korean on the screen.
+use vms_lab::experiment::{MAX_TARGETS_SHOWN, Warning};
 use vms_runner::{self as runner, full::Case};
 
 pub fn issue(c: &Case, e: &runner::Error) -> String {
@@ -89,6 +91,42 @@ pub fn world_issue(error: &str) -> String {
     }
 }
 
+pub const REFINEMENT_LIMIT: &str =
+    "접촉 계산이 분할 한계에 도달했습니다. 시간 간격을 줄여 하중을 다시 확인하세요.";
+
+pub fn warning(warning: Warning) -> String {
+    match warning {
+        Warning::DeadlineMissed(count) => {
+            return format!("ECU 계산 중 {count}회가 설정한 마감 시간을 넘었습니다.");
+        }
+        Warning::TargetsCut => {
+            return format!(
+                "대상이 많아 차량, 장애물 순으로 앞의 {MAX_TARGETS_SHOWN}개만 시간별로 기록합니다. 감지와 전체 통계에는 모두 들어 있습니다."
+            );
+        }
+        Warning::TrafficCut => {
+            return format!(
+                "차량이 많아 앞의 {MAX_TARGETS_SHOWN}대만 시간별로 기록합니다. 감지와 전체 통계에는 모두 들어 있습니다."
+            );
+        }
+        Warning::NoCommand => "시험이 끝날 때까지 도착한 제어 명령이 없습니다.",
+        Warning::NoSensorReport => "시험이 끝날 때까지 도착한 센서 결과가 없습니다.",
+        Warning::LeftRoad => "차량 무게중심이 선택한 도로 폭을 벗어났습니다.",
+        Warning::PassedRoadEnd => "도로 끝을 지났습니다. 이후 조향을 풀고 가감속은 유지합니다.",
+        Warning::MissedRoadEnd => "선택한 도로 폭 밖에서 도로 끝의 연장선을 지났습니다.",
+        Warning::HitObstacle => "차체가 장애물과 겹쳤습니다. 충돌 반력은 계산하지 않습니다.",
+        Warning::HitVehicle => "차체가 다른 차량과 겹쳤습니다. 충돌 반력은 계산하지 않습니다.",
+        Warning::RefinementLimit => REFINEMENT_LIMIT,
+        Warning::SteeringLimited => {
+            "조향각 또는 속도 한계 때문에 도로를 따라가는 조향을 줄였습니다. 굽은 길에서 자동으로 감속하지 않습니다."
+        }
+        Warning::RouteBehind => {
+            "따라갈 지점이 뒤축보다 뒤에 놓였습니다. 급하게 굽은 길이나 도로를 벗어난 뒤에는 경로를 놓칠 수 있습니다."
+        }
+    }
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,6 +166,33 @@ mod tests {
             let error = case.validate().expect_err(advice);
             let text = issue(&case, &error);
             assert!(text.starts_with(advice), "{text}\n{error}");
+        }
+    }
+
+    #[test]
+    fn warnings_are_shown_in_korean() {
+        for of_a_run in [
+            Warning::DeadlineMissed(3),
+            Warning::NoCommand,
+            Warning::TargetsCut,
+            Warning::TrafficCut,
+            Warning::NoSensorReport,
+            Warning::LeftRoad,
+            Warning::PassedRoadEnd,
+            Warning::HitObstacle,
+            Warning::HitVehicle,
+            Warning::RefinementLimit,
+            Warning::SteeringLimited,
+            Warning::RouteBehind,
+            Warning::MissedRoadEnd,
+        ] {
+            let text = warning(of_a_run);
+            let foreign = |c: char| c.is_ascii_alphabetic();
+            assert!(!text.replace("ECU", "").contains(foreign), "{text}");
+            assert!(
+                text.ends_with("니다.") || text.ends_with("하세요."),
+                "{text}"
+            );
         }
     }
 

@@ -1,6 +1,7 @@
 //! Recorded values at the current tick, and the counts of the whole run.
 use super::*;
-use vms_lab::experiment::MAX_TARGETS_SHOWN;
+use crate::workspace::messages;
+use vms_lab::experiment::{MAX_TARGETS_SHOWN, Warning};
 use vms_vehicle::State;
 
 pub struct Now<'a> {
@@ -56,7 +57,7 @@ fn cautions(run: &Run, trace: &ExperimentTrace) -> Vec<String> {
         ));
     }
     if stats.applications == 0 {
-        out.push("시험이 끝날 때까지 도착한 제어 명령이 없습니다.".into());
+        out.push(messages::warning(Warning::NoCommand));
     }
     if stats.deadline_misses > 0 {
         out.push(format!(
@@ -65,7 +66,7 @@ fn cautions(run: &Run, trace: &ExperimentTrace) -> Vec<String> {
         ));
     }
     if !lab.world.sensors.is_empty() && stats.deliveries == 0 {
-        out.push("시험이 끝날 때까지 도착한 센서 결과가 없습니다.".into());
+        out.push(messages::warning(Warning::NoSensorReport));
     }
     if run.refinement_limited {
         out.push("계산 간격을 더 나누지 못한 구간이 있습니다. 더 짧은 간격으로 확인하세요.".into());

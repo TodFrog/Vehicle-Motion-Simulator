@@ -34,7 +34,7 @@ pub struct ExperimentTrace {
     pub setup: Arc<Setup>,
     pub frames: Vec<experiment::Frame>,
     pub stats: experiment::Stats,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<experiment::Warning>,
     pub timing: experiment::Timing,
 }
 
@@ -177,7 +177,7 @@ fn finish(
             setup,
             frames: result.frames,
             stats: result.stats,
-            warnings: result.warnings.iter().map(ToString::to_string).collect(),
+            warnings: result.warnings,
             timing: result.timing,
         })),
     }

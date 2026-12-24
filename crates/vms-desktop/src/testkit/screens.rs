@@ -16,6 +16,7 @@ use crate::{
     work::Request,
 };
 use vms_compute::Backend;
+use vms_lab::{experiment::Ecu, world::Traffic};
 
 const WINDOWS: [[f32; 2]; 3] = [[1060., 680.], [1500., 900.], [1920., 1080.]];
 /// Widths of the settings column in the smallest and in a large window.
@@ -153,6 +154,32 @@ const SETUPS: [Setup; 13] = [
         ..PLAIN
     },
 ];
+
+/// An experiment that ends before the first command and sensor report, with a car in the way and
+/// more cars than are recorded. Only its log is dumped.
+const WARNINGS: Setup = Setup {
+    name: "warnings",
+    argv: &["--fresh"],
+    session: Some("follow.json"),
+    prepare: |app| {
+        app.work.draft.duration_us = 300_000;
+        let lab = &mut std::sync::Arc::make_mut(&mut app.work.setup).lab;
+        lab.world.acc = None;
+        for sensor in &mut lab.world.sensors {
+            sensor.delay_us = 400_000;
+        }
+        lab.world.traffic = (0..5)
+            .map(|i| Traffic::leading(&format!("car-{i}"), 20. * f64::from(i) - 3., 60.))
+            .collect();
+        lab.ecu = Some(Ecu {
+            delay_us: 400_000,
+            ..Ecu::default()
+        });
+        app.work.lab_changed();
+        run(app, Request::Preview);
+    },
+    ..PLAIN
+};
 
 fn run(app: &mut App, request: Request) {
     app.work.start(&app.window.ctx, request);
@@ -335,8 +362,21 @@ fn columns(setup: &Setup, width: f32, out: &mut Dump) {
     }
 }
 
+fn warnings(out: &mut Dump) {
+    for size in WINDOWS {
+        let mut app = open(&WARNINGS, size);
+        app.clear();
+        app.work.tab = Tab::Log;
+        out.add(
+            format!("warnings/{}x{}/tab-log", size[0], size[1]),
+            app.screen(),
+        );
+    }
+}
+
 fn everything(setups: &[Setup]) -> Dump {
     let mut out = Dump::default();
+    warnings(&mut out);
     for setup in setups {
         println!("{}", setup.name);
         for size in WINDOWS {
