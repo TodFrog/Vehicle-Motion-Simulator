@@ -1,9 +1,11 @@
 //! The road under the wheels over time.
+use super::curve::Curve;
 use crate::{
     app::Workbench,
     ui::{names, plot::*, theme::*, widgets::*},
 };
 use eframe::egui::*;
+use vms_runner::full::Sample;
 
 impl Workbench {
     /// The mesh supports a single bump only. Show the actual wheel inputs
@@ -54,22 +56,20 @@ impl Workbench {
             };
             axes.column(x, BORDER, format!("{:.digits$}", total * j as f64 / 4.));
         }
-        let max_mm = self
-            .run
-            .samples
-            .iter()
-            .flat_map(|s| s.obs.road_m)
-            .map(|v| v.abs() * 1000.)
-            .fold(0., f64::max);
+        let samples = &self.run.samples;
+        let height_mm = |i: usize| move |s: &Sample| 1000. * s.obs.road_m[i];
+        let curves: [_; 4] = std::array::from_fn(|i| {
+            Curve::of(ui, ("road", i), samples, chart.width(), height_mm(i))
+        });
+        let ranges = curves.iter().flat_map(|c| c.range);
+        let max_mm = ranges.map(f64::abs).fold(0., f64::max);
         let (lo, hi) = bounds(&[-max_mm, max_mm]);
         let height = chart.height() / 4.;
-        let mut values = Vec::with_capacity(end + 1);
         for (i, name) in names::WHEELS.into_iter().enumerate() {
             let mid = chart.top() + (i as f32 + 0.5) * height;
             let ypos = |v: f64| mid - (v / (hi - lo)) as f32 * (height - 14.);
             let color = if i % 2 == 0 { MINT } else { BLUE };
-            values.clear();
-            values.extend(self.run.samples.iter().map(|s| 1000. * s.obs.road_m[i]));
+            let now = height_mm(i)(&samples[idx]);
             label(
                 &p,
                 pos2(area.left(), mid - 10.),
@@ -82,7 +82,7 @@ impl Workbench {
                 &p,
                 pos2(area.left(), mid + 10.),
                 Align2::LEFT_CENTER,
-                value(values[idx]),
+                value(now),
                 mono(13.),
                 color,
             );
@@ -90,12 +90,10 @@ impl Workbench {
                 let shade = if v == 0. { ZERO } else { BORDER };
                 axes.row(ypos(v), shade, value(v));
             }
-            let points = trace_points(&values, chart.width().ceil() as usize)
-                .into_iter()
-                .map(|j| pos2(xpos(j), ypos(values[j])))
-                .collect();
+            let points = curves[i].points.iter();
+            let points = points.map(|&(j, v)| pos2(xpos(j), ypos(v))).collect();
             p.add(Shape::line(points, Stroke::new(1.8_f32, color)));
-            p.circle_filled(pos2(xpos(idx), ypos(values[idx])), 3.3, color);
+            p.circle_filled(pos2(xpos(idx), ypos(now)), 3.3, color);
         }
         line(
             &p,

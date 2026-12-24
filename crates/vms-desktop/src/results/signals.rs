@@ -7,10 +7,12 @@ use eframe::egui::*;
 use vms_vehicle::Track;
 
 mod catalog;
+mod curve;
 mod road;
 
 use catalog::SIGNALS;
 pub use catalog::Signal;
+use curve::Curve;
 
 impl Workbench {
     pub(super) fn graphs(&mut self, ui: &mut Ui, r: Rect) {
@@ -80,8 +82,8 @@ impl Workbench {
                 mono(13.),
                 color,
             );
-            let values: Vec<_> = self.run.samples.iter().map(signal.at).collect();
-            let (lo, hi) = bounds(&values);
+            let curve = Curve::of(ui, signal.id, &self.run.samples, a.width(), signal.at);
+            let (lo, hi) = bounds(&curve.range);
             let ypos = y_in(a, (lo, hi));
             let axes = Axes { area: a, ..axes };
             for v in [lo, 0., hi] {
@@ -100,14 +102,10 @@ impl Workbench {
                     line(&p, pos2(a.left(), y), pos2(a.right(), y), ZERO);
                 }
             }
-            let pts = trace_points(&values, a.width().ceil().max(1.) as usize)
-                .into_iter()
-                .map(|i| {
-                    pos2(
-                        a.left() + a.width() * i as f32 / end as f32,
-                        ypos(values[i]),
-                    )
-                })
+            let pts = curve
+                .points
+                .iter()
+                .map(|&(i, v)| pos2(a.left() + a.width() * i as f32 / end as f32, ypos(v)))
                 .collect();
             p.add(Shape::line(pts, Stroke::new(1.9_f32, color)));
             p.circle_filled(pos2(cursor, ypos(val)), 3.3, color);

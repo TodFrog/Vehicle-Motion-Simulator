@@ -14,7 +14,7 @@ pub struct Row {
 
 macro_rules! signals {
     ($($id:ident: $name:literal, $unit:literal, $at:expr, $help:expr;)*) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
         #[serde(rename_all = "snake_case")]
         pub enum Signal {
             $($id,)*
