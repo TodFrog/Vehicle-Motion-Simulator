@@ -43,4 +43,4 @@ The [example case](../examples/full/ioniq5.json) records the expanded parameters
 
 The name you gave a vehicle and its numbers do not decide. An SUV with the same numbers and without `variant` stays an SUV. Another energy source or driven axle turns the IONIQ 5 into an SUV, because the reference covers only the electric rear-drive car.
 
-**현재 차종의 기본 제원과 구성으로 복원** returns an IONIQ 5 to the values on this page.
+**현재 차종의 기본 제원과 구성으로 복원** returns an IONIQ 5 to the values on this page and removes the name you gave it. Two choices stay as they are: the road friction, and drag if you turned it off.
