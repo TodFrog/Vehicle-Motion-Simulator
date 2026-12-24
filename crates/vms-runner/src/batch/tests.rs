@@ -18,8 +18,35 @@ fn cartesian_grid_preserves_order() {
     assert_eq!(g.input_at(3).unwrap()["vehicle"]["damper_n_s_per_m"], 1800.);
     assert_eq!(g.input_at(5).unwrap()["speed_kmh"], 40.);
     assert!(g.input_at(6).is_err());
-    let q = Grid::build(Q, axes(&["/road/speed_kmh=25,35"]), 2).unwrap();
-    assert_eq!(q.batch.count(), 2);
+}
+#[test]
+fn quarter_cars_are_computed_with_the_values_of_their_axes() {
+    let axes = axes(&["/road/speed_kmh=25,35", "/vehicle/damper_n_s_m=1400,1800"]);
+    let grid = Grid::build(Q, axes, 4).unwrap();
+    assert_eq!((grid.batch.step_us, grid.batch.steps), (1000, 2400));
+    let Cases::Quarter(rows) = &grid.batch.cases else {
+        panic!("quarter cars expected")
+    };
+    assert_eq!(rows.len(), 4);
+    for (index, row) in rows.iter().enumerate() {
+        let quarter::Case {
+            params,
+            speed_kmh,
+            front_distance_m,
+            height_m,
+            length_m,
+        } = *row;
+        let expected = vms_engine::Params {
+            sprung_mass_kg: 300.,
+            unsprung_mass_kg: 40.,
+            spring_n_m: 20_000.,
+            damper_n_s_m: [1400., 1800.][index % 2],
+            tire_n_m: 200_000.,
+        };
+        assert_eq!(params, expected, "case {index}");
+        assert_eq!(speed_kmh, [25., 35.][index / 2], "case {index}");
+        assert_eq!((front_distance_m, height_m, length_m), (5., 0.02, 1.5));
+    }
 }
 #[test]
 fn nonlinear_damping_scale_resolves_all_eight_slopes_and_no_other_fields() {
@@ -31,6 +58,9 @@ fn nonlinear_damping_scale_resolves_all_eight_slopes_and_no_other_fields() {
         6,
     )
     .unwrap();
+    let Cases::Full(rows) = &grid.batch.cases else {
+        panic!("full cars expected")
+    };
     for index in 0..6 {
         let value = grid.input_at(index).unwrap();
         assert!(value.pointer(DAMPING_SCALE).is_none());
@@ -44,6 +74,8 @@ fn nonlinear_damping_scale_resolves_all_eight_slopes_and_no_other_fields() {
             suspension.rebound_high_n_s_per_m *= scale;
         }
         assert_eq!(full::parse(value.to_string().as_bytes()).unwrap(), expected);
+        // `input_at` starts from the input every time, the computed rows share one document.
+        assert_eq!(rows[index], (expected.params, expected.input), "{index}");
     }
     let bad = "/vehicle/damping_scale=1,1.1";
     for bytes in [FULL, Q] {
