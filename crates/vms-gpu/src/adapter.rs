@@ -46,7 +46,10 @@ pub(crate) fn compute_adapter() -> Result<(wgpu::Adapter, String), String> {
             }
         }
     }
-    integrated.ok_or_else(|| "no hardware compute adapter".into())
+    integrated.ok_or_else(|| {
+        // The kept instances may still list the adapters of their first use.
+        "no hardware compute adapter. If the graphics driver or hardware has changed, restart the program".into()
+    })
 }
 
 pub fn adapter_info() -> Result<String, String> {

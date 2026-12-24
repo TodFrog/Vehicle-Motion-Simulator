@@ -3,7 +3,8 @@
     python -B tools/run_tests.py [--jobs 4] [--threads 4] [-p CRATE ...] [FILTER]
 
 Needs cargo on the PATH. Builds the binaries if needed, then runs each from its package root next to the
-doc tests. The output of each binary goes to target/test-logs.
+doc tests. The output of each binary goes to target/test-logs. Without -p it also checks that vms-simulink
+builds alone, as MATLAB does it: only there vms-runner has no `batch` feature.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +28,10 @@ parser.add_argument("--no-doc", action="store_true")
 parser.add_argument("filter", nargs="?")
 args = parser.parse_args()
 
+if not args.package:
+    alone = ["cargo", "check", "--release", "--locked", "--offline", "-p", "vms-simulink"]
+    if subprocess.run(alone, cwd=ROOT).returncode:
+        sys.exit("vms-simulink does not build alone")
 scope = [x for p in args.package for x in ("-p", p)] or ["--workspace"]
 cargo = ["cargo", "test", "--release", "--locked", "--offline", *scope]
 start = time.time()
