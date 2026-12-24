@@ -2,7 +2,6 @@
 use super::{MANIFEST, PREFIX, RUN, SEAL, SESSION, SUCCEEDED};
 use serde::Deserialize;
 use std::{
-    cmp::Reverse,
     fs::{self, File},
     io::Read,
     path::{Path, PathBuf},
@@ -33,6 +32,15 @@ pub fn run_folder(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(root.join(id))
 }
 
+/// When the run started, for runs whose files have the same time: the first
+/// number of the ID. The ID of a run with a request key has no time in it.
+fn started(id: &str) -> Option<u64> {
+    let mut parts = id.split('-');
+    let timed = parts.next()? != "req";
+    let start = u64::from_str_radix(parts.next()?, 16).ok();
+    start.filter(|_| timed)
+}
+
 /// At most `most` finished runs of a full vehicle in `root`, the newest first:
 /// experiments and runs of the runner.
 pub fn recent(root: &Path, most: usize) -> Vec<Listed> {
@@ -50,14 +58,14 @@ pub fn recent(root: &Path, most: usize) -> Vec<Listed> {
                 return None;
             }
             let manifest = d.path().join(MANIFEST.name).metadata().ok()?;
-            Some((manifest.modified().ok()?, id))
+            Some((manifest.modified().ok()?, started(&id), id))
         })
         .collect();
-    found.sort_unstable_by_key(|x| Reverse(x.0));
+    found.sort_unstable_by(|a, b| b.cmp(a));
     found
         .into_iter()
         .take(SEARCHED)
-        .filter_map(|(_, id)| {
+        .filter_map(|(_, _, id)| {
             let case_id = if is_experiment(&id) {
                 experiment(&root.join(&id), &id)?
             } else {

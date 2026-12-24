@@ -234,6 +234,45 @@ fn a_list_of_runs_has_the_newest_finished_runs_of_the_runner() {
 }
 
 #[test]
+fn runs_with_the_same_file_time_are_listed_by_their_start() {
+    let dir = tempdir().unwrap();
+    let input = example();
+    let result = simulate(&input.case, &input.lab, || false).unwrap();
+    let lab = session::save_run(dir.path(), &input, &result).unwrap();
+    let lab = lab.file_name().unwrap().to_str().unwrap().to_owned();
+    let model = input.case.model();
+    // The last two started at the same moment. The key of a request tells nothing about the time.
+    let later = "run-ffffffffffffffff-1";
+    let plain = ["req-f", later, "run-10-1", "run-2-1", "run-2-2"];
+    for id in plain {
+        let path = dir.path().join(id);
+        fs::create_dir(&path).unwrap();
+        let header = json!({"run_id":id,"status":"succeeded","model":model,"case_id":"plain"});
+        fs::write(path.join("manifest.json"), header.to_string()).unwrap();
+    }
+    let time = |id: &str, seconds: u64| {
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.path().join(id).join("manifest.json"))
+            .unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    let list = || -> Vec<_> {
+        let runs = session::recent(dir.path(), 12).into_iter();
+        runs.map(|run| run.id).collect()
+    };
+    for id in plain.into_iter().chain([&*lab]) {
+        time(id, 1_000_000_000);
+    }
+    let expected = [later, &lab, "run-10-1", "run-2-2", "run-2-1", "req-f"];
+    assert_eq!(list(), expected);
+    // The file time comes first.
+    time("run-2-1", 1_000_000_001);
+    assert_eq!(list()[..2], ["run-2-1", later]);
+}
+
+#[test]
 fn incomplete_mixed_or_modified_experiments_are_rejected() {
     let dir = tempdir().unwrap();
     let mut input = example();
