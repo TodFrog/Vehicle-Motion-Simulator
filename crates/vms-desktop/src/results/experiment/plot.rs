@@ -1,5 +1,6 @@
 //! Charts on one time axis. A click or a drag chooses the tick.
 use super::*;
+use crate::ui::plot::y_in;
 use data::Lane;
 
 const AXIS: f32 = 44.;
@@ -66,7 +67,7 @@ fn paint(
     let last = count.saturating_sub(1).max(1);
     let x = |tick: usize| b.left() + b.width() * (tick as f32 / last as f32);
     let (lo, hi) = lane.bounds;
-    let y = |v: f64| b.bottom() - b.height() * ((v - lo) / (hi - lo)) as f32;
+    let y = y_in(b, lane.bounds);
     let head = Rect::from_min_max(r.min, pos2(r.right(), b.top()));
     let p = ui.painter().clone();
     p.rect_filled(b, 3., BG);

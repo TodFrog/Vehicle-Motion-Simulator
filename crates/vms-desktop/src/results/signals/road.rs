@@ -37,9 +37,14 @@ impl Workbench {
         let idx = self.tick();
         let end = self.run.samples.len() - 1;
         let xpos = |i: usize| chart.left() + chart.width() * i as f32 / end as f32;
+        let axes = Axes {
+            p: &p,
+            area: chart,
+            below: (13., 11.),
+            left: (6., 10.5),
+        };
         for j in 0..=4 {
             let x = chart.left() + chart.width() * j as f32 / 4.;
-            line(&p, pos2(x, chart.top()), pos2(x, chart.bottom()), BORDER);
             let digits = if total < 0.01 {
                 7
             } else if total < 1. {
@@ -47,14 +52,7 @@ impl Workbench {
             } else {
                 2
             };
-            label(
-                &p,
-                pos2(x, chart.bottom() + 13.),
-                Align2::CENTER_CENTER,
-                format!("{:.digits$}", total * j as f64 / 4.),
-                mono(11.),
-                DIM,
-            );
+            axes.column(x, BORDER, format!("{:.digits$}", total * j as f64 / 4.));
         }
         let max_mm = self
             .run
@@ -89,21 +87,8 @@ impl Workbench {
                 color,
             );
             for v in [lo, 0., hi] {
-                let y = ypos(v);
-                line(
-                    &p,
-                    pos2(chart.left(), y),
-                    pos2(chart.right(), y),
-                    if v == 0. { rgb(64, 83, 101) } else { BORDER },
-                );
-                label(
-                    &p,
-                    pos2(chart.left() - 6., y),
-                    Align2::RIGHT_CENTER,
-                    value(v),
-                    mono(10.5),
-                    DIM,
-                );
+                let shade = if v == 0. { ZERO } else { BORDER };
+                axes.row(ypos(v), shade, value(v));
             }
             let points = trace_points(&values, chart.width().ceil() as usize)
                 .into_iter()

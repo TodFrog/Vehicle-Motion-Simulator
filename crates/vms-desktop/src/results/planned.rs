@@ -1,7 +1,7 @@
 //! Manual setup shows a pose and prescribed input. No call to an integrator.
 use crate::{
     app::Workbench,
-    ui::{names, theme::*, widgets::*},
+    ui::{names, plot::y_in, theme::*, widgets::*},
 };
 use eframe::egui::*;
 use vms_lab::map::Map;
@@ -187,7 +187,7 @@ fn curve(p: &Painter, r: Rect, signals: &[(&str, Vec<f64>)], end: f64, road: boo
     let limit = if road { lo.abs().max(hi).max(1e-6) } else { 1. };
     let bottom = if lo < 0. { -limit } else { 0. };
     let top = if hi <= 0. && lo < 0. { 0. } else { limit };
-    let y = |v: f64| chart.bottom() - chart.height() * ((v - bottom) / (top - bottom)) as f32;
+    let y = y_in(chart, (bottom, top));
     let x = |f: f32| chart.left() + chart.width() * f;
     for k in 0..=4 {
         let fraction = k as f32 / 4.;

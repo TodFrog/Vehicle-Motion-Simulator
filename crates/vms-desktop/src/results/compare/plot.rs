@@ -2,7 +2,7 @@
 use super::{data::*, text};
 use crate::{
     app::Workbench,
-    ui::{plot, theme::*, widgets::*},
+    ui::{plot::*, theme::*, widgets::*},
 };
 use eframe::egui::*;
 
@@ -14,19 +14,13 @@ pub(super) fn strokes() -> [Stroke; 2] {
     ]
 }
 
-/// Round interval giving at most `n` divisions of `span`.
-pub(super) fn tick_step(span: f64, n: f64) -> f64 {
-    let raw = span / n;
-    let unit = 10f64.powf(raw.log10().floor());
-    [1., 2., 5., 10.]
-        .into_iter()
-        .map(|k| k * unit)
-        .find(|&s| s >= raw * 0.999)
-        .unwrap_or(10. * unit)
-}
-
-pub(super) fn decimals(step: f64) -> usize {
-    (-step.log10().floor()).clamp(0., 6.) as usize
+fn axes(p: &Painter, area: Rect) -> Axes<'_> {
+    Axes {
+        p,
+        area,
+        below: (9., 10.5),
+        left: (6., 10.5),
+    }
 }
 
 impl Workbench {
@@ -41,7 +35,7 @@ impl Workbench {
         }
         let span = c.base.duration().max(c.now.duration()).max(1e-9);
         let mut t = self.time;
-        if plot::scrub(ui, "compare-curve", a, &mut t, span) {
+        if scrub(ui, "compare-curve", a, &mut t, span) {
             self.time = t.min(self.duration());
             self.playing = false;
         }
@@ -51,49 +45,31 @@ impl Workbench {
             lo = lo.min(*v);
             hi = hi.max(*v);
         }
-        let (lo, hi) = plot::bounds(&[lo, hi]);
+        let (lo, hi) = bounds(&[lo, hi]);
         let xpos = |t: f64| a.left() + (t / span) as f32 * a.width();
-        let ypos = |v: f64| a.bottom() - ((v - lo) / (hi - lo)) as f32 * a.height();
+        let ypos = y_in(a, (lo, hi));
+        let axes = axes(&p, a);
         let step = tick_step(span, if a.width() > 330. { 6. } else { 3. });
         for k in 0..=(span / step + 1e-6) as usize {
             let t = k as f64 * step;
-            let x = xpos(t);
-            line(&p, pos2(x, a.top()), pos2(x, a.bottom()), BORDER);
-            label(
-                &p,
-                pos2(x, a.bottom() + 9.),
-                Align2::CENTER_CENTER,
-                format!("{t:.*}", decimals(step)),
-                mono(10.5),
-                DIM,
-            );
+            axes.column(xpos(t), BORDER, format!("{t:.*}", decimals(step)));
         }
         let step = tick_step(hi - lo, if a.height() > 90. { 4. } else { 3. });
         let mut v = (lo / step).ceil() * step;
         while v <= hi + step * 1e-6 {
             let zero = v.abs() < step * 1e-6;
-            let y = ypos(v);
-            let shade = if zero {
-                rgb(74, 94, 113)
+            let (shown, shade) = if zero {
+                (0., rgb(74, 94, 113))
             } else {
-                rgb(34, 46, 60)
+                (v, FAINT)
             };
-            line(&p, pos2(a.left(), y), pos2(a.right(), y), shade);
-            let shown = if zero { 0. } else { v };
-            label(
-                &p,
-                pos2(a.left() - 6., y),
-                Align2::RIGHT_CENTER,
-                format!("{shown:.*}", decimals(step)),
-                mono(10.5),
-                DIM,
-            );
+            axes.row(ypos(v), shade, format!("{shown:.*}", decimals(step)));
             v += step;
         }
         let pixels = a.width().ceil().max(1.) as usize;
         for (t, stroke) in traces.into_iter().zip(strokes()) {
             let v = &t.series[i];
-            let points = plot::trace_points(v, pixels)
+            let points = trace_points(v, pixels)
                 .into_iter()
                 .map(|k| pos2(xpos(k as f64 * t.step_s), ypos(v[k])))
                 .collect();
@@ -140,34 +116,19 @@ impl Workbench {
             f64::from(a.width()) * 0.5 / scale,
             f64::from(a.height()) * 0.5 / scale,
         ];
+        let axes = axes(&p, a);
         let sx = tick_step(half[0] * 2., if a.width() > 330. { 6. } else { 3. });
         let mut v = ((cx - half[0]) / sx).ceil() * sx;
         while v <= cx + half[0] {
-            let x = at(v, cy).x;
-            line(&p, pos2(x, a.top()), pos2(x, a.bottom()), rgb(34, 46, 60));
-            label(
-                &p,
-                pos2(x, a.bottom() + 9.),
-                Align2::CENTER_CENTER,
-                format!("{:.*}", decimals(sx), v + 0.),
-                mono(10.5),
-                DIM,
-            );
+            let number = format!("{:.*}", decimals(sx), v + 0.);
+            axes.column(at(v, cy).x, FAINT, number);
             v += sx;
         }
         let sy = tick_step(half[1] * 2., if a.height() > 90. { 4. } else { 3. });
         let mut v = ((cy - half[1]) / sy).ceil() * sy;
         while v <= cy + half[1] {
-            let y = at(cx, v).y;
-            line(&p, pos2(a.left(), y), pos2(a.right(), y), rgb(34, 46, 60));
-            label(
-                &p,
-                pos2(a.left() - 6., y),
-                Align2::RIGHT_CENTER,
-                format!("{:.*}", decimals(sy), v + 0.),
-                mono(10.5),
-                DIM,
-            );
+            let number = format!("{:.*}", decimals(sy), v + 0.);
+            axes.row(at(cx, v).y, FAINT, number);
             v += sy;
         }
         let time = self.run.samples[self.tick()].time_s;

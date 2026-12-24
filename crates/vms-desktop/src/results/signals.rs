@@ -27,19 +27,17 @@ impl Workbench {
             self.playing = false;
         }
         let n = if chart.width() > 520. { 6 } else { 4 };
+        let axes = Axes {
+            p: &p,
+            area: chart,
+            below: (14., 11.),
+            left: (7., 10.5),
+        };
         for j in 0..=n {
             let x = chart.left() + chart.width() * j as f32 / n as f32;
-            line(&p, pos2(x, chart.top()), pos2(x, chart.bottom()), BORDER);
             let label_time = total * j as f64 / n as f64;
             let digits = if total < 1. { 3 } else { 2 };
-            label(
-                &p,
-                pos2(x, chart.bottom() + 14.),
-                Align2::CENTER_CENTER,
-                format!("{label_time:.digits$}"),
-                mono(11.),
-                DIM,
-            );
+            axes.column(x, BORDER, format!("{label_time:.digits$}"));
         }
         let idx = self.tick();
         let end = self.run.samples.len() - 1;
@@ -84,37 +82,22 @@ impl Workbench {
             );
             let values: Vec<_> = self.run.samples.iter().map(signal.at).collect();
             let (lo, hi) = bounds(&values);
-            let ypos = |v: f64| a.bottom() - ((v - lo) / (hi - lo)) as f32 * a.height();
+            let ypos = y_in(a, (lo, hi));
+            let axes = Axes { area: a, ..axes };
             for v in [lo, 0., hi] {
                 let y = ypos(v);
-                line(
-                    &p,
-                    pos2(a.left(), y),
-                    pos2(a.right(), y),
-                    if v == 0. {
-                        rgb(64, 83, 101)
-                    } else {
-                        rgb(34, 46, 60)
-                    },
-                );
-                if v != 0. || (y > a.top() + 12. && y < a.bottom() - 12.) {
-                    let ticks = if v == 0. {
-                        "0".into()
-                    } else if v.abs() > 100. {
-                        format!("{v:.0}")
-                    } else if v.abs() < 1. {
-                        format!("{v:.2}")
-                    } else {
-                        format!("{v:.1}")
+                if v != 0. {
+                    let digits = match v.abs() {
+                        size if size > 100. => 0,
+                        size if size < 1. => 2,
+                        _ => 1,
                     };
-                    label(
-                        &p,
-                        pos2(a.left() - 7., y),
-                        Align2::RIGHT_CENTER,
-                        ticks,
-                        mono(10.5),
-                        DIM,
-                    );
+                    axes.row(y, FAINT, format!("{v:.digits$}"));
+                } else if y > a.top() + 12. && y < a.bottom() - 12. {
+                    axes.row(y, ZERO, "0".into());
+                } else {
+                    // Its number would touch the one at the edge.
+                    line(&p, pos2(a.left(), y), pos2(a.right(), y), ZERO);
                 }
             }
             let pts = trace_points(&values, a.width().ceil().max(1.) as usize)

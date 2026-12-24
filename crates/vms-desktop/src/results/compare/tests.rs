@@ -1,10 +1,12 @@
 use super::{
     data::{Comparison, Key},
-    plot::{decimals, tick_step},
     relation::*,
     signed,
 };
-use crate::work::{ExperimentTrace, Run, Setup};
+use crate::{
+    ui::plot::{decimals, tick_step},
+    work::{ExperimentTrace, Run, Setup},
+};
 use std::sync::Arc;
 use vms_lab::{
     experiment::Lab,

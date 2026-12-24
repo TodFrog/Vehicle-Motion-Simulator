@@ -1,5 +1,59 @@
-//! What every curve needs: its range, the points worth drawing and the choice of a time.
+//! What every curve needs: its range, the grid with numbers, the points worth drawing and the
+//! choice of a time.
+use super::{theme::*, widgets::*};
 use eframe::egui::*;
+
+/// Lines of the grid, and the one at zero.
+pub const FAINT: Color32 = rgb(34, 46, 60);
+pub const ZERO: Color32 = rgb(64, 83, 101);
+
+/// Grid lines across a plot and their numbers outside it.
+#[derive(Clone, Copy)]
+pub struct Axes<'a> {
+    pub p: &'a Painter,
+    pub area: Rect,
+    /// Distance from the plot and size of the numbers below it.
+    pub below: (f32, f32),
+    /// Distance from the plot and size of the numbers left of it.
+    pub left: (f32, f32),
+}
+
+impl Axes<'_> {
+    pub fn column(&self, x: f32, shade: Color32, number: String) {
+        let (a, (gap, size)) = (self.area, self.below);
+        line(self.p, pos2(x, a.top()), pos2(x, a.bottom()), shade);
+        let at = pos2(x, a.bottom() + gap);
+        label(self.p, at, Align2::CENTER_CENTER, number, mono(size), DIM);
+    }
+
+    pub fn row(&self, y: f32, shade: Color32, number: String) {
+        let (a, (gap, size)) = (self.area, self.left);
+        line(self.p, pos2(a.left(), y), pos2(a.right(), y), shade);
+        let at = pos2(a.left() - gap, y);
+        label(self.p, at, Align2::RIGHT_CENTER, number, mono(size), DIM);
+    }
+}
+
+/// Height of a value on the screen when `bounds` are the edges of `area`.
+pub fn y_in(area: Rect, (lo, hi): (f64, f64)) -> impl Fn(f64) -> f32 {
+    move |v| area.bottom() - ((v - lo) / (hi - lo)) as f32 * area.height()
+}
+
+/// Round interval giving at most `n` divisions of `span`.
+pub fn tick_step(span: f64, n: f64) -> f64 {
+    let raw = span / n;
+    let unit = 10f64.powf(raw.log10().floor());
+    [1., 2., 5., 10.]
+        .into_iter()
+        .map(|k| k * unit)
+        .find(|&s| s >= raw * 0.999)
+        .unwrap_or(10. * unit)
+}
+
+/// Digits behind the point that tell the multiples of `step` apart.
+pub fn decimals(step: f64) -> usize {
+    (-step.log10().floor()).clamp(0., 6.) as usize
+}
 
 pub fn value(v: f64) -> String {
     if v.abs() >= 1000. {
