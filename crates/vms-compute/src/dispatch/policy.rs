@@ -50,13 +50,13 @@ pub(super) fn pilot_eligible(batch: &Batch) -> bool {
 
 /// Compare doing the entire job directly on CPU with the end-to-end cost of
 /// auto taking the GPU path. Both pilots are discarded. The sequential audit
-/// costs at most four trajectories, estimated from parallel CPU throughput.
+/// costs up to `audited` trajectories, estimated from parallel CPU throughput.
 /// Prefix timing and linear scaling are heuristics, not measured speedups.
-pub(super) fn prefer_gpu(t: &mut Timings, cases: usize, threads: usize) -> bool {
+pub(super) fn prefer_gpu(t: &mut Timings, cases: usize, threads: usize, audited: usize) -> bool {
     let n = t.pilot_cases as f64;
     let factor = cases as f64 / n;
     let direct = t.pilot_cpu_ms * factor;
-    let audit = 4. * t.pilot_cpu_ms * (threads.min(t.pilot_cases) as f64) / n;
+    let audit = audited as f64 * t.pilot_cpu_ms * (threads.min(t.pilot_cases) as f64) / n;
     let automatic =
         t.device_setup_ms + t.pilot_cpu_ms + t.pilot_gpu_ms + t.pilot_gpu_ms * factor + audit;
     t.estimated_cpu_direct_ms = Some(direct);

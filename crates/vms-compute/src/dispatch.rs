@@ -18,7 +18,7 @@ mod report;
 mod tests;
 
 pub use audit::SAMPLED_FULL_GPU_US;
-use audit::{audit, full_audit, require_tolerance, selected};
+use audit::{audit, full_audit, require_tolerance, sampled_rows, selected};
 pub use benchmark::{Benchmark, RefinementWarning, benchmark};
 use cpu::cpu;
 use failure::Result;
@@ -120,9 +120,15 @@ fn pilot(
         .iter()
         .zip(&test)
         .all(|(a, b)| Deviation::between(a, b).within_limits());
+    let audited = sampled_rows(batch);
     let (gpu, reason) = if !agree {
         (false, "pilot_outside_tolerance")
-    } else if !prefer_gpu(&mut report.timings, batch.count(), report.cpu_threads) {
+    } else if !prefer_gpu(
+        &mut report.timings,
+        batch.count(),
+        report.cpu_threads,
+        audited,
+    ) {
         (false, "pilot_no_clear_speedup")
     } else {
         (true, "pilot_within_tolerance_estimated_gpu_advantage")

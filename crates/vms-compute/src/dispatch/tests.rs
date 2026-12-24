@@ -1,5 +1,5 @@
 use super::{
-    audit::{audit, full_audit, require_tolerance, selected},
+    audit::{audit, full_audit, require_tolerance, sampled_rows, selected},
     cpu::cpu,
     policy::{pilot_eligible, pilot_size, prefer_gpu},
     *,
@@ -214,12 +214,12 @@ fn pilot_counts_setup_repeated_work_and_serial_rechecks() {
         ..Default::default()
     };
     assert_eq!(pilot_size(&full(2048, 1000, 1000)), 256);
-    assert!(prefer_gpu(&mut t, 2048, 4));
+    assert!(prefer_gpu(&mut t, 2048, 4, 4));
     assert_eq!(t.estimated_cpu_direct_ms, Some(800.));
     assert_eq!(t.estimated_auto_gpu_ms, Some(666.25));
-    assert!(!prefer_gpu(&mut t, 2048, 8));
+    assert!(!prefer_gpu(&mut t, 2048, 8, 4));
     t.device_setup_ms = 0.;
-    assert!(prefer_gpu(&mut t, 2048, 8));
+    assert!(prefer_gpu(&mut t, 2048, 8, 4));
 }
 
 #[test]
@@ -316,6 +316,40 @@ fn a_wrong_end_state_of_a_quarter_car_is_refused() {
             (Backend::Cpu, None)
         );
     }
+}
+
+#[test]
+fn quarter_cars_with_a_restless_wheel_are_checked() {
+    let mut batch = quarter(100);
+    batch.steps = 3000;
+    let Cases::Quarter(rows) = &mut batch.cases else {
+        unreachable!()
+    };
+    // Four cars swing on while the others have come to rest.
+    let swinging = [12, 37, 38, 71];
+    for row in swinging {
+        rows[row].params.damper_n_s_m = 30.;
+    }
+    let mut go = |_: Progress| Decision::Proceed;
+    let good = cpu(&batch, 100, 2, Phase::Cpu, &mut go).unwrap();
+    for row in swinging {
+        let mut values = good.clone();
+        values[row].final_state[0] += 0.002;
+        let checks = audit(&batch, &values, 2, &mut go).unwrap();
+        assert!(checks.len() <= sampled_rows(&batch));
+        assert!(checks.is_sorted_by(|a, b| a.index < b.index));
+        for always in [0, 50, 99, selected(&values)] {
+            assert!(checks.iter().any(|c| c.index == always), "row {always}");
+        }
+        let err = require_tolerance(&checks).unwrap_err();
+        let case = format!("case {row}: ");
+        assert!(err.message.starts_with(&case), "{}", err.message);
+    }
+    // The rows of a full car stay the four of before.
+    let batch = full(100, 1000, 100);
+    let values = cpu(&batch, 100, 2, Phase::Cpu, &mut go).unwrap();
+    let checks = audit(&batch, &values, 2, &mut go).unwrap();
+    assert!(checks.len() <= 4 && sampled_rows(&batch) == 4);
 }
 
 #[test]
