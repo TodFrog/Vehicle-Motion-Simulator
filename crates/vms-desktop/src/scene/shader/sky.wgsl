@@ -1,8 +1,4 @@
-// Sky with clouds and hills, and the light that comes from it.
-
-const SNOW = vec3(0.77, 0.82, 0.89);
-/// Snow on the surroundings: only where both sides of the road have it.
-fn snowy() -> f32 { return min(g.weather.cover[0].y, g.weather.cover[1].y); }
+// Sky with clouds and hills, and its reflection.
 
 fn sky_color(d: vec3<f32>) -> vec3<f32> {
     let h = max(d.z, 0.0);
@@ -50,14 +46,6 @@ fn reflected(d: vec3<f32>, rough: f32) -> vec3<f32> {
     c = mix(vec3(0.10, 0.135, 0.10), c, smoothstep(line - w, line + w, d.z));
     let road = mix(vec3(0.20, 0.205, 0.21), vec3(0.115, 0.118, 0.122), smoothstep(0.0, 0.7, -d.z));
     return mix(road, c, smoothstep(-w, w, d.z + 0.01));
-}
-
-fn ambient(n: vec3<f32>) -> vec3<f32> {
-    let sky_part = mix(vec3(0.42, 0.46, 0.51), vec3(0.47, 0.57, 0.72), clamp(n.z, 0.0, 1.0));
-    let clear = mix(vec3(0.135, 0.13, 0.12), sky_part, smoothstep(-0.7, 0.75, n.z)) * 0.68;
-    // Clouds spread the light and snow sends it back up.
-    let cloudy = mix(vec3(0.16) + 0.30 * snowy(), vec3(0.62, 0.65, 0.69), smoothstep(-0.7, 0.75, n.z));
-    return mix(clear, cloudy, g.weather.overcast);
 }
 
 struct SkyVarying { @builtin(position) clip: vec4<f32>, @location(0) ndc: vec2<f32> }

@@ -1,4 +1,4 @@
-// Water, snow and ice on the ground.
+// What the weather does to the light, the air and the ground.
 
 /// As in `weather.rs`.
 struct Weather {
@@ -6,8 +6,31 @@ struct Weather {
     rain: f32,
     snowfall: f32,
     time: f32,
-    cover: array<vec4<f32>, 2>,  // left, right: weights of water, snow and ice
+    cover: array<vec4<f32>, 2>,  // left, right: Cover
 }
+
+const SNOW = vec3(0.77, 0.82, 0.89);
+/// Snow on the surroundings: only where both sides of the road have it.
+fn snowy() -> f32 { return min(g.weather.cover[0].y, g.weather.cover[1].y); }
+
+fn ambient(n: vec3<f32>) -> vec3<f32> {
+    let sky_part = mix(vec3(0.42, 0.46, 0.51), vec3(0.47, 0.57, 0.72), clamp(n.z, 0.0, 1.0));
+    let clear = mix(vec3(0.135, 0.13, 0.12), sky_part, smoothstep(-0.7, 0.75, n.z)) * 0.68;
+    // Clouds spread the light and snow sends it back up.
+    let cloudy = mix(vec3(0.16) + 0.30 * snowy(), vec3(0.62, 0.65, 0.69), smoothstep(-0.7, 0.75, n.z));
+    return mix(clear, cloudy, g.weather.overcast);
+}
+
+fn sun() -> vec3<f32> { return vec3(3.7, 3.35, 2.85) * (1.0 - 0.80 * g.weather.overcast); }
+
+fn haze(c: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
+    // Haze lies along the ground, so a map stays clear from high above.
+    let d = length((p - g.eye.xyz) * vec3(1.0, 1.0, select(1.0, 0.15, g.road.w > 0.5)));
+    let far = mix(420.0, 190.0, max(g.weather.rain, g.weather.snowfall));
+    return mix(c, mix(vec3(0.55, 0.66, 0.75), vec3(0.64, 0.68, 0.72), g.weather.overcast), (1.0 - exp(-max(d - 15.0, 0.0) / far)) * 0.75);
+}
+
+// Water, snow and ice on the ground
 
 /// Slope that the road condition adds to the surface. Only the lighting sees it, never a height.
 var<private> tilt: vec2<f32>;

@@ -1,4 +1,4 @@
-// Shadows, the sun, mirrored surroundings and haze.
+// Shadows, and the light that a surface sends to the camera.
 
 fn cascade(p: vec3<f32>, layer: i32, texel: f32, turn: f32) -> f32 {
     let q = g.light[layer] * vec4(p, 1.0);
@@ -26,8 +26,6 @@ fn sunlight(p: vec3<f32>, n: vec3<f32>, pixel: vec2<f32>) -> f32 {
 var<private> dull: f32;
 
 struct Surface { color: vec3<f32>, rough: f32, metal: f32, coat: f32, ao: f32, glow: vec3<f32> }
-
-fn sun() -> vec3<f32> { return vec3(3.7, 3.35, 2.85) * (1.0 - 0.80 * g.weather.overcast); }
 
 fn lobe(n: vec3<f32>, v: vec3<f32>, rough: f32) -> f32 {
     let h = normalize(v + g.sun.xyz);
@@ -63,11 +61,4 @@ fn shade(s: Surface, n: vec3<f32>, v: vec3<f32>, lit: f32) -> vec3<f32> {
 fn finish(c: vec3<f32>) -> vec3<f32> {
     let x = c * 0.92;
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3(0.0), vec3(1.0));
-}
-
-fn haze(c: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
-    // Haze lies along the ground, so a map stays clear from high above.
-    let d = length((p - g.eye.xyz) * vec3(1.0, 1.0, select(1.0, 0.15, g.road.w > 0.5)));
-    let far = mix(420.0, 190.0, max(g.weather.rain, g.weather.snowfall));
-    return mix(c, mix(vec3(0.55, 0.66, 0.75), vec3(0.64, 0.68, 0.72), g.weather.overcast), (1.0 - exp(-max(d - 15.0, 0.0) / far)) * 0.75);
 }
