@@ -17,7 +17,11 @@ mod town;
 use super::*;
 use glam::vec3;
 use vms_runner::full;
-use vms_vehicle::{Track, VehicleKind, catalog::Design};
+use vms_vehicle::{
+    Track, VehicleKind,
+    catalog::Design,
+    wave::{GripChange, Program},
+};
 
 fn scenario(id: &str, kind: VehicleKind) -> Case {
     let one = full::scenarios::find(id).unwrap();
@@ -32,6 +36,21 @@ fn scenario(id: &str, kind: VehicleKind) -> Case {
 
 fn with_mu(mut case: Case, mu: f64) -> Case {
     case.params.mu = mu;
+    case
+}
+
+/// The default case on a road with this share of its friction left and right, and later.
+pub fn case_with_grip(grip: [f64; 2], after: Option<[f64; 2]>) -> Case {
+    let mut case = Case::default();
+    case.input.controls.program = Some(Program {
+        grip,
+        grip_after: after.map(|grip| GripChange {
+            start_s: 0.2,
+            rise_s: 0.2,
+            grip,
+        }),
+        ..Default::default()
+    });
     case
 }
 

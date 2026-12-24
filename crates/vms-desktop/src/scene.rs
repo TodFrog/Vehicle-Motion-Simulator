@@ -12,6 +12,7 @@ mod shader;
 mod surface;
 mod things;
 mod uniforms;
+mod weather;
 
 use crate::vehicle::{Body, Vehicle};
 use camera::{Camera, FARTHEST, FARTHEST_ON_MAP, Framing};
@@ -54,7 +55,7 @@ pub struct Sensor {
 
 /// Names of the road drawn left and right of the vehicle, by the same rule as the picture.
 pub fn surface_names(case: &Case, time_s: f64) -> [&'static str; 2] {
-    surface::covers(case, time_s).map(surface::name)
+    weather::covers(case, time_s).map(weather::name)
 }
 
 struct Gpu {
@@ -329,7 +330,7 @@ impl Scene {
     fn moment(&self, case: &Case, sample: &Sample, v: &Pose, aspect: f32) -> Drawn {
         let mut frame = pose::frame(v, &self.camera, aspect);
         frame.road.w = f32::from(u8::from(self.map.is_some()));
-        let covers = surface::covers(case, sample.time_s);
+        let covers = weather::covers(case, sample.time_s);
         // The sky follows the road only when both sides agree; split friction is a test track.
         let [wet, snow, _] = std::array::from_fn(|k| covers[0][k].min(covers[1][k]));
         let fall = f32::from(u8::from(self.precipitation));
