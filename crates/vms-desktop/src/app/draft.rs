@@ -4,7 +4,7 @@ use super::*;
 use crate::workspace::messages::{issue, lab_issue};
 use vms_runner::full::scenarios::Scenario;
 use vms_vehicle::{
-    Controls, Road,
+    Controls, Input, Params, Road,
     catalog::{self, Design},
 };
 
@@ -13,6 +13,27 @@ const MAP_BESIDE_PAUSED: &str = "잠시 꺼 둔 실험 설정과 별도로 만�
 
 #[cfg(test)]
 mod tests;
+
+/// What the road and the commands of a built-in test are made from.
+fn basis(case: &Case) -> (&Params, f64, u32, u32, u64) {
+    // Every field by name, so that a new one cannot be left out.
+    let Case {
+        params,
+        input:
+            Input {
+                speed_kmh,
+                road: _,
+                controls: _,
+            },
+        step_us,
+        duration_us,
+        seed,
+        case_id: _,
+        method: _,
+        terrain: _,
+    } = case;
+    (params, *speed_kmh, *step_us, *duration_us, *seed)
+}
 
 impl Workbench {
     pub fn active_scenario(&self) -> Option<&'static Scenario> {
@@ -158,22 +179,11 @@ impl Workbench {
     }
 
     pub(super) fn apply_edit(&mut self, old: &Case) {
-        if self.studio.named_error.is_none()
-            && self.draft.params == self.initial.params
-            && self.draft.input.speed_kmh == self.initial.input.speed_kmh
-            && self.draft.duration_us == self.initial.duration_us
-            && self.draft.step_us == self.initial.step_us
-            && self.draft.seed == self.initial.seed
-        {
+        let now = basis(&self.draft);
+        if self.studio.named_error.is_none() && now == basis(&self.initial) {
             return;
         }
-        if self.selected_preset.is_some()
-            && (old.input.speed_kmh != self.draft.input.speed_kmh
-                || old.params != self.draft.params
-                || old.duration_us != self.draft.duration_us
-                || old.step_us != self.draft.step_us
-                || old.seed != self.draft.seed)
-        {
+        if self.selected_preset.is_some() && basis(old) != now {
             // No generator is called with a non-finite speed, invalid geometry or zero step.
             self.rebuild();
         }

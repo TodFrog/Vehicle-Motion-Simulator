@@ -4,7 +4,7 @@ use std::sync::Arc;
 use vms_lab::{experiment::Lab, world::World};
 use vms_runner::full::Case;
 use vms_vehicle::{
-    Controls, Params,
+    Controls, Input, Params,
     catalog::{self, Design},
 };
 
@@ -154,14 +154,31 @@ pub(super) fn relate_runs(a: &Run, b: &Run) -> (Relation, String) {
 }
 
 pub(super) fn relate(a: &Case, b: &Case) -> (Relation, String) {
+    // Every field by name, so that a new one cannot be left out of the comparison.
+    let Case {
+        params,
+        input: Input {
+            speed_kmh,
+            road,
+            controls,
+        },
+        step_us,
+        duration_us,
+        method,
+        terrain,
+        // It only names the test.
+        case_id: _,
+        // Only the road table is made from it.
+        seed: _,
+    } = a;
     let flat = |c: &Case| c.profile().is_none() && c.input.road.height_m == 0.;
     let same_road = (flat(a) && flat(b))
-        || match (&a.terrain, &b.terrain) {
+        || match (terrain, &b.terrain) {
             (Some(x), Some(y)) => Arc::ptr_eq(x, y) || x == y,
-            (None, None) => a.input.road == b.input.road,
+            (None, None) => *road == b.input.road,
             _ => false,
         };
-    let (ca, ga) = commands(&a.input.controls);
+    let (ca, ga) = commands(controls);
     let (cb, gb) = commands(&b.input.controls);
     let mut scenario = Vec::new();
     for (same, name) in [
@@ -174,20 +191,17 @@ pub(super) fn relate(a: &Case, b: &Case) -> (Relation, String) {
         }
     }
     let mut changes = Vec::new();
-    if a.input.speed_kmh != b.input.speed_kmh {
-        changes.push(format!(
-            "속도 {} → {} km/h",
-            a.input.speed_kmh, b.input.speed_kmh
-        ));
+    if *speed_kmh != b.input.speed_kmh {
+        changes.push(format!("속도 {speed_kmh} → {} km/h", b.input.speed_kmh));
     }
-    vehicle_changes(&a.params, &b.params, &mut changes);
-    if a.duration_us != b.duration_us {
+    vehicle_changes(params, &b.params, &mut changes);
+    if *duration_us != b.duration_us {
         changes.push("시험 시간".into());
     }
-    if a.step_us != b.step_us {
+    if *step_us != b.step_us {
         changes.push("계산 간격".into());
     }
-    let solver = a.method != b.method;
+    let solver = *method != b.method;
     if scenario.is_empty() && changes.is_empty() {
         return if solver {
             (

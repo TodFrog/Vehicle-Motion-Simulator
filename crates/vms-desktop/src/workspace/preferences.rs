@@ -13,7 +13,7 @@ use vms_runner::{
     self as runner,
     full::{Case, scenarios::ALL},
 };
-use vms_vehicle::{Method, Params};
+use vms_vehicle::{Input, Method, Params};
 
 /// The settings file has two fields for the pages with open details, in this order. The details of
 /// a page that is in neither are closed at every start.
@@ -25,6 +25,8 @@ pub const TEST_PAGES: [Section; 4] = [
 ];
 pub const EQUIPMENT_PAGES: [Section; 3] = [Section::World, Section::Computer, Section::Wheel];
 
+/// A new field needs `#[serde(default)]`. Without it, every file of an earlier version would be
+/// set aside.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Preferences {
@@ -129,34 +131,51 @@ impl Studio {
         }
         let loaded = (|| {
             let bytes = runner::read_file(&source, vms_lab::session::SESSION_LIMIT).ok()?;
-            let p: Preferences = serde_json::from_slice(&bytes).ok()?;
-            if p.format != 1 || !p.edits.is_known() {
+            // Every field by name, here and in `save`, so that a new one cannot be forgotten.
+            let Preferences {
+                format,
+                scenario,
+                params,
+                speed_kmh,
+                step_us,
+                duration_us,
+                method,
+                seed,
+                edits,
+                config,
+                detail,
+                channels,
+                keep_edits,
+                equipment,
+                auto_preview,
+            } = serde_json::from_slice(&bytes).ok()?;
+            if format != 1 || !edits.is_known() {
                 return None;
             }
-            let i = ALL.iter().position(|s| s.id == p.scenario)?;
+            let i = ALL.iter().position(|s| s.id == scenario)?;
             let mut c = Case {
-                params: p.params,
-                step_us: p.step_us,
-                duration_us: p.duration_us,
-                method: Method::parse(&p.method)?,
-                seed: p.seed,
+                params,
+                step_us,
+                duration_us,
+                method: Method::parse(&method)?,
+                seed,
                 ..Case::default()
             };
-            c.input.speed_kmh = p.speed_kmh;
+            c.input.speed_kmh = speed_kmh;
             // Validate the source before asking a procedural generator to use it.
             c.input.road.height_m = 0.;
             c.validate().ok()?;
-            self.edits = p.edits;
+            self.edits = edits;
             let (_, c) = self.edits.resolve(i, &c).ok()?;
             c.validate().ok()?;
-            self.open.set(TEST_PAGES, p.detail);
-            self.open.set(EQUIPMENT_PAGES, p.equipment.details);
-            self.equipment = p.equipment;
-            self.auto_preview = p.auto_preview;
-            self.channels = p.channels;
-            self.keep_edits = p.keep_edits.unwrap_or(true);
+            self.open.set(TEST_PAGES, detail);
+            self.open.set(EQUIPMENT_PAGES, equipment.details);
+            self.equipment = equipment;
+            self.auto_preview = auto_preview;
+            self.channels = channels;
+            self.keep_edits = keep_edits.unwrap_or(true);
             self.last_custom = Some(i);
-            Some((c, i, p.config))
+            Some((c, i, config))
         })();
         if loaded.is_none() && path == source {
             self.discard_invalid();
@@ -173,15 +192,32 @@ impl Studio {
         let Some(path) = &self.path else {
             return Ok(());
         };
+        let &Case {
+            params,
+            input:
+                Input {
+                    speed_kmh,
+                    // The edited ones are in `edits`, by test.
+                    road: _,
+                    controls: _,
+                },
+            step_us,
+            duration_us,
+            seed,
+            method,
+            // Both come from the test.
+            case_id: _,
+            terrain: _,
+        } = draft;
         let data = Preferences {
             format: 1,
             scenario: ALL[i].id.into(),
-            params: draft.params,
-            speed_kmh: draft.input.speed_kmh,
-            step_us: draft.step_us,
-            duration_us: draft.duration_us,
-            method: draft.method.id().into(),
-            seed: draft.seed,
+            params,
+            speed_kmh,
+            step_us,
+            duration_us,
+            method: method.id().into(),
+            seed,
             edits: self.edits.clone(),
             config: config.clone(),
             detail: self.open.get(TEST_PAGES),
