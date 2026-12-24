@@ -22,6 +22,10 @@ pub struct Terrain {
     pub(crate) sha256: String,
 }
 
+/// Every number is finite, see `Profile`. With `Eq`, two `Arc`s of the same road are equal without
+/// a look at its table, which the desktop compares several times per frame.
+impl Eq for Terrain {}
+
 /// A valid flat placeholder in the legacy, fixed-size Input packet. The
 /// kernel always gives a supplied profile precedence over the built-in bump.
 pub(crate) fn no_bump() -> Road {
