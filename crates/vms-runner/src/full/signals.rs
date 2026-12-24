@@ -5,6 +5,8 @@
 use super::models::Model;
 use std::io::{self, Write};
 use std::ops::Range;
+use std::panic::resume_unwind;
+use std::thread;
 use vms_vehicle::{Observations, State};
 
 const WIDTH: usize = 80;
@@ -123,21 +125,51 @@ impl Sample {
     }
 }
 
+/// Rows that a thread encodes at once, about 1.5 MB of text.
+const BLOCK: usize = 1024;
+
 /// Writes the signals that this model records, one row per sample below their
 /// names, and returns the writer.
-pub fn write_signals<W: Write>(writer: W, model: &Model, samples: &[Sample]) -> io::Result<W> {
-    let mut csv = csv::WriterBuilder::new()
-        .has_headers(false)
-        .from_writer(writer);
+pub fn write_signals<W: Write>(mut writer: W, model: &Model, samples: &[Sample]) -> io::Result<W> {
     let names = model.columns();
-    csv.write_record(&names)?;
+    let mut header = csv_writer();
+    header.write_record(&names)?;
+    writer.write_all(&text(header)?)?;
+    let width = names.len();
+    // Most of the time of a long run goes into the text of these numbers.
+    let threads = thread::available_parallelism().map_or(1, usize::from);
+    for samples in samples.chunks(BLOCK * threads) {
+        thread::scope(|scope| {
+            let encode = |rows| scope.spawn(move || encode(rows, width));
+            let blocks: Vec<_> = samples.chunks(BLOCK).map(encode).collect();
+            for block in blocks {
+                writer.write_all(&block.join().unwrap_or_else(|e| resume_unwind(e))?)?;
+            }
+            Ok::<_, io::Error>(())
+        })?;
+    }
+    Ok(writer)
+}
+
+fn encode(samples: &[Sample], width: usize) -> io::Result<Vec<u8>> {
+    let mut csv = csv_writer();
     for sample in samples {
         let row = sample.row();
         if !row.iter().all(|x| x.is_finite()) {
             return Err(io::Error::other("nonfinite output sample"));
         }
-        csv.serialize(&row[..names.len()])?;
+        csv.serialize(&row[..width])?;
     }
+    text(csv)
+}
+
+fn csv_writer() -> csv::Writer<Vec<u8>> {
+    csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(Vec::new())
+}
+
+fn text(csv: csv::Writer<Vec<u8>>) -> io::Result<Vec<u8>> {
     csv.into_inner().map_err(|e| e.into_error())
 }
 
