@@ -95,6 +95,14 @@ impl Solid {
             self.centre[2] + p[2],
         ]
     }
+    /// False only when the line along `ray` misses the box, because it misses a
+    /// slightly larger sphere around it. Much cheaper than `entry`.
+    fn is_near(&self, origin: V3, ray: V3) -> bool {
+        let centre = sub(self.centre, origin);
+        let radius_squared = 1.01 * dot(self.half, self.half);
+        let along = dot(centre, ray);
+        (dot(centre, centre) - radius_squared) * dot(ray, ray) <= along * along
+    }
     /// Entry parameter of `origin + s * ray` for `s >= 0`.
     fn entry(&self, origin: V3, ray: V3) -> Option<f64> {
         let (o, d) = (self.point_in(origin), self.rotate_in(ray));
@@ -111,6 +119,10 @@ impl Solid {
             far = far.min(a.max(b));
         }
         (near <= far).then_some(near)
+    }
+    /// Whether the box is in front of the point `origin + ray`.
+    fn hides(&self, origin: V3, ray: V3) -> bool {
+        self.is_near(origin, ray) && self.entry(origin, ray).is_some_and(|at| at < 1. - 1e-9)
     }
 }
 
@@ -190,9 +202,7 @@ impl Mount {
                     return false;
                 }
                 let hidden = solids.iter().enumerate().any(|(other, s)| {
-                    other != target
-                        && s.as_ref()
-                            .is_some_and(|s| s.entry(origin, ray).is_some_and(|at| at < 1. - 1e-9))
+                    other != target && s.as_ref().is_some_and(|s| s.hides(origin, ray))
                 });
                 if !hidden && best.is_none_or(|(least, _)| range < least) {
                     best = Some((range, ray));
@@ -298,5 +308,47 @@ impl Draw {
                 .range_rate_mps
                 .map(|x| x + noise.range_rate_mps * self.normal(3)),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quick_test_never_drops_a_box_on_the_line() {
+        let (mut draws, mut hits, mut dropped) = (0, 0, 0);
+        let mut between = |low: f64, high: f64| {
+            draws += 1;
+            low + (high - low) * (mix(draws) >> 11) as f64 / (1_u64 << 53) as f64
+        };
+        for _ in 0..20_000 {
+            let mut place = |reach: f64| [between(-reach, reach), between(-reach, reach)];
+            let ([x_m, y_m], [x, y], [u, v]) = (place(400.), place(20.), place(1.));
+            let pose = Pose {
+                x_m,
+                y_m,
+                yaw_rad: between(-4., 4.),
+                ..Pose::default()
+            };
+            let size = [0.; 3].map(|_| between(0.05_f64.ln(), 30_f64.ln()).exp());
+            let (solid, origin) = (Solid::new(size, &pose), [x, y, between(0.1, 3.)]);
+            // Through the box, along its corners and edges, and past it.
+            let w = between(-1., 1.);
+            for k in [0.5, 1. - 1e-12, 1., 1. + 1e-12, 1.5, 20.] {
+                for part in [[u, v, w], [u.signum(), v.signum(), w.signum()], [u, 1., 1.]] {
+                    let aim: V3 = std::array::from_fn(|i| k * part[i] * solid.half[i]);
+                    let ray = sub(solid.point_out(aim), origin);
+                    let (near, hit) = (solid.is_near(origin, ray), solid.entry(origin, ray));
+                    assert!(
+                        near || hit.is_none(),
+                        "{size:?} {pose:?} {origin:?} {ray:?}"
+                    );
+                    hits += u32::from(hit.is_some());
+                    dropped += u32::from(!near);
+                }
+            }
+        }
+        assert!(hits > 100_000 && dropped > 50_000, "{hits} {dropped}");
     }
 }
