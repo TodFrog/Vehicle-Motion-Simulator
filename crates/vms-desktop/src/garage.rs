@@ -3,7 +3,9 @@
 //! Saved vehicles come from the user, stay in one local folder and are sent nowhere. The only
 //! built-in entry is a recommended vehicle made of published figures. It has no photo or logo and
 //! takes no place in the garage.
+mod base64;
 mod image;
+mod record;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -21,8 +23,9 @@ use crate::{
     work::dialogs,
 };
 use eframe::egui::*;
+use record::{NAME_LIMIT, NOTE_LIMIT, Source, Vehicle};
 use std::path::{Path, PathBuf};
-use store::{MOST, NAME_LIMIT, NOTE_LIMIT, Saved, Source, Vehicle};
+use store::{MOST, Saved};
 use vms_vehicle::{Params, VehicleKind};
 
 const RECOMMENDED_TRIM: &str = "롱레인지 2WD 19인치, 84 kWh, 후륜, 공차 2,015 kg";
@@ -124,7 +127,7 @@ impl Item {
 }
 
 fn in_use(name: &str, params: &Params, label: Option<&str>, current: &Params) -> bool {
-    label.is_some_and(|label| store::same_name(label, name))
+    label.is_some_and(|label| record::same_name(label, name))
         && Params {
             mu: current.mu,
             ..*params
@@ -138,7 +141,7 @@ fn count(items: &Option<Vec<Item>>, kind: VehicleKind) -> usize {
 fn named<'a>(items: &'a mut Option<Vec<Item>>, p: &Params, label: &str) -> Option<&'a mut Item> {
     items.iter_mut().flatten().find(|i| {
         let v = &i.saved.vehicle;
-        store::same_name(&v.name, label) && same_body(&v.params, p)
+        record::same_name(&v.name, label) && same_body(&v.params, p)
     })
 }
 
@@ -382,7 +385,7 @@ impl Garage {
                 let Page::Form(form) = &self.page else {
                     return None;
                 };
-                match store::name(&form.vehicle.name) {
+                match record::name(&form.vehicle.name) {
                     Ok(name) => return self.choose(self.current, name),
                     Err(e) => self.error = Some(e),
                 }
@@ -420,7 +423,7 @@ impl Garage {
             mu: self.current.mu,
             ..params
         };
-        if let Err(e) = store::check_params(&params) {
+        if let Err(e) = record::check_params(&params) {
             self.error = Some(e);
             return None;
         }
@@ -455,7 +458,7 @@ impl Garage {
         };
         let mut vehicle = form.vehicle.clone();
         let Some(id) = &form.id else {
-            return match store::name(&vehicle.name)
+            return match record::name(&vehicle.name)
                 .and_then(|name| store::add(root, vehicle).map(|_| name))
             {
                 Ok(name) => {

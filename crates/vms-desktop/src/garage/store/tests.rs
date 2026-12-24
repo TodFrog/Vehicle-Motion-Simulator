@@ -1,5 +1,6 @@
 use super::*;
-use vms_vehicle::{Aero, VehicleKind, catalog::Design};
+use crate::garage::record::{Source, name};
+use vms_vehicle::{Aero, Params, catalog::Design};
 
 /// The vehicles of `testkit::saved`.
 pub fn write_examples(root: &Path) {
@@ -330,22 +331,5 @@ fn full_garage_cost() {
         let (vehicle, _) = load(root, &listing.saved[9]).unwrap();
         assert!(image::stored(&vehicle.photo.unwrap()).is_ok());
         println!("list {listed:?}, one photo {:?}", start.elapsed());
-    }
-}
-
-#[test]
-fn base64_matches_known_values() {
-    for (bytes, text) in [
-        ("", ""),
-        ("f", "Zg=="),
-        ("fo", "Zm8="),
-        ("foo", "Zm9v"),
-        ("foobar", "Zm9vYmFy"),
-    ] {
-        assert_eq!(to_base64(bytes.as_bytes()), text);
-        assert_eq!(from_base64(text).unwrap(), bytes.as_bytes());
-    }
-    for bad in ["Zg", "Z===", "Zg=a", "Z g=", "===="] {
-        assert!(from_base64(bad).is_none(), "{bad}");
     }
 }
