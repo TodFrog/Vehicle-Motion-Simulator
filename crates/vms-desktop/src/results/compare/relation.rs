@@ -1,5 +1,5 @@
 //! What two runs have in common, and in words what was changed between them.
-use crate::{ui::names, work::Run};
+use crate::{ui::names, vehicle::Vehicle, work::Run};
 use std::sync::Arc;
 use vms_lab::{experiment::Lab, world::World};
 use vms_runner::full::Case;
@@ -20,16 +20,20 @@ fn method(c: &Case) -> &'static str {
     names::method_in_comparison(c.method)
 }
 
-fn kind(p: &Params) -> &'static str {
-    p.design.map_or(names::NO_BODY_IN_COMPARISON, |d| {
-        names::body_in_comparison(d.kind)
-    })
+fn vehicle(p: &Params) -> &'static str {
+    match p.design {
+        None => names::NO_BODY_IN_COMPARISON,
+        Some(Design {
+            variant: Some(car), ..
+        }) => Vehicle::reference(car).name,
+        Some(d) => names::body_in_comparison(d.kind),
+    }
 }
 
 pub(super) fn summary(c: &Case) -> String {
     format!(
         "{}, {} km/h, {}",
-        kind(&c.params),
+        vehicle(&c.params),
         c.input.speed_kmh,
         method(c)
     )
@@ -40,7 +44,7 @@ pub(super) fn brief(c: &Case, other: &Case) -> String {
     if c.method != other.method {
         method(c).into()
     } else {
-        format!("{}, {} km/h", kind(&c.params), c.input.speed_kmh)
+        format!("{}, {} km/h", vehicle(&c.params), c.input.speed_kmh)
     }
 }
 

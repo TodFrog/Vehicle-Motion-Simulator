@@ -22,6 +22,18 @@ pub fn write_examples(root: &Path) {
     }
 }
 
+/// One vehicle without a photo.
+pub fn write_vehicle(root: &Path, name: &str, params: Params) {
+    let vehicle = Vehicle {
+        name: name.into(),
+        source: Source::Synthetic,
+        note: String::new(),
+        params,
+        photo: None,
+    };
+    add(root, vehicle).unwrap();
+}
+
 fn car(name: &str) -> Vehicle {
     let mut params = Design::standard(VehicleKind::Suv).params();
     params.aero = Some(Aero {

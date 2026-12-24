@@ -206,15 +206,19 @@ impl Workbench {
             );
         }
         let left = r.left() + width + 7.;
-        let text = params
-            .design
-            .map_or(names::NO_BODY, |d| names::body(d.kind));
+        let car = match params.design {
+            Some(_) => Vehicle::for_params(params).name,
+            None => names::NO_BODY,
+        };
+        // A long name gets smaller letters. Without its end it could be another car.
+        let wide = p.layout_no_wrap(car.into(), bold(15.5), WHITE).size().x;
+        let fit = (15.5 * (r.right() - 6. - left) / wide).min(15.5);
         label(
             &p,
             pos2(left, r.top() + 22.),
             Align2::LEFT_CENTER,
-            text,
-            bold(15.5),
+            car,
+            bold((2. * fit).floor() * 0.5),
             WHITE,
         );
         label(
@@ -240,10 +244,8 @@ impl Workbench {
         if response.on_hover_text(choices()).clicked() {
             self.choices.panel = Some(Panel::Vehicles);
         }
-        if let Some(name) = self.setup().vehicle_label.as_deref().or_else(|| {
-            let variant = params.design.and_then(|d| d.variant)?;
-            Some(Vehicle::reference(variant).name)
-        }) {
+        let own = self.setup().vehicle_label.as_deref();
+        if let Some(name) = own.filter(|name| *name != car) {
             ui.label(RichText::new(name).font(bold(14.)).color(MINT));
         }
     }

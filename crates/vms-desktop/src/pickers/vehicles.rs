@@ -144,9 +144,7 @@ impl Workbench {
             if let Some(prev) = old
                 && self.choices.keep_edits
             {
-                let base = prev
-                    .variant
-                    .map_or(Design::standard(prev.kind), Design::reference);
+                let base = prev.as_listed();
                 if prev.ride != base.ride {
                     next.ride = prev.ride;
                 }

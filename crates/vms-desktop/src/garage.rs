@@ -14,7 +14,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub use store::tests::write_examples;
+pub use store::tests::{write_examples, write_vehicle};
 
 use crate::{
     ui::{icons::*, names, theme::*, widgets::*},

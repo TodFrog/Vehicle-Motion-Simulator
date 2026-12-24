@@ -119,6 +119,11 @@ fn the_recommended_vehicle_is_used_without_taking_a_place() {
         assert!(p.aero.is_some() && !g.is_open());
         assert!(in_use(&name, &g.recommended, Some(&name), &p));
         assert!(g.photo(&ctx, &p, &name).is_none());
+        // A test from the command line has the car without a name.
+        for (params, used) in [(p, true), (now, false)] {
+            g.open(&params, None);
+            assert_eq!(sees(&mut g, &ctx, "사용 중"), used);
+        }
         g.open(&p, Some(&name));
         assert_eq!(
             (g.kind, count(&g.items, VehicleKind::Suv)),

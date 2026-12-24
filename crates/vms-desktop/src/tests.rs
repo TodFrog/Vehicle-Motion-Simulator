@@ -6,6 +6,7 @@ use crate::testkit::App;
 mod batch;
 mod form_cost;
 mod interaction;
+mod restored_vehicle;
 mod saved_files;
 
 fn preview() -> App {

@@ -1,7 +1,7 @@
 //! What can be put back to its first state.
 use crate::{app::Workbench, ui::form::*, work::SweepConfig};
 use eframe::egui::*;
-use vms_vehicle::{Method, catalog::Design};
+use vms_vehicle::Method;
 
 impl Workbench {
     pub(super) fn reset_menu(&mut self, ui: &mut Ui, ctx: &Context) {
@@ -53,7 +53,7 @@ impl Workbench {
                 true,
             )
         {
-            self.choose_design(Design::standard(d.kind), false);
+            self.choose_design(d.as_listed(), false);
             apply = true;
         }
         if action(

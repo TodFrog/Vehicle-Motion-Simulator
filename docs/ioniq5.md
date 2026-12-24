@@ -36,3 +36,11 @@ The [Hyundai technical guide, tire table](https://dmassets.hyundai.com/is/conten
 ```
 
 The [example case](../examples/full/ioniq5.json) records the expanded parameters. The case identifier is `full-car-14@1.4.0` with `vehicle.design.variant = "ioniq5-kr-lr-rwd-19-v1"`. The reference uses longitudinal drag by default. Add `--aero off` to create a matching no-drag control or use `--aero on` to override drag inputs. Gasoline, diesel, hybrid or a different driven axle require choosing a generic vehicle. Older generic cases retain their original behavior.
+
+## Open a saved test
+
+`vehicle.design.variant` makes a saved test an IONIQ 5. Every way to open it reads this field: the list of runs, **열기**, `--run-id`, `--case`, the garage and the settings of the last session. The test then has the name, the 3D body, the side view and the vehicle values that were saved, including your own changes of mass, tires, suspension or equipment.
+
+The name you gave a vehicle and its numbers do not decide. An SUV with the same numbers and without `variant` stays an SUV. Another energy source or driven axle turns the IONIQ 5 into an SUV, because the reference covers only the electric rear-drive car.
+
+**현재 차종의 기본 제원과 구성으로 복원** returns an IONIQ 5 to the values on this page.

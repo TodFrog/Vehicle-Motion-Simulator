@@ -6,6 +6,7 @@ pub mod dump;
 pub mod gpu;
 pub mod saved;
 mod screens;
+pub use saved::{VERSIONS, copied};
 
 use crate::{
     app::Workbench,

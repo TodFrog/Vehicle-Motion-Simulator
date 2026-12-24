@@ -43,12 +43,9 @@ impl Garage {
     fn recommendation(&self, ui: &mut Ui, act: &mut Option<Act>) {
         let name = drawn_name(&self.recommended);
         let r = ui.allocate_space(vec2(ui.available_width(), 74.)).1;
-        let used = in_use(
-            name,
-            &self.recommended,
-            self.label.as_deref(),
-            &self.current,
-        );
+        // A test that was made on the command line has this car without a name.
+        let label = self.label.as_deref().unwrap_or(name);
+        let used = in_use(name, &self.recommended, Some(label), &self.current);
         ui.painter().rect_filled(r, 6., RAISED);
         outline(ui.painter(), r, if used { MINT } else { BORDER });
         let art = rect(r.left() + 7., r.top() + 7., 120., 60.);

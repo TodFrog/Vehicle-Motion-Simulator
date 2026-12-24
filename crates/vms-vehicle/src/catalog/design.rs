@@ -78,6 +78,14 @@ impl Design {
         Self::reference(Variant::Ioniq5)
     }
 
+    /// The same vehicle as the catalog lists it, without a change of its equipment.
+    pub const fn as_listed(&self) -> Self {
+        match self.variant {
+            None => Self::standard(self.kind),
+            Some(variant) => Self::reference(variant),
+        }
+    }
+
     /// Every vehicle with its name on a command line: the classes, then the reference cars.
     pub fn named() -> impl Iterator<Item = (&'static str, Self)> {
         let classes = VehicleKind::ALL.map(|kind| (kind.id(), Self::standard(kind)));

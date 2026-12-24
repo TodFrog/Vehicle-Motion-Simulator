@@ -58,6 +58,23 @@ fn design_choices_are_named_without_counting_their_values() {
     let text = relate(&a, &b).1;
     assert!(text.ends_with("바꾼 항목: 승차감"), "{text}");
 }
+#[test]
+fn a_reference_car_is_not_called_by_its_class() {
+    let mut design = Design::ioniq5();
+    let mut car = case(1);
+    car.params = design.params();
+    car.params.sprung_mass_kg += 120.;
+    let mut suv = case(1);
+    design.variant = None;
+    suv.params = Params {
+        design: Some(design),
+        ..car.params
+    };
+    for (case, name) in [(&car, "Hyundai IONIQ 5"), (&suv, "SUV")] {
+        assert!(summary(case).starts_with(&format!("{name}, ")));
+        assert!(brief(case, &suv).starts_with(&format!("{name}, ")));
+    }
+}
 type Change<T> = fn(&mut T);
 /// Two runs whose experiments differ by one change.
 fn related(change: Change<Lab>) -> (Relation, String) {
