@@ -303,13 +303,7 @@ fn full_garage_cost() {
         })
         .collect();
     let mut photo = Vec::new();
-    let mut encoder = png::Encoder::new(&mut photo, 512, 256);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder
-        .write_header()
-        .unwrap()
-        .write_image_data(&noise)
-        .unwrap();
+    crate::png_file::write(&mut photo, [512, 256], &noise).unwrap();
     let photo = image::import(&photo).unwrap();
     println!("photo {} KB", photo.len() / 1024);
     for (i, kind) in VehicleKind::ALL.into_iter().enumerate() {

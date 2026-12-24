@@ -1,8 +1,8 @@
 //! One picture of the own viewport for `--capture`, after the calculation and a few quiet frames.
-use crate::{app::Workbench, args::Args, results::Tab};
+use crate::{app::Workbench, args::Args, png_file, results::Tab};
 use eframe::egui::{ColorImage, Context, Event, ViewportCommand};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -66,31 +66,18 @@ impl Capture {
                 _ => None,
             })
         })?;
-        Some(encode_png(&self.path, &image).map_err(|e| e.to_string()))
+        Some(save(&self.path, &image))
     }
 }
 
-fn encode_png(
-    path: &std::path::Path,
-    image: &ColorImage,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let file = std::fs::File::create_new(path)?;
-    let mut encoder = png::Encoder::new(
-        std::io::BufWriter::new(file),
-        image.width() as u32,
-        image.height() as u32,
-    );
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header()?;
+fn save(path: &Path, image: &ColorImage) -> Result<(), String> {
+    let size = [image.width() as u32, image.height() as u32];
     let rgba: Vec<u8> = image
         .pixels
         .iter()
         .flat_map(|x| x.to_srgba_unmultiplied())
         .collect();
-    writer.write_image_data(&rgba)?;
-    writer.finish()?;
-    Ok(())
+    png_file::create(path, size, &rgba).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

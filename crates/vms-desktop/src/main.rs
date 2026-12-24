@@ -11,6 +11,7 @@ mod movie;
 mod native;
 mod pages;
 mod pickers;
+mod png_file;
 mod results;
 mod scene;
 mod stage;

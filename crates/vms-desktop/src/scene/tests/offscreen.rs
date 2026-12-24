@@ -69,16 +69,10 @@ pub fn picture(
 }
 
 /// Writes a new file.
-pub fn save(path: &std::path::Path, [w, h]: [u32; 2], pixels: &[u8]) {
+pub fn save(path: &std::path::Path, size: [u32; 2], pixels: &[u8]) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let file = std::fs::File::create_new(path);
-    let file = file.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let file = std::io::BufWriter::new(file);
-    let mut png = png::Encoder::new(file, w, h);
-    png.set_color(png::ColorType::Rgba);
-    png.set_depth(png::BitDepth::Eight);
-    let mut out = png.write_header().unwrap();
-    out.write_image_data(pixels).unwrap();
+    crate::png_file::create(path, size, pixels)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }
 
 /// Size and pixels of a file made by `save`.
