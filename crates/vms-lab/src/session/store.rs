@@ -16,7 +16,7 @@ use vms_runner::{APP_VERSION, check_new, digest, write_new};
 mod artifact;
 mod load;
 use artifact::Artifact;
-pub use load::{case_id, finished, load_run};
+pub use load::{case_id, finished, load_run, read_signals};
 
 const MIB: u64 = 1024 * 1024;
 
