@@ -55,7 +55,7 @@ impl Workbench {
             let box_r = rect(r.left(), a.center().y - 28., name_width, 29.);
             let mut child =
                 ui.new_child(UiBuilder::new().id_salt(("channel", row)).max_rect(box_r));
-            let selected = &mut self.studio.channels[row];
+            let selected = &mut self.choices.channels[row];
             let signal = selected.unwrap_or(recommended).row();
             ComboBox::from_id_salt(("y-axis", row))
                 .width(name_width - 3.)

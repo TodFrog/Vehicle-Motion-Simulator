@@ -118,7 +118,7 @@ impl Workbench {
         }
         if old.is_some() {
             ui.checkbox(
-                &mut self.studio.keep_edits,
+                &mut self.choices.keep_edits,
                 if edited > 0 {
                     format!("변경한 승차감과 구동 방식, 현가 형식, 직접 입력한 값 {edited}개 유지")
                 } else {
@@ -127,7 +127,7 @@ impl Workbench {
             );
             note(
                 ui,
-                if edited > 0 && self.studio.keep_edits {
+                if edited > 0 && self.choices.keep_edits {
                     "직접 입력한 값은 새 차의 기본 제원보다 우선합니다. 관성과 현가가 새 질량에 맞는지 확인하세요."
                 } else {
                     "위 수치는 각 차종의 기본 구성입니다. 노면 상태와 시험 조건은 유지됩니다."
@@ -142,7 +142,7 @@ impl Workbench {
         if let Some(kind) = selected {
             let mut next = Design::standard(kind);
             if let Some(prev) = old
-                && self.studio.keep_edits
+                && self.choices.keep_edits
             {
                 let base = prev
                     .variant
@@ -162,7 +162,7 @@ impl Workbench {
                     }
                 }
             }
-            self.choose_design(next, self.studio.keep_edits);
+            self.choose_design(next, self.choices.keep_edits);
         }
     }
 }

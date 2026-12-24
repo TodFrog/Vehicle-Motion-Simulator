@@ -107,7 +107,7 @@ impl Timing {
                 self.n
             ));
         }
-        let expanded = work.studio.open[work.section];
+        let expanded = work.choices.open[work.section];
         let action = if self.n < WARM {
             "warmup"
         } else {

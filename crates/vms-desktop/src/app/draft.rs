@@ -47,7 +47,7 @@ impl Workbench {
     }
 
     pub(super) fn remember_scenario(&mut self) {
-        self.studio
+        self.choices
             .edits
             .remember(self.selected_preset, &self.draft, &self.initial);
     }
@@ -57,16 +57,16 @@ impl Workbench {
             return;
         }
         self.remember_scenario();
-        match self.studio.edits.resolve(index, &self.draft) {
+        match self.choices.edits.resolve(index, &self.draft) {
             Ok((initial, next)) => {
                 self.initial = initial;
                 self.draft = next;
                 self.selected_preset = Some(index);
                 if !QUICK.contains(&PRESETS[index].id) {
-                    self.studio.last_custom = Some(index);
+                    self.choices.last_custom = Some(index);
                 }
-                self.studio.panel = None;
-                self.studio.named_error = None;
+                self.choices.panel = None;
+                self.choices.named_error = None;
                 self.playing = false;
                 self.error = None;
                 self.time = 0.;
@@ -117,7 +117,7 @@ impl Workbench {
         } else {
             self.replace_setup(setup);
         }
-        self.studio.named_error = None;
+        self.choices.named_error = None;
         self.initial = initial;
         self.draft = new;
         self.selected_preset = preset_id;
@@ -161,10 +161,10 @@ impl Workbench {
 
     /// The first test with nothing kept from the edits. Saved files and earlier runs stay.
     pub(crate) fn start_over(&mut self, ctx: &Context) {
-        self.studio.reset_edits();
+        self.choices.reset_edits();
         self.replace_setup(Default::default());
         self.selected_preset = None;
-        self.studio.panel = None;
+        self.choices.panel = None;
         self.draft = scenario_edits::base();
         self.config = SweepConfig::default();
         self.section = Section::Experiment;
@@ -174,7 +174,7 @@ impl Workbench {
 
     pub fn edited(&mut self) {
         self.playing = false;
-        if self.equipment.dirty || self.run.case != self.draft || self.studio.named_error.is_some()
+        if self.equipment.dirty || self.run.case != self.draft || self.choices.named_error.is_some()
         {
             self.detach_trace();
         }
@@ -186,7 +186,7 @@ impl Workbench {
 
     pub(super) fn apply_edit(&mut self, old: &Case) {
         let now = basis(&self.draft);
-        if self.studio.named_error.is_none() && now == basis(&self.initial) {
+        if self.choices.named_error.is_none() && now == basis(&self.initial) {
             return;
         }
         if self.selected_preset.is_some() && basis(old) != now {
@@ -215,13 +215,13 @@ impl Workbench {
         if vms_vehicle::validate(&self.draft.params, &neutral, self.draft.step_us).is_err() {
             return;
         }
-        match self.studio.edits.resolve(i, &self.draft) {
+        match self.choices.edits.resolve(i, &self.draft) {
             Ok((initial, next)) => {
                 self.initial = initial;
                 self.draft = next;
-                self.studio.named_error = None;
+                self.choices.named_error = None;
             }
-            Err(e) => self.studio.named_error = Some(e.to_string()),
+            Err(e) => self.choices.named_error = Some(e.to_string()),
         }
     }
 
@@ -265,7 +265,7 @@ impl Workbench {
             ui,
             &self.draft,
             &mut Arc::make_mut(&mut self.setup).lab.world,
-            self.studio.open[Section::World],
+            self.choices.open[Section::World],
         );
         if panel.changed {
             self.setup_changed();
@@ -316,7 +316,7 @@ impl Workbench {
             self.clear_vehicle_name();
         }
         self.draft.params = params;
-        self.studio.panel = None;
+        self.choices.panel = None;
         self.rebuild();
         self.edited();
     }
@@ -337,7 +337,7 @@ impl Workbench {
             self.fail(format!("{}\n{}", lab_issue(&e), e));
             return;
         }
-        self.studio.panel = None;
+        self.choices.panel = None;
         self.draft = next;
         self.rebuild();
         self.change_setup(|setup| setup.vehicle_label = Some(name));
@@ -392,7 +392,7 @@ impl Workbench {
             }
             self.config = search.config.clone();
             if self.run.case != case || self.draft != case {
-                self.set_draft(ctx, case, self.studio.search_preset);
+                self.set_draft(ctx, case, self.choices.search_preset);
             }
             self.section = Section::Batch;
             self.tab = Tab::Batch;

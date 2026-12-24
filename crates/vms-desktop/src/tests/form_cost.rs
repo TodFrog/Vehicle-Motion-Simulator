@@ -186,12 +186,12 @@ fn opening_scrolling_and_closing_keep_every_bit() {
                 let mut form = simple(scenario, section, width, 700.);
                 let before = json(&form.work.draft);
                 form.click(pos2(width - 89., 24.));
-                assert!(form.work.studio.open[section], "{name}");
+                assert!(form.work.choices.open[section], "{name}");
                 for y in [-400.; 12].into_iter().chain([400.; 12]) {
                     form.wheel(y);
                 }
                 form.click(pos2(width - 89., 24.));
-                assert!(!form.work.studio.open[section], "{name}");
+                assert!(!form.work.choices.open[section], "{name}");
                 form.settle();
                 assert_eq!(json(&form.work.draft), before, "{scenario} {name} {width}");
             }

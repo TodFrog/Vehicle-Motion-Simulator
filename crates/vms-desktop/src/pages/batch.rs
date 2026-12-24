@@ -106,7 +106,7 @@ impl Workbench {
             &Budget::ALL.map(|b| (b, names::budget(b))),
             &mut s.options.budget,
         );
-        if details(ui, &mut self.studio.open[Section::Batch]) {
+        if details(ui, &mut self.choices.open[Section::Batch]) {
             for (i, name, vals, unit, step, dec) in [
                 (0, "진입 속도", &mut s.speed, "km/h", 0.5, 1),
                 if nonlinear {

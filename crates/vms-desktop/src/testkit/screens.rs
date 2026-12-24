@@ -60,13 +60,13 @@ const SETUPS: [Setup; 13] = [
     Setup {
         name: "lane",
         argv: &["--preview", "--scenario", "lane-double"],
-        prepare: |app| app.work.studio.last_custom = None,
+        prepare: |app| app.work.choices.last_custom = None,
         ..PLAIN
     },
     Setup {
         name: "rough",
         argv: &["--preview", "--scenario", "rough-broken"],
-        prepare: |app| app.work.studio.profile_plot = true,
+        prepare: |app| app.work.choices.profile_plot = true,
         ..PLAIN
     },
     Setup {
@@ -249,8 +249,8 @@ impl App {
             }
         });
         let work = &mut self.work;
-        work.studio.panel = None;
-        work.studio.open = Default::default();
+        work.choices.panel = None;
+        work.choices.open = Default::default();
         work.section = Section::Experiment;
         work.tab = Tab::Signals;
         work.movie.expanded = false;
@@ -307,7 +307,7 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     }
     for (panel, name) in PICKERS {
         app.clear();
-        app.work.studio.panel = Some(panel);
+        app.work.choices.panel = Some(panel);
         add(&mut app, &format!("pick-{name}"));
     }
     app.clear();

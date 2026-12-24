@@ -123,12 +123,14 @@ fn write(dir: &Path) {
     work.select_scenario(&ctx, 3);
     work.draft.input.controls.front_steer_deg = 1.75;
     work.draft.duration_us = 4_000_000;
-    work.studio.open.set(TEST_PAGES, [true, false, false, true]);
-    work.studio.channels = [Some(Signal::RollRate), None];
-    work.studio.keep_edits = false;
+    work.choices
+        .open
+        .set(TEST_PAGES, [true, false, false, true]);
+    work.choices.channels = [Some(Signal::RollRate), None];
+    work.choices.keep_edits = false;
     work.config.samples = [4, 6];
     work.config.scale = [0.6, 1.1];
-    work.studio.open.set(EQUIPMENT_PAGES, [true, false, true]);
+    work.choices.open.set(EQUIPMENT_PAGES, [true, false, true]);
     work.equipment.wheel = crate::wheel::WheelPanel::new(calibration());
 
     setup.vehicle_label = Some("연습용 전기 SUV".into());
@@ -212,7 +214,7 @@ fn settings_of_earlier_versions_open_and_keep_every_value() {
             let old = json(before.keys().find(is_settings).unwrap());
             let mut app = App::with_files(&["VMS-Desktop"], dir);
             let work = &mut app.work;
-            assert!(!work.studio.invalid && work.error.is_none(), "{version}");
+            assert!(!work.choices.invalid && work.error.is_none(), "{version}");
             assert_eq!(work.selected_preset, Some(3));
             assert_eq!(work.draft.input.speed_kmh, 43.);
             assert_eq!(work.draft.input.controls.front_steer_deg, 1.75);

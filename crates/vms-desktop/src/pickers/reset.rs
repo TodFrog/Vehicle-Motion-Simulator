@@ -63,7 +63,7 @@ impl Workbench {
             true,
         ) {
             self.config = SweepConfig::default();
-            self.studio.panel = None;
+            self.choices.panel = None;
         }
         if action(
             ui,
@@ -75,7 +75,7 @@ impl Workbench {
             return;
         }
         if apply {
-            self.studio.panel = None;
+            self.choices.panel = None;
             self.rebuild();
             self.edited();
         }

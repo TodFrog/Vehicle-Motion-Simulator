@@ -51,10 +51,11 @@ struct Preferences {
     auto_preview: bool,
 }
 
+/// Everything in the settings file that is no part of the draft, and what the pickers show.
 #[derive(Default)]
-pub struct Studio {
-    /// As it is in the settings file. The present one is in the workbench.
-    pub equipment: super::equipment::Saved,
+pub struct Choices {
+    /// As it is in the settings file. The present one is `Workbench::equipment`.
+    pub stored_equipment: super::equipment::Saved,
     pub panel: Option<Panel>,
     pub channels: [Option<Signal>; 2],
     /// Of the pages in `TEST_PAGES` and `EQUIPMENT_PAGES` the settings file keeps this as well.
@@ -73,7 +74,7 @@ pub struct Studio {
     path: Option<PathBuf>,
 }
 
-impl Studio {
+impl Choices {
     pub fn reset_edits(&mut self) {
         self.edits.clear();
         self.channels = [None; 2];
@@ -170,7 +171,7 @@ impl Studio {
             c.validate().ok()?;
             self.open.set(TEST_PAGES, detail);
             self.open.set(EQUIPMENT_PAGES, equipment.details);
-            self.equipment = equipment;
+            self.stored_equipment = equipment;
             self.auto_preview = auto_preview;
             self.channels = channels;
             self.keep_edits = keep_edits.unwrap_or(true);
@@ -223,7 +224,7 @@ impl Studio {
             detail: self.open.get(TEST_PAGES),
             channels: self.channels,
             keep_edits: Some(self.keep_edits),
-            equipment: self.equipment.clone(),
+            equipment: self.stored_equipment.clone(),
             auto_preview: self.auto_preview,
         };
         let bytes = serde_json::to_vec(&data)?;
@@ -249,14 +250,14 @@ mod tests {
     fn save_twice_reload_and_revisit_edited_tests() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings").join("workbench-v3.json");
-        let mut studio = Studio {
+        let mut choices = Choices {
             path: Some(path.clone()),
             auto_preview: true,
             channels: [Some(Signal::RollRate), None],
             keep_edits: false,
-            ..Studio::default()
+            ..Choices::default()
         };
-        studio.open.set(TEST_PAGES, [true, false, false, true]);
+        choices.open.set(TEST_PAGES, [true, false, false, true]);
         let mut base = base();
         base.params = Design::standard(VehicleKind::Suv).params();
         base.params.sprung_mass_kg += 38.;
@@ -265,31 +266,31 @@ mod tests {
         base.input.speed_kmh = 37.;
         base.method = Method::Rk4;
         base.seed = u64::MAX - 1;
-        let (first, mut bump) = studio.edits.resolve(0, &base).unwrap();
+        let (first, mut bump) = choices.edits.resolve(0, &base).unwrap();
         bump.input.road.height_m = 0.037;
-        studio.edits.remember(Some(0), &bump, &first);
+        choices.edits.remember(Some(0), &bump, &first);
         let config = SweepConfig {
             samples: [4, 6],
             scale: [0.6, 1.1],
             ..Default::default()
         };
-        studio.save(0, &bump, &config).unwrap();
-        let (initial, mut turn) = studio.edits.resolve(3, &bump).unwrap();
+        choices.save(0, &bump, &config).unwrap();
+        let (initial, mut turn) = choices.edits.resolve(3, &bump).unwrap();
         turn.input.controls.front_steer_deg = 1.75;
-        studio.edits.remember(Some(3), &turn, &initial);
-        studio.save(3, &turn, &config).unwrap();
+        choices.edits.remember(Some(3), &turn, &initial);
+        choices.save(3, &turn, &config).unwrap();
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-        let mut again = Studio {
+        let mut again = Choices {
             path: Some(path),
             ..Default::default()
         };
         let (loaded, i, stored) = again.load().unwrap();
         assert_eq!(i, 3);
         assert_eq!(config, stored);
-        assert_eq!(again.open, studio.open);
-        assert_eq!(again.channels, studio.channels);
+        assert_eq!(again.open, choices.open);
+        assert_eq!(again.channels, choices.channels);
         assert!(again.auto_preview);
-        assert_eq!(again.keep_edits, studio.keep_edits);
+        assert_eq!(again.keep_edits, choices.keep_edits);
         assert_eq!(loaded, turn);
         assert_eq!(again.edits.resolve(0, &loaded).unwrap().1, bump);
         for i in 0..ALL.len() {
@@ -321,17 +322,17 @@ mod tests {
             .enumerate()
         {
             fs::write(&path, bytes).unwrap();
-            let mut studio = Studio {
+            let mut choices = Choices {
                 path: Some(path.clone()),
                 ..Default::default()
             };
-            assert!(studio.load().is_none());
-            assert!(studio.invalid && studio.has_file() && studio.edits.is_empty());
+            assert!(choices.load().is_none());
+            assert!(choices.invalid && choices.has_file() && choices.edits.is_empty());
             assert_eq!(fs::read(&path).unwrap(), bytes);
             let backup = path.with_extension(format!("backup-{}.json", index + 1));
-            studio.save(0, &base(), &SweepConfig::default()).unwrap();
+            choices.save(0, &base(), &SweepConfig::default()).unwrap();
             assert_eq!(fs::read(&backup).unwrap(), bytes);
-            assert!(studio.load().is_some());
+            assert!(choices.load().is_some());
             assert_eq!(fs::read(&backup).unwrap(), bytes);
         }
     }

@@ -18,13 +18,13 @@ impl Workbench {
         ui.horizontal(|ui| {
             ui.add_sized(
                 [w - 310., 33.],
-                TextEdit::singleline(&mut self.studio.query)
+                TextEdit::singleline(&mut self.choices.query)
                     .hint_text("시험 이름이나 관심 항목 검색   예) 제동, 롤, 차로 변경")
                     .margin(vec2(10., 8.)),
             );
             if ui.button("지우기").clicked() {
-                self.studio.query.clear();
-                self.studio.group = None;
+                self.choices.query.clear();
+                self.choices.group = None;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(
@@ -40,7 +40,7 @@ impl Workbench {
         });
         ui.horizontal_wrapped(|ui| {
             for g in std::iter::once(None).chain(groups.iter().copied().map(Some)) {
-                let selected = self.studio.group == g;
+                let selected = self.choices.group == g;
                 let id = g.unwrap_or("전체");
                 let text =
                     RichText::new(id)
@@ -55,16 +55,16 @@ impl Workbench {
                     )
                     .clicked()
                 {
-                    self.studio.group = g;
+                    self.choices.group = g;
                 }
             }
         });
-        let q = self.studio.query.trim().to_lowercase().replace(' ', "");
+        let q = self.choices.query.trim().to_lowercase().replace(' ', "");
         let matches = ALL
             .iter()
             .enumerate()
             .filter(|(_, s)| {
-                self.studio.group.is_none_or(|group| s.group == group)
+                self.choices.group.is_none_or(|group| s.group == group)
                     && (q.is_empty()
                         || [s.title, s.group, s.id, s.watch, s.description]
                             .iter()
@@ -94,7 +94,7 @@ impl Workbench {
             );
         } else {
             ScrollArea::vertical()
-                .id_salt(("test-scroll", self.studio.group, &q))
+                .id_salt(("test-scroll", self.choices.group, &q))
                 .auto_shrink([false; 2])
                 .show(&mut scroll, |ui| {
                     for pair in matches.chunks(2) {

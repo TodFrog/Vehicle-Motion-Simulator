@@ -63,7 +63,7 @@ impl Workbench {
         paths: Paths,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let root = std::path::absolute(&args.runs_dir)?;
-        let mut studio = Studio::new(paths.settings);
+        let mut choices = Choices::new(paths.settings);
         let mut selected_preset = None;
         let mut restored = false;
         let mut config = SweepConfig::default();
@@ -89,18 +89,18 @@ impl Workbench {
                 let (case, setup) = work::read_input(path)?;
                 return open_case(case, setup, false);
             }
-            if let Some((case, index, stored)) = studio.load() {
+            if let Some((case, index, stored)) = choices.load() {
                 if let Ok(run) = open_case(
                     case,
-                    Arc::new(std::mem::take(&mut studio.equipment.setup)),
-                    studio.auto_preview,
+                    Arc::new(std::mem::take(&mut choices.stored_equipment.setup)),
+                    choices.auto_preview,
                 ) {
                     selected_preset = Some(index);
                     config = stored;
                     restored = true;
                     return Ok(run);
                 }
-                studio.discard_invalid();
+                choices.discard_invalid();
             }
             let (case, index) = first_test(args)?;
             selected_preset = Some(index);
@@ -117,7 +117,7 @@ impl Workbench {
                 )
             }
         };
-        studio.auto_preview = !args.staged && (args.preview || studio.auto_preview);
+        choices.auto_preview = !args.staged && (args.preview || choices.auto_preview);
         let setup = pending.unwrap_or_else(|| run.setup());
         let mut scene = Scene::new(cc);
         scene.prepare(&run.case, &run.samples);
@@ -126,7 +126,7 @@ impl Workbench {
             if run.case.profile().is_none() {
                 return Err("노면 그래프는 좌우 노면 표를 쓰는 시험에서 볼 수 있습니다.".into());
             }
-            studio.profile_plot = true;
+            choices.profile_plot = true;
         }
         let view = first_view(&args.view, &setup.lab);
         scene.set_view(view);
@@ -146,7 +146,10 @@ impl Workbench {
             setup,
             from_history: run.run_id.is_some(),
             map_editor: Default::default(),
-            equipment: crate::workspace::equipment::Equipment::new(&studio.equipment, paths.wheel),
+            equipment: crate::workspace::equipment::Equipment::new(
+                &choices.stored_equipment,
+                paths.wheel,
+            ),
             garage: crate::garage::Garage::new(paths.garage),
             replay_map: Default::default(),
             movie: crate::movie::Movie::new(args.movie, args.view == "auto"),
@@ -154,7 +157,7 @@ impl Workbench {
             run,
             initial,
             pinned: None,
-            studio,
+            choices,
             draft,
             root: root.clone(),
             error,
@@ -202,8 +205,8 @@ impl Workbench {
             "실행 기록 검증 완료"
         } else if restored {
             "마지막 시험 조건을 불러왔습니다."
-        } else if app.studio.invalid {
-            app.studio.recovery_message()
+        } else if app.choices.invalid {
+            app.choices.recovery_message()
         } else {
             "조건을 고르고 시험 실행(F5)을 누르면 초기 상태부터 계산하고 기록합니다."
         });

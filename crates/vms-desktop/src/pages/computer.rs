@@ -63,7 +63,7 @@ impl Workbench {
                 ui,
                 "매 주기마다 제어 명령을 읽고 지연이 지난 뒤 바퀴에 적용합니다. 새 명령이 오기 전에는 직전 값을 유지합니다.",
             );
-            if self.studio.open[Section::Computer] {
+            if self.choices.open[Section::Computer] {
                 group(ui, "주기와 지연 직접 입력");
                 let grid = f64::from(step.max(1));
                 field(ui, "제어 주기", &mut ecu.period_us, grid, "µs", 0);

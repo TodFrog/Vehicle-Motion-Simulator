@@ -106,10 +106,10 @@ impl Workbench {
             .link(RichText::new("계산 방법의 차이 보기").font(font(13.)))
             .clicked()
         {
-            self.studio.panel = Some(Panel::Solver);
+            self.choices.panel = Some(Panel::Solver);
         }
         self.preview_toggle(ui);
-        if details(ui, &mut self.studio.open[Section::Experiment]) {
+        if details(ui, &mut self.choices.open[Section::Experiment]) {
             self.solver_details(ui);
             if self.draft.profile().is_none() {
                 let shape = shape(self.draft.input.road.height_m);
@@ -194,9 +194,9 @@ impl Workbench {
 
     fn preview_toggle(&mut self, ui: &mut Ui) {
         ui.add_space(6.);
-        if ui.checkbox(&mut self.studio.auto_preview,"입력 변경 시 자동 미리보기")
+        if ui.checkbox(&mut self.choices.auto_preview,"입력 변경 시 자동 미리보기")
             .on_hover_text("자동 미리보기는 저장하지 않습니다. 시험 실행은 매번 초기 상태에서 새로 계산합니다.")
-            .changed() && self.studio.auto_preview && !self.calculated(){
+            .changed() && self.choices.auto_preview && !self.calculated(){
                 self.edited();
         }
     }
@@ -228,7 +228,7 @@ impl Workbench {
         note(ui, &format!("1,000 µs는 1 ms입니다. {}", most_steps()));
         let mut seed = case.seed;
         if field(ui, "난수 시드", &mut seed, 1., "", 0).changed() {
-            self.studio.named_error = case.reseed(seed).err().map(|e| e.to_string());
+            self.choices.named_error = case.reseed(seed).err().map(|e| e.to_string());
         }
         if let Some(p) = case.profile() {
             pair(ui, "노면 표본 간격", &format!("{:.4} m", p.spacing_m()));

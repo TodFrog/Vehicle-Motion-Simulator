@@ -78,7 +78,7 @@ impl Workbench {
     fn quick_tests(&self) -> [usize; QUICK.len()] {
         let place = |id| PRESETS.iter().position(|test| test.id == id);
         let mut quick = QUICK.map(|id| place(id).expect("a built-in test"));
-        if let Some(i) = self.studio.last_custom
+        if let Some(i) = self.choices.last_custom
             && !quick.contains(&i)
             && self.selected_preset != Some(quick[1])
         {
@@ -110,7 +110,7 @@ impl Workbench {
         .on_hover_text("시험을 검색하고 조건별로 살펴봅니다")
         .clicked()
         {
-            self.studio.panel = Some(Panel::Scenarios);
+            self.choices.panel = Some(Panel::Scenarios);
         }
         icon(&p, all.left_center() + vec2(19., 0.), 16., MINT, Icon::Grid);
         let mut y = y0 + 69.;

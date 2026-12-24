@@ -15,15 +15,15 @@ type Open = fn(&mut Workbench);
 fn app() -> App {
     let mut app = App::open(&["vms", "--preview"]);
     app.finish();
-    assert!(app.work.studio.auto_preview && app.work.calculated());
+    assert!(app.work.choices.auto_preview && app.work.calculated());
     app
 }
 
 #[test]
 fn no_preview_starts_behind_a_window_that_takes_the_input() {
     let windows: [(&str, Open); 6] = [
-        ("vehicles", |w| w.studio.panel = Some(Panel::Vehicles)),
-        ("solvers", |w| w.studio.panel = Some(Panel::Solver)),
+        ("vehicles", |w| w.choices.panel = Some(Panel::Vehicles)),
+        ("solvers", |w| w.choices.panel = Some(Panel::Solver)),
         ("garage", |w| w.open_garage()),
         ("exit", |w| w.exit = Exit::Asking),
         ("map", |w| {
@@ -73,7 +73,7 @@ fn end(app: &mut App, end: Sender<Result<Output, String>>, run: Run) {
 fn a_finished_preview_keeps_what_was_changed_meanwhile() {
     let mut app = app();
     let old = app.work.run.clone();
-    app.work.studio.panel = Some(Panel::Solver);
+    app.work.choices.panel = Some(Panel::Solver);
     app.settle();
     let sender = app.hold_job(true);
     app.click_text("RK4");

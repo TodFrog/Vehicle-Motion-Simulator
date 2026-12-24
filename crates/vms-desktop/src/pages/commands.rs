@@ -102,7 +102,12 @@ impl Workbench {
             initial: &self.initial,
             now: self.time,
         };
-        show(ui, &scope, &mut c, &mut self.studio.open[Section::Controls]);
+        show(
+            ui,
+            &scope,
+            &mut c,
+            &mut self.choices.open[Section::Controls],
+        );
         self.draft.input.controls = c;
     }
 }

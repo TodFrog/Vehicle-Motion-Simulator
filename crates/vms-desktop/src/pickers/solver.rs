@@ -51,7 +51,7 @@ impl Workbench {
             p.galley(start + vec2(0., 42.), g, SOFT);
             if hit.clicked() {
                 self.draft.method = method;
-                self.studio.panel = None;
+                self.choices.panel = None;
                 self.edited();
             }
         }
@@ -65,7 +65,7 @@ impl Workbench {
             "두 방법으로 계산해 차이 보기",
             !self.busy() && self.calculated(),
         ) {
-            self.studio.panel = None;
+            self.choices.panel = None;
             self.compare_solver(ctx);
         }
     }

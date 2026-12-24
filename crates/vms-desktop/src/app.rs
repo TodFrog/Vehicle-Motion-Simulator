@@ -6,7 +6,7 @@ use crate::{
     scene::{Scene, View},
     ui::{icons::*, names, theme::*, widgets::*},
     work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
-    workspace::{messages, preferences::Studio, scenario_edits},
+    workspace::{messages, preferences::Choices, scenario_edits},
 };
 use eframe::egui::*;
 use std::{
@@ -52,7 +52,7 @@ pub struct Workbench {
     pub initial: Case,
     pub run: Run,
     pub pinned: Option<Box<Run>>,
-    pub studio: Studio,
+    pub choices: Choices,
     pub config: SweepConfig,
     pub results: Option<Box<Search>>,
     pub root: PathBuf,
@@ -115,7 +115,7 @@ impl Workbench {
     /// A question, a picker or an editor is open. Shortcuts and automatic previews wait for it.
     pub(crate) fn input_taken(&self) -> bool {
         self.exit == Exit::Asking
-            || self.studio.panel.is_some()
+            || self.choices.panel.is_some()
             || self.garage.is_open()
             || self.editor_open()
     }

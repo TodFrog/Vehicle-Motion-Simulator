@@ -166,7 +166,7 @@ impl App {
     }
     /// Opens or closes the details of the present settings page.
     pub fn details(&mut self, open: bool) {
-        self.work.studio.open[self.work.section] = open;
+        self.work.choices.open[self.work.section] = open;
     }
     pub fn frame(&mut self, events: Vec<Event>) -> FullOutput {
         let (work, part) = (&mut self.work, self.part);

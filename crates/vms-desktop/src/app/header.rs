@@ -101,7 +101,7 @@ impl Workbench {
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
         let blocked = (is_batch && (self.draft.method != Method::Ros2w || self.setup.active()))
-            || self.studio.named_error.is_some();
+            || self.choices.named_error.is_some();
         let label_run = if !self.can_request_run() {
             "계산 중"
         } else if is_batch {
@@ -153,7 +153,7 @@ impl Workbench {
             SOFT,
             Icon::Terminal,
         );
-        let ok = self.studio.named_error.is_none() && self.equipment.problem.is_none();
+        let ok = self.choices.named_error.is_none() && self.equipment.problem.is_none();
         let chk = rect(cli.left() - 106., mid - 17., 96., 34.);
         let color = if ok { MINT } else { BAD };
         icon(

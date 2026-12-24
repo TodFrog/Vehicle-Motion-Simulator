@@ -6,7 +6,8 @@ use vms_vehicle::idx;
 impl Workbench {
     pub(crate) fn viewport(&mut self, ui: &mut Ui, r: Rect) {
         if self.pose_pending {
-            let caption = if self.equipment.problem.is_some() || self.studio.named_error.is_some() {
+            let caption = if self.equipment.problem.is_some() || self.choices.named_error.is_some()
+            {
                 "입력값을 확인하면 출발 위치를 표시합니다."
             } else {
                 "출발 위치를 준비하고 있습니다."
@@ -24,13 +25,13 @@ impl Workbench {
         self.stage_scene();
         let profile = self.run.case.profile().is_some();
         let can_draw = self.scene.can_show_profile();
-        if self.has_trace() && profile && (self.studio.profile_plot || !can_draw) {
+        if self.has_trace() && profile && (self.choices.profile_plot || !can_draw) {
             self.road_graphs(ui, r);
             if self.calculated() {
                 let area = rect(r.right() - 170., r.top() + 5., 150., 28.);
                 if can_draw {
                     if button(ui, "back-to-road", area, "3D 주행 보기", false, true).clicked() {
-                        self.studio.profile_plot = false;
+                        self.choices.profile_plot = false;
                     }
                 } else {
                     label(
@@ -51,7 +52,7 @@ impl Workbench {
         let mut child = ui.new_child(UiBuilder::new().id_salt("scene").max_rect(r));
         child.set_clip_rect(r);
         if self.scene.show(&mut child, r, &self.run.case, &s) && !self.busy() {
-            self.studio.panel = Some(Panel::Vehicles);
+            self.choices.panel = Some(Panel::Vehicles);
         }
         let p = ui.painter_at(r);
         let dark = Color32::from_black_alpha(166);
@@ -122,7 +123,7 @@ impl Workbench {
             )
             .clicked()
         {
-            self.studio.profile_plot = true;
+            self.choices.profile_plot = true;
         }
         let strip = rect(
             r.left(),

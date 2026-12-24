@@ -34,7 +34,7 @@ impl Panel {
 
 impl Workbench {
     pub fn pickers(&mut self, ctx: &Context) {
-        let Some(panel) = self.studio.panel else {
+        let Some(panel) = self.choices.panel else {
             return;
         };
         let (title, width, draw) = panel.window();
@@ -67,13 +67,13 @@ impl Workbench {
                 )
                 .clicked()
                 {
-                    self.studio.panel = None;
+                    self.choices.panel = None;
                 }
                 ui.add_space(2.);
                 draw(self, ui, ctx);
             });
         if response.should_close() {
-            self.studio.panel = None;
+            self.choices.panel = None;
         }
     }
 }

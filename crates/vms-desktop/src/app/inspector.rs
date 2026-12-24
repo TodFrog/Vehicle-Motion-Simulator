@@ -34,7 +34,7 @@ impl Workbench {
                 self.map_editor.open_editor();
             }
         } else {
-            let open = &mut self.studio.open[page.id];
+            let open = &mut self.choices.open[page.id];
             if button(
                 ui,
                 "detail-top",
@@ -66,7 +66,7 @@ impl Workbench {
         .clicked()
             && !self.busy()
         {
-            self.studio.panel = Some(Panel::Reset);
+            self.choices.panel = Some(Panel::Reset);
         }
         line(&p, pos + vec2(0., 49.), pos + vec2(r.width(), 49.), BORDER);
         let content = rect(
@@ -122,7 +122,7 @@ impl Workbench {
                     .on_hover_text(raw);
                 steady(ui, "repair", |ui| self.repair(ui));
             }
-            if let Some(problem) = &self.studio.named_error {
+            if let Some(problem) = &self.choices.named_error {
                 ui.label(RichText::new(problem).color(BAD));
             }
             steady(ui, "inspector-fields", |ui| (page.draw)(self, ui));

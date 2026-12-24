@@ -83,7 +83,7 @@ fn explicit_files_do_not_inherit_ui_edits_or_change_persistent_settings() {
         Section::Batch,
     ] {
         t.work.section = section;
-        t.work.studio.open.set(TEST_PAGES, [true; 4]);
+        t.work.choices.open.set(TEST_PAGES, [true; 4]);
         t.frame(vec![]);
         assert_eq!(t.work.draft, original);
     }

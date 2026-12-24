@@ -22,7 +22,7 @@ use vms_vehicle::{Method, Track};
 #[test]
 fn default_setup_waits_for_f5_and_never_persists_the_display_buffer() {
     let mut t = App::open(&["VMS-Desktop", "--fresh"]);
-    assert!(!t.work.studio.auto_preview && !t.work.calculated());
+    assert!(!t.work.choices.auto_preview && !t.work.calculated());
     assert_eq!(t.work.tick(), 0);
     t.key(Key::Space);
     assert!(!t.work.playing);
@@ -300,7 +300,7 @@ fn grip_is_a_shared_road_condition_even_when_resetting_vehicle_edits() {
 #[test]
 fn unresolved_road_cannot_run_or_copy_stale_values() {
     let mut t = preview();
-    t.work.studio.named_error = Some("road could not be updated".into());
+    t.work.choices.named_error = Some("road could not be updated".into());
     t.work.start(&t.window.ctx, Request::Persist);
     assert!(t.work.job.is_none() && t.work.error.is_some() && !t.work.root.exists());
     t.work.copy_cli(&t.window.ctx);
@@ -313,7 +313,7 @@ fn unresolved_road_cannot_run_or_copy_stale_values() {
     );
     t.work.set_draft(&t.window.ctx, full::Case::default(), None);
     t.finish();
-    assert!(t.work.studio.named_error.is_none());
+    assert!(t.work.choices.named_error.is_none());
 }
 
 #[test]
@@ -334,7 +334,7 @@ fn switching_scenarios_preserves_shared_fields_and_per_test_edits() {
     t.work.draft.seed = 804;
     t.work.config.samples = [6, 5];
     t.work
-        .studio
+        .choices
         .open
         .set(TEST_PAGES, [true, false, true, false]);
     t.work.rebuild();
@@ -351,7 +351,7 @@ fn switching_scenarios_preserves_shared_fields_and_per_test_edits() {
         assert_eq!(c.step_us, base.step_us);
         assert_eq!(c.input.speed_kmh, base.input.speed_kmh);
         assert_eq!(
-            t.work.studio.open.get(TEST_PAGES),
+            t.work.choices.open.get(TEST_PAGES),
             [true, false, true, false]
         );
         assert_eq!(t.work.config.samples, [6, 5]);
@@ -375,14 +375,14 @@ fn real_vehicle_picker_and_compare_solver_bind_to_the_displayed_run() {
     t.click((1280., 162.));
     t.frame(vec![]);
     t.frame(vec![]);
-    assert_eq!(t.work.studio.panel, Some(crate::pickers::Panel::Vehicles));
+    assert_eq!(t.work.choices.panel, Some(crate::pickers::Panel::Vehicles));
     t.click((746., 350.));
     t.finish();
     assert_eq!(
         t.work.draft.params.vehicle_kind(),
         vms_vehicle::VehicleKind::Suv
     );
-    assert!(t.work.studio.panel.is_none());
+    assert!(t.work.choices.panel.is_none());
     // An edit affects the new run. The completed trace is never relabelled.
     let suv = t.work.draft.clone();
     t.click((1224., 269.));
@@ -409,10 +409,10 @@ fn scenario_browser_filters_and_selects_a_test_without_replacing_the_clock() {
     t.work.draft.duration_us = 5_100_000;
     t.work.draft.step_us = 500;
     t.click((86., 84.));
-    t.work.studio.query = "이중 차로".into();
+    t.work.choices.query = "이중 차로".into();
     t.frame(vec![]);
     t.frame(vec![]);
-    assert_eq!(t.work.studio.panel, Some(crate::pickers::Panel::Scenarios));
+    assert_eq!(t.work.choices.panel, Some(crate::pickers::Panel::Scenarios));
     t.click((480., 311.));
     t.finish();
     assert_eq!(t.work.draft.case_id, "lane-double");
@@ -426,11 +426,11 @@ fn scenario_browser_filters_and_selects_a_test_without_replacing_the_clock() {
 fn an_explicit_graph_choice_survives_new_commands_and_other_tests() {
     use crate::results::signals::Signal;
     let mut t = preview();
-    t.work.studio.channels[0] = Some(Signal::LeftLoad);
+    t.work.choices.channels[0] = Some(Signal::LeftLoad);
     for index in [3, 4, 0] {
         t.work.select_scenario(&t.window.ctx, index);
         t.finish();
-        assert_eq!(t.work.studio.channels, [Some(Signal::LeftLoad), None]);
+        assert_eq!(t.work.choices.channels, [Some(Signal::LeftLoad), None]);
         assert_eq!(
             t.work.recommended_signals()[1],
             match index {
@@ -440,8 +440,8 @@ fn an_explicit_graph_choice_survives_new_commands_and_other_tests() {
             }
         );
     }
-    t.work.studio.reset_edits();
-    assert_eq!(t.work.studio.channels, [None; 2]);
+    t.work.choices.reset_edits();
+    assert_eq!(t.work.choices.channels, [None; 2]);
 }
 
 #[test]
@@ -455,10 +455,10 @@ fn road_display_toggles_keep_the_original_run_and_playhead() {
     assert!(case.profile().is_some());
     t.frame(vec![]);
     t.click((949., 86.));
-    assert!(t.work.studio.profile_plot);
+    assert!(t.work.choices.profile_plot);
     t.frame(vec![]);
     t.click((1060., 80.));
-    assert!(!t.work.studio.profile_plot);
+    assert!(!t.work.choices.profile_plot);
     assert_eq!(t.work.run.case, case);
     assert_eq!(t.work.time, time);
 }
@@ -479,7 +479,7 @@ fn movies_and_lab_screens_keep_the_same_trace() {
     let samples = t.work.run.samples.as_ptr();
     for section in [Section::World, Section::Computer, Section::Wheel] {
         t.work.section = section;
-        t.work.studio.open.set(EQUIPMENT_PAGES, [true; 3]);
+        t.work.choices.open.set(EQUIPMENT_PAGES, [true; 3]);
         t.frame(vec![]);
     }
     t.key(Key::F11);
@@ -509,7 +509,7 @@ fn the_first_presented_frame_reaches_the_detail_row_and_returns_to_the_top() {
             let (drawn, target) = ctx
                 .data(|d| d.get_temp::<(f32, f32)>(egui::Id::new("inspector-drawn")))
                 .unwrap();
-            assert_eq!(t.work.studio.open[section], open);
+            assert_eq!(t.work.choices.open[section], open);
             assert!(
                 (drawn - target).abs() <= 1.,
                 "{section:?} rendered {drawn}, next {target}, {open}"

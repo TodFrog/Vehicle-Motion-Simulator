@@ -92,7 +92,7 @@ impl Workbench {
         {
             self.draft.duration_us = end;
         }
-        if self.studio.open[Section::Wheel] {
+        if self.choices.open[Section::Wheel] {
             let (mut steer, mut brake, mut ratio) = old;
             field(ui, "최대 앞바퀴 각", &mut steer, 0.2, "°", 2);
             field(ui, "최대 제동", &mut brake, 10., "N m", 0);

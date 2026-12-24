@@ -145,13 +145,13 @@ table! {
 type OpenPart = fn(&mut Workbench, &Context);
 /// Values of `--panel` that open a window or a certain part of a page.
 const PARTS: [(&str, OpenPart); 11] = [
-    ("vehicles", |w, _| w.studio.panel = Some(Panel::Vehicles)),
-    ("scenarios", |w, _| w.studio.panel = Some(Panel::Scenarios)),
-    ("solver", |w, _| w.studio.panel = Some(Panel::Solver)),
+    ("vehicles", |w, _| w.choices.panel = Some(Panel::Vehicles)),
+    ("scenarios", |w, _| w.choices.panel = Some(Panel::Scenarios)),
+    ("solver", |w, _| w.choices.panel = Some(Panel::Solver)),
     ("garage", |w, _| w.open_garage()),
     ("details", |w, ctx| {
         // The present page stays: a start with a batch result opens on its page.
-        w.studio.open[Section::Experiment] = true;
+        w.choices.open[Section::Experiment] = true;
         turn_to_part(ctx, "focus-details");
     }),
     ("tire", |w, ctx| {
@@ -204,7 +204,7 @@ impl Workbench {
     }
     fn open_details(&mut self, section: Section, open: bool) {
         self.section = section;
-        self.studio.open[section] = open;
+        self.choices.open[section] = open;
     }
     pub(crate) fn editor_open(&self) -> bool {
         let mut windows = PAGES.iter().filter_map(|page| page.window);
@@ -298,11 +298,11 @@ mod tests {
         for (name, section, panel, details) in cases {
             let work = App::open(&["VMS-Desktop", "--fresh", "--panel", name]).work;
             assert_eq!(
-                (work.section, work.studio.panel),
+                (work.section, work.choices.panel),
                 (section, panel),
                 "{name}"
             );
-            assert_eq!(work.studio.open[section], details, "{name}");
+            assert_eq!(work.choices.open[section], details, "{name}");
             let windows = [
                 work.garage.is_open(),
                 work.equipment.world_editor.editor_open(),
@@ -316,9 +316,9 @@ mod tests {
     #[test]
     fn the_world_page_opens_without_the_details_of_the_last_session() {
         let mut t = App::open(&["VMS-Desktop", "--fresh"]);
-        t.work.studio.open[Section::World] = true;
+        t.work.choices.open[Section::World] = true;
         let ctx = t.window.ctx.clone();
         t.work.open_panel(&ctx, "world");
-        assert!(!t.work.studio.open[Section::World]);
+        assert!(!t.work.choices.open[Section::World]);
     }
 }

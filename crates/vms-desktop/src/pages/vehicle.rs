@@ -119,7 +119,7 @@ impl Workbench {
             &format!("{:.0} kg", p.sprung_mass_kg + 4. * p.unsprung_mass_kg),
         );
         pair(ui, "앞뒤 바퀴 거리", &format!("{:.2} m", p.a_m + p.b_m));
-        if details(ui, &mut self.studio.open[Section::Vehicle]) {
+        if details(ui, &mut self.choices.open[Section::Vehicle]) {
             if p.tire.is_some() && action(ui, "to-tire", "타이어 힘 곡선 보기", true) {
                 ui.ctx()
                     .data_mut(|d| d.insert_temp(Id::new("focus-tire"), true));
@@ -238,7 +238,7 @@ impl Workbench {
         );
         icon(&p, pos2(left + 77., r.top() + 70.), 12., MINT, Icon::Arrow);
         if response.on_hover_text(choices()).clicked() {
-            self.studio.panel = Some(Panel::Vehicles);
+            self.choices.panel = Some(Panel::Vehicles);
         }
         if let Some(name) = self.setup().vehicle_label.as_deref().or_else(|| {
             let variant = params.design.and_then(|d| d.variant)?;

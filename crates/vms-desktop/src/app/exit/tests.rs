@@ -130,7 +130,7 @@ fn a_recording_made_after_the_answer_is_not_lost() {
 fn edit_during_a_job(
     app: &mut App,
 ) -> std::sync::mpsc::Sender<Result<crate::work::Output, String>> {
-    assert!(app.work.studio.auto_preview && app.work.calculated());
+    assert!(app.work.choices.auto_preview && app.work.calculated());
     let end = app.hold_job(true);
     app.work.draft.input.speed_kmh += 5.;
     app.work.edited();

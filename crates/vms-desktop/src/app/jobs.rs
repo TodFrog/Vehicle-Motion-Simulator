@@ -71,7 +71,7 @@ impl Workbench {
         } else {
             if self.draft != self.run.case
                 || self.equipment.dirty
-                || self.studio.named_error.is_some()
+                || self.choices.named_error.is_some()
             {
                 self.detach_trace();
             }
@@ -96,7 +96,7 @@ impl Workbench {
             self.tab = Tab::Batch;
         }
         self.close_editors(None);
-        self.studio.loading_record = matches!(request, Request::Load(_));
+        self.choices.loading_record = matches!(request, Request::Load(_));
         match Job::start(
             ctx,
             &self.root,
@@ -113,7 +113,7 @@ impl Workbench {
     // A failed procedural road rebuild must not run or export the old road
     // with the new speed, time step or seed.
     pub(super) fn ready_to_run(&mut self) -> bool {
-        if let Some(error) = self.studio.named_error.clone() {
+        if let Some(error) = self.choices.named_error.clone() {
             self.fail(error);
             return false;
         }
@@ -138,7 +138,7 @@ impl Workbench {
         }
         if let Some(out) = job.poll() {
             let superseded = job.preview && self.requested_run.is_some();
-            let outdated = !self.studio.loading_record && !job.answers(&self.draft, &self.setup);
+            let outdated = !self.choices.loading_record && !job.answers(&self.draft, &self.setup);
             self.job = None;
             match out {
                 _ if superseded => self.note("미리보기를 종료하고 새 시험을 시작합니다."),
@@ -178,7 +178,7 @@ impl Workbench {
         {
             self.tab = Tab::Lab;
         }
-        self.from_history = self.studio.loading_record;
+        self.from_history = self.choices.loading_record;
         self.replay_map = Default::default();
         self.run = run;
         self.pose_pending = false;
@@ -192,9 +192,9 @@ impl Workbench {
         self.scene.prepare(&self.run.case, &self.run.samples);
         self.scene.set_map(self.setup.lab.map.as_ref());
         self.draft = self.run.case.clone();
-        if self.studio.loading_record {
-            self.studio.loading_record = false;
-            self.studio.named_error = None;
+        if self.choices.loading_record {
+            self.choices.loading_record = false;
+            self.choices.named_error = None;
             self.selected_preset = None;
             self.initial = self.run.case.clone();
         }
@@ -241,7 +241,7 @@ impl Workbench {
                     .iter()
                     .any(|c| c.cpu_f64.intervals_at_limit != 0),
         );
-        self.studio.search_preset = self.selected_preset;
+        self.choices.search_preset = self.selected_preset;
         self.results = Some(result);
         self.tab = Tab::Batch;
     }
@@ -253,7 +253,7 @@ impl Workbench {
         };
         if !self.busy()
             && self.requested_run.is_none()
-            && (!self.studio.auto_preview || self.may_preview())
+            && (!self.choices.auto_preview || self.may_preview())
             && !ctx.wants_keyboard_input()
             && !ctx.input(|i| i.pointer.any_down())
             && start.elapsed() > Duration::from_millis(180)
@@ -262,7 +262,7 @@ impl Workbench {
             self.refresh_validation();
             if !self.calculated()
                 && self.equipment.problem.is_none()
-                && self.studio.named_error.is_none()
+                && self.choices.named_error.is_none()
             {
                 self.stage_or_preview(ctx);
             }
@@ -286,7 +286,7 @@ impl Workbench {
         if self.busy() {
             return;
         }
-        if let Some(problem) = self.studio.named_error.clone() {
+        if let Some(problem) = self.choices.named_error.clone() {
             self.fail(problem);
             return;
         }
@@ -312,7 +312,7 @@ impl Workbench {
         self.draft = other;
         self.tab = Tab::Compare;
         self.section = Section::Experiment;
-        self.studio.panel = None;
+        self.choices.panel = None;
         self.start(ctx, Request::Preview);
     }
 
@@ -322,10 +322,10 @@ impl Workbench {
         }
         self.detach_trace();
         self.refresh_validation();
-        if self.studio.named_error.is_some() || self.equipment.problem.is_some() {
+        if self.choices.named_error.is_some() || self.equipment.problem.is_some() {
             return;
         }
-        if self.studio.auto_preview {
+        if self.choices.auto_preview {
             self.start(ctx, Request::Preview);
         } else {
             self.prepare_pose(ctx);
@@ -340,7 +340,7 @@ impl Workbench {
                 self.time = 0.;
                 self.from_history = false;
                 self.playing = false;
-                self.studio.profile_plot = false;
+                self.choices.profile_plot = false;
                 self.scene.prepare(&self.run.case, &self.run.samples);
                 self.scene.set_map(self.setup.lab.map.as_ref());
                 self.note("설정 완료   시험 실행(F5)을 누르면 새로 계산합니다.");

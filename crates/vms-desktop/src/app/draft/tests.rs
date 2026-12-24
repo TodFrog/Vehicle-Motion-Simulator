@@ -94,7 +94,7 @@ fn a_reset_forgets_the_edits_of_the_previous_map() {
             app.settle();
         }
         assert!(app.work.setup.lab.map.is_some());
-        app.work.studio.panel = Some(Panel::Reset);
+        app.work.choices.panel = Some(Panel::Reset);
         app.settle();
         app.click_text(if everything {
             "모든 시험 설정과 직접 편집한 값 초기화"
