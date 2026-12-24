@@ -9,7 +9,7 @@ use crate::vehicle::Vehicle;
 use vms_compute::Backend;
 use vms_vehicle::{
     Method, Track, VehicleKind,
-    catalog::{Driven, Linkage, Power, Ride},
+    catalog::{Driven, Linkage, Power, Ride, Variant},
 };
 
 /// Values with their names, for a row of buttons.
@@ -21,8 +21,13 @@ pub fn named<T: Copy, const N: usize>(
 }
 
 /// The reference car, which the garage recommends.
-/// Open question: the hint of the vehicle card says "아이오닉 5".
 pub const IONIQ5: &str = "Hyundai IONIQ 5";
+/// Open question: the file of this vehicle says "Hyundai IONIQ 5".
+pub fn reference_in_hint(variant: Variant) -> &'static str {
+    match variant {
+        Variant::Ioniq5 => "아이오닉 5",
+    }
+}
 
 pub fn body(kind: VehicleKind) -> &'static str {
     Vehicle::of(kind).name

@@ -9,7 +9,10 @@ use crate::{
 };
 use eframe::egui::*;
 use vms_runner::full::Case;
-use vms_vehicle::catalog::{Driven, Linkage, Power, Ride};
+use vms_vehicle::{
+    VehicleKind,
+    catalog::{Driven, Linkage, Power, Ride, Variant},
+};
 
 mod tire;
 
@@ -244,10 +247,7 @@ impl Workbench {
             MINT,
         );
         icon(&p, pos2(left + 77., r.top() + 70.), 12., MINT, Icon::Arrow);
-        if response
-            .on_hover_text("차량 그림을 누르면 기본 6개 차종과 아이오닉 5 중에서 고를 수 있습니다.")
-            .clicked()
-        {
+        if response.on_hover_text(choices()).clicked() {
             self.studio.panel = Some(Panel::Vehicles);
         }
         if let Some(name) = self.setup.vehicle_label.as_deref().or_else(|| {
@@ -423,4 +423,24 @@ fn vehicle_rows(ui: &mut Ui, c: &mut Case) {
         );
     }
     note(ui, "비현가 질량과 현가장치 제원은 바퀴 한 개 기준입니다.");
+}
+
+/// What the picker of the card offers.
+fn choices() -> String {
+    format!(
+        "차량 그림을 누르면 기본 {}개 차종과 {} 중에서 고를 수 있습니다.",
+        VehicleKind::ALL.len(),
+        Variant::ALL.map(names::reference_in_hint).join(", ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_card_names_what_it_offers() {
+        assert_eq!(
+            super::choices(),
+            "차량 그림을 누르면 기본 6개 차종과 아이오닉 5 중에서 고를 수 있습니다."
+        );
+    }
 }

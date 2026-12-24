@@ -18,7 +18,13 @@ impl Workbench {
             .map(|d| scenario_edits::vehicle_edits(d, &self.draft.params).len())
             .unwrap_or(0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("기본 6종은 합성 차량입니다.     공개 제원 차량").color(SOFT));
+            let classes = VehicleKind::ALL.len();
+            ui.label(
+                RichText::new(format!(
+                    "기본 {classes}종은 합성 차량입니다.     공개 제원 차량"
+                ))
+                .color(SOFT),
+            );
             for variant in Variant::ALL {
                 let (car, design) = (Vehicle::reference(variant), Design::reference(variant));
                 let text = format!("{}   {}   →", names::body(design.kind), car.name);
