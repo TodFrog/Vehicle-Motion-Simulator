@@ -2,9 +2,10 @@
 //! Only independent, open-loop trajectories enter the GPU path.
 use crate::{APP_VERSION, Error, Result, contract, digest, full, is_full, plan};
 use axis::{dimension, materialize};
+use serde::Serialize;
 use serde_json::Value;
-use vms_compute::{Batch, Cases, quarter};
-use vms_vehicle::tire::Model as TireModel;
+use vms_compute::{Batch, Cases, Decision, Progress, quarter};
+use vms_vehicle::{Method, tire::Model as TireModel};
 
 mod axis;
 mod reply;
@@ -12,6 +13,7 @@ pub use axis::{Axis, DAMPING_SCALE};
 pub use reply::failure;
 
 const MAX_CASES: usize = 65_536;
+const MAX_CASE_STEPS: u64 = 500_000_000;
 
 pub struct Grid {
     pub batch: Batch,
@@ -21,183 +23,26 @@ pub struct Grid {
     pub grid_hash: String,
     profile: Option<Value>,
 }
+
+/// Hears about the progress and can stop the expansion of a large grid.
+type Notify<'a> = &'a mut dyn FnMut(Progress) -> Decision;
+
 impl Grid {
     pub fn build(bytes: &[u8], axes: Vec<Axis>, max_cases: usize) -> Result<Self> {
-        Self::build_with_progress(bytes, axes, max_cases, &mut |_| {
-            vms_compute::Decision::Proceed
-        })
+        Self::build_with_progress(bytes, axes, max_cases, &mut |_| Decision::Proceed)
     }
 
     pub fn build_with_progress(
         bytes: &[u8],
         axes: Vec<Axis>,
         max_cases: usize,
-        notify: &mut dyn FnMut(vms_compute::Progress) -> vms_compute::Decision,
+        notify: Notify,
     ) -> Result<Self> {
-        let full = is_full(bytes)?;
-        let mut full_base = None;
-        let (input, model, step_us, steps) = if full {
-            let c = full::parse(bytes)?;
-            if c.method != vms_vehicle::Method::Ros2w {
-                return Err(Error::invalid(
-                    "/solver/method",
-                    "full-car sweeps use ros2w on both devices; use run for reference rk4",
-                ));
-            }
-            if c.profile().is_some() && axes.iter().any(|a| a.path.starts_with("/road/")) {
-                return Err(Error::invalid(
-                    "/axis",
-                    "a grid shares one stationary road profile. Use separate sweeps for different profiles",
-                ));
-            }
-            let brush = match c.params.tire_model() {
-                TireModel::Brush(_) => true,
-                TireModel::Transient(_) => false,
-            };
-            for axis in &axes {
-                let legacy_spring = matches!(
-                    axis.path.as_str(),
-                    "/vehicle/spring_n_per_m" | "/vehicle/damper_n_s_per_m"
-                );
-                let legacy_tire = matches!(
-                    axis.path.as_str(),
-                    "/vehicle/longitudinal_stiffness_per_load"
-                        | "/vehicle/front_cornering_stiffness_per_load"
-                        | "/vehicle/rear_cornering_stiffness_per_load"
-                        | "/vehicle/slip_speed_mps"
-                );
-                if (legacy_spring && c.params.suspension.is_some()) || (legacy_tire && !brush) {
-                    return Err(Error::invalid(
-                        &axis.path,
-                        "axis does not change this model's forces. Select a coefficient inside /vehicle/suspension/<axle> or /vehicle/tire/<axle>",
-                    ));
-                }
-            }
-            let base = (c.to_json(), c.model(), c.step_us, c.ticks());
-            full_base = Some(c);
-            base
+        if is_full(bytes)? {
+            full_cars(full::parse(bytes)?, axes, max_cases, notify)
         } else {
-            if let contract::Road::Sampled { .. } = contract::parse(bytes)?.road {
-                return Err(Error::invalid("/road", "sweeps require raised_cosine"));
-            }
-            let c = plan(bytes, None)?;
-            (
-                c.describe()["input"].take(),
-                contract::MODEL,
-                c.case.solver.step_us as u32,
-                c.ticks() as u32,
-            )
-        };
-        let count = dimension(&input, &axes, max_cases)?;
-        if count as u64 * u64::from(steps) > 500_000_000 {
-            return Err(Error::new(
-                2,
-                "WORK_LIMIT",
-                "validate",
-                "limit is 500000000 case-steps per grid",
-            ));
+            quarter_cars(bytes, axes, max_cases, notify)
         }
-        let mut q = Vec::new();
-        let mut f = Vec::new();
-        // Never clone thousands of road nodes per row. The table and its
-        // spec remain shared. Only the numeric fields on allowed axes vary.
-        let mut row_input = input.clone();
-        if let Some(base) = &full_base {
-            row_input["vehicle"]
-                .as_object_mut()
-                .unwrap()
-                .remove("preset");
-            if base.profile().is_some() {
-                row_input["road"] = Value::Null;
-            } else {
-                row_input["road"].as_object_mut().unwrap().remove("kind");
-            }
-        }
-        for i in 0..count {
-            if i.is_multiple_of(128)
-                && notify(vms_compute::Progress {
-                    phase: "grid",
-                    done: i as u64,
-                    total: count as u64,
-                }) == vms_compute::Decision::Cancel
-            {
-                return Err(Error::new(
-                    3,
-                    "CANCELLED",
-                    "plan",
-                    "stopped during grid validation",
-                ));
-            }
-            let mut json = materialize(&row_input, &axes, i);
-            let row_error = |mut e: Error| {
-                e.message = format!("case {i}: {}", e.message);
-                e
-            };
-            if let Some(base) = &full_base {
-                let mut case = base.clone();
-                let invalid =
-                    |e: serde_json::Error| row_error(Error::invalid("/axis", &e.to_string()));
-                case.params = serde_json::from_value(json["vehicle"].take()).map_err(invalid)?;
-                case.input.controls =
-                    serde_json::from_value(json["controls"].take()).map_err(invalid)?;
-                case.input.speed_kmh =
-                    serde_json::from_value(json["speed_kmh"].take()).map_err(invalid)?;
-                if case.profile().is_none() {
-                    case.input.road =
-                        serde_json::from_value(json["road"].take()).map_err(invalid)?;
-                }
-                case.validate().map_err(row_error)?;
-                f.push((case.params, case.input));
-            } else {
-                let buf = serde_json::to_vec(&json).map_err(Error::io)?;
-                let case = plan(&buf, None).map_err(row_error)?;
-                let contract::Road::RaisedCosine {
-                    speed_kmh,
-                    front_distance_m,
-                    length_m,
-                    height_m,
-                } = case.case.road
-                else {
-                    unreachable!("no axis changes the kind of road");
-                };
-                q.push(quarter::Case {
-                    params: case.case.vehicle.params(),
-                    speed_kmh,
-                    front_distance_m,
-                    height_m,
-                    length_m,
-                });
-            }
-        }
-        let terrain = full_base.and_then(|case| case.terrain);
-        let profile = terrain.as_ref().map(|t| t.describe());
-        let grid_hash = if let Some(t) = &terrain {
-            digest(
-                &serde_json::to_vec(&(APP_VERSION, model, &input, &axes, &t.sha256))
-                    .map_err(Error::io)?,
-            )
-        } else {
-            digest(&serde_json::to_vec(&(APP_VERSION, model, &input, &axes)).map_err(Error::io)?)
-        };
-        let cases = if let Some(t) = terrain {
-            Cases::Profiled(f, t.table.clone())
-        } else if full {
-            Cases::Full(f)
-        } else {
-            Cases::Quarter(q)
-        };
-        Ok(Self {
-            batch: Batch {
-                step_us,
-                steps,
-                cases,
-            },
-            model,
-            axes,
-            input,
-            grid_hash,
-            profile,
-        })
     }
 
     pub fn input_at(&self, index: usize) -> Result<Value> {
@@ -206,6 +51,181 @@ impl Grid {
         }
         Ok(materialize(&self.input, &self.axes, index))
     }
+}
+
+fn full_cars(base: full::Case, axes: Vec<Axis>, max_cases: usize, notify: Notify) -> Result<Grid> {
+    check_full_car(&base, &axes)?;
+    let (input, model, steps) = (base.to_json(), base.model(), base.ticks());
+    let count = count(&input, &axes, max_cases, steps)?;
+    // Never clone thousands of road nodes per row. The table and its
+    // spec remain shared. Only the numeric fields on allowed axes vary.
+    let mut row = input.clone();
+    let remove = |of: &mut Value, key| of.as_object_mut().unwrap().remove(key);
+    remove(&mut row["vehicle"], "preset");
+    if base.terrain.is_some() {
+        row["road"] = Value::Null;
+    } else {
+        remove(&mut row["road"], "kind");
+    }
+    let cases = expand(&row, &axes, count, notify, |mut json| {
+        let invalid = |e: serde_json::Error| Error::invalid("/axis", &e.to_string());
+        let mut case = base.clone();
+        case.params = serde_json::from_value(json["vehicle"].take()).map_err(invalid)?;
+        case.input.controls = serde_json::from_value(json["controls"].take()).map_err(invalid)?;
+        case.input.speed_kmh = serde_json::from_value(json["speed_kmh"].take()).map_err(invalid)?;
+        if case.terrain.is_none() {
+            case.input.road = serde_json::from_value(json["road"].take()).map_err(invalid)?;
+        }
+        case.validate()?;
+        Ok((case.params, case.input))
+    })?;
+    let (cases, grid_hash, profile) = match &base.terrain {
+        Some(terrain) => (
+            Cases::Profiled(cases, terrain.table.clone()),
+            hash(&(APP_VERSION, model, &input, &axes, &terrain.sha256))?,
+            Some(terrain.describe()),
+        ),
+        None => (
+            Cases::Full(cases),
+            hash(&(APP_VERSION, model, &input, &axes))?,
+            None,
+        ),
+    };
+    let batch = Batch {
+        step_us: base.step_us,
+        steps,
+        cases,
+    };
+    Ok(Grid {
+        batch,
+        model,
+        axes,
+        input,
+        grid_hash,
+        profile,
+    })
+}
+
+/// What a single run allows, but not a grid.
+fn check_full_car(case: &full::Case, axes: &[Axis]) -> Result<()> {
+    if case.method != Method::Ros2w {
+        return Err(Error::invalid(
+            "/solver/method",
+            "full-car sweeps use ros2w on both devices; use run for reference rk4",
+        ));
+    }
+    if case.terrain.is_some() && axes.iter().any(|a| a.path.starts_with("/road/")) {
+        return Err(Error::invalid(
+            "/axis",
+            "a grid shares one stationary road profile. Use separate sweeps for different profiles",
+        ));
+    }
+    let brush = match case.params.tire_model() {
+        TireModel::Brush(_) => true,
+        TireModel::Transient(_) => false,
+    };
+    for axis in axes {
+        let used = match axis.path.as_str() {
+            "/vehicle/spring_n_per_m" | "/vehicle/damper_n_s_per_m" => {
+                case.params.suspension.is_none()
+            }
+            "/vehicle/longitudinal_stiffness_per_load"
+            | "/vehicle/front_cornering_stiffness_per_load"
+            | "/vehicle/rear_cornering_stiffness_per_load"
+            | "/vehicle/slip_speed_mps" => brush,
+            _ => true,
+        };
+        if !used {
+            return Err(Error::invalid(
+                &axis.path,
+                "axis does not change this model's forces. Select a coefficient inside /vehicle/suspension/<axle> or /vehicle/tire/<axle>",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn quarter_cars(bytes: &[u8], axes: Vec<Axis>, max_cases: usize, notify: Notify) -> Result<Grid> {
+    if let contract::Road::Sampled { .. } = contract::parse(bytes)?.road {
+        return Err(Error::invalid("/road", "sweeps require raised_cosine"));
+    }
+    let base = plan(bytes, None)?;
+    let (input, steps) = (base.describe()["input"].take(), base.ticks() as u32);
+    let count = count(&input, &axes, max_cases, steps)?;
+    let cases = expand(&input, &axes, count, notify, |json| {
+        let case = plan(&serde_json::to_vec(&json).map_err(Error::io)?, None)?.case;
+        let contract::Road::RaisedCosine {
+            speed_kmh,
+            front_distance_m,
+            length_m,
+            height_m,
+        } = case.road
+        else {
+            unreachable!("no axis changes the kind of road");
+        };
+        Ok(quarter::Case {
+            params: case.vehicle.params(),
+            speed_kmh,
+            front_distance_m,
+            height_m,
+            length_m,
+        })
+    })?;
+    let batch = Batch {
+        step_us: base.case.solver.step_us as u32,
+        steps,
+        cases: Cases::Quarter(cases),
+    };
+    let model = contract::MODEL;
+    Ok(Grid {
+        batch,
+        model,
+        grid_hash: hash(&(APP_VERSION, model, &input, &axes))?,
+        axes,
+        input,
+        profile: None,
+    })
+}
+
+/// The number of cases, if it and the steps of all of them are allowed.
+fn count(input: &Value, axes: &[Axis], max_cases: usize, steps: u32) -> Result<usize> {
+    let count = dimension(input, axes, max_cases)?;
+    if count as u64 * u64::from(steps) > MAX_CASE_STEPS {
+        let message = format!("limit is {MAX_CASE_STEPS} case-steps per grid");
+        return Err(Error::new(2, "WORK_LIMIT", "validate", message));
+    }
+    Ok(count)
+}
+
+/// Reads the input of every case. An error names its case.
+fn expand<T>(
+    input: &Value,
+    axes: &[Axis],
+    count: usize,
+    notify: Notify,
+    read: impl Fn(Value) -> Result<T>,
+) -> Result<Vec<T>> {
+    let mut cases = Vec::with_capacity(count);
+    for i in 0..count {
+        let progress = Progress {
+            phase: "grid",
+            done: i as u64,
+            total: count as u64,
+        };
+        if i.is_multiple_of(128) && notify(progress) == Decision::Cancel {
+            let message = "stopped during grid validation";
+            return Err(Error::new(3, "CANCELLED", "plan", message));
+        }
+        cases.push(read(materialize(input, axes, i)).map_err(|mut e| {
+            e.message = format!("case {i}: {}", e.message);
+            e
+        })?);
+    }
+    Ok(cases)
+}
+
+fn hash(inputs: &impl Serialize) -> Result<String> {
+    Ok(digest(&serde_json::to_vec(inputs).map_err(Error::io)?))
 }
 
 #[cfg(test)]
