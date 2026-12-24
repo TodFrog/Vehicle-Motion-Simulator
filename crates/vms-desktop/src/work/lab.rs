@@ -213,25 +213,7 @@ pub fn export_signals(root: &Path, id: &str, path: &Path) -> runner::Result<()> 
     if !id.starts_with("lab-") {
         return runner::export(root, id, path).map(|_| ());
     }
-    let dir = lab_dir(root, id)?;
-    session::load_run(&dir).map_err(integrity)?;
-    // Validate the snapshot again so the bytes handed to write_new are
-    // covered even if signals.csv changed since the streaming integrity pass.
-    let manifest = runner::read_file(&dir.join("manifest.json"), 1024 * 1024).map_err(integrity)?;
-    if runner::read_file(&dir.join("manifest.sha256"), 64).map_err(integrity)?
-        != runner::digest(&manifest).as_bytes()
-    {
-        return Err(integrity("manifest checksum mismatch"));
-    }
-    #[derive(serde::Deserialize)]
-    struct Hashes {
-        signals_sha256: String,
-    }
-    let hashes: Hashes = serde_json::from_slice(&manifest).map_err(integrity)?;
-    let data = runner::read_file(&dir.join("signals.csv"), 100 * 1024 * 1024).map_err(integrity)?;
-    if runner::digest(&data) != hashes.signals_sha256 {
-        return Err(integrity("signals.csv checksum mismatch"));
-    }
+    let data = session::read_signals(&lab_dir(root, id)?).map_err(integrity)?;
     runner::write_new(path, &data)
 }
 
@@ -262,28 +244,8 @@ pub(super) fn restore(
     Ok(finish(case, setup, result, Some(id.to_owned())))
 }
 
-/// The compact session serializer puts the case ID near the start. Avoid
-/// parsing up to 80 MiB of saved traffic in the synchronous history panel.
 /// Labels are only hints. The load path verifies all files independently.
 pub(super) fn recent_title(dir: &Path, manifest: &[u8]) -> Option<String> {
-    use std::io::Read;
-    if runner::read_file(&dir.join("manifest.sha256"), 64).ok()?
-        != runner::digest(manifest).as_bytes()
-    {
-        return None;
-    }
-    let mut prefix = Vec::with_capacity(512);
-    std::fs::File::open(dir.join("session.json"))
-        .ok()?
-        .take(512)
-        .read_to_end(&mut prefix)
-        .ok()?;
-    let text = String::from_utf8_lossy(&prefix);
-    let title = text.split_once("\"case_id\":").and_then(|(_, v)| {
-        serde_json::Deserializer::from_str(v)
-            .into_iter::<String>()
-            .next()?
-            .ok()
-    });
-    Some(title.map_or_else(|| "실험".to_owned(), |s| format!("실험 {s}")))
+    session::finished(dir, manifest)
+        .then(|| session::case_id(dir).map_or_else(|| "실험".to_owned(), |id| format!("실험 {id}")))
 }

@@ -392,10 +392,8 @@ pub fn recent(root: &Path) -> Vec<(String, String)> {
             )
             .ok()?;
             let doc: Header = serde_json::from_slice(&bytes).ok()?;
-            if !matches!(
-                doc.model.as_str(),
-                full::MODEL | full::EXTENDED | full::DRIVING | full::AERO | full::REFERENCE
-            ) || doc.status != "succeeded"
+            if full::models::find(&doc.model).is_none()
+                || doc.status != "succeeded"
                 || doc.run_id != id
             {
                 return None;
