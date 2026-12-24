@@ -106,7 +106,12 @@ pub(crate) fn evaluate(
 
         // The brake acts on spin relative to the body.
         let relative = spin - (q * cos - p * sin);
-        let brake = brakes[i] / relative.hypot(BRAKE_SPIN);
+        let brake = if brakes[i] == 0.0 {
+            // Saves a slow root while no brake acts, which is most of the time.
+            brakes[i]
+        } else {
+            brakes[i] / relative.hypot(BRAKE_SPIN)
+        };
         let torque = drive[i] - brake * relative;
 
         let tire = model.react(&Wheel {
