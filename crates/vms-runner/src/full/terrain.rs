@@ -1,8 +1,12 @@
 //! Resolve a single immutable road for the entire run or parameter sweep.
 //! A stored surface can be replayed even if trigonometric functions have
 //! different last bits on the reading platform.
-use super::*;
-use crate::{read_file, write_new};
+use super::{CASE_LIMIT, Case, parse};
+use crate::{Error, Result, digest, read_file, write_new};
+use serde_json::{Value, json};
+use std::{path::Path, sync::Arc};
+use vms_vehicle::Road;
+use vms_vehicle::profile::{Profile, ProfileSpec};
 
 const MAGIC: &[u8; 8] = b"VMSROAD1";
 pub(crate) const TABLE_LIMIT: u64 = 16 + 32 * 65_536;
