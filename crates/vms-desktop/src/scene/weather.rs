@@ -88,7 +88,8 @@ impl Weather {
     pub fn new(case: &Case, time_s: f64, precipitation: bool) -> Self {
         let cover = covers(case, time_s);
         // The sky follows the road only when both sides agree; split friction is a test track.
-        let [wet, snow, _] = std::array::from_fn(|k| cover[0][k].min(cover[1][k]));
+        // A new covering does not compile before it is considered here.
+        let [wet, snow, _]: Cover = std::array::from_fn(|k| cover[0][k].min(cover[1][k]));
         let fall = f32::from(u8::from(precipitation));
         let mut weather = Self {
             overcast: (wet + snow).min(1.0),
