@@ -129,7 +129,7 @@ impl Sample {
 const BLOCK: usize = 1024;
 
 /// Writes the signals that this model records, one row per sample below their
-/// names, and returns the writer.
+/// names, and returns the flushed writer.
 pub fn write_signals<W: Write>(mut writer: W, model: &Model, samples: &[Sample]) -> io::Result<W> {
     let names = model.columns();
     let mut header = csv_writer();
@@ -148,6 +148,7 @@ pub fn write_signals<W: Write>(mut writer: W, model: &Model, samples: &[Sample])
             Ok::<_, io::Error>(())
         })?;
     }
+    writer.flush()?;
     Ok(writer)
 }
 
@@ -176,6 +177,13 @@ fn text(csv: csv::Writer<Vec<u8>>) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_buffered_writer_comes_back_empty() {
+        let writer = io::BufWriter::new(Vec::new());
+        let writer = write_signals(writer, &crate::full::models::ALL[0], &[]).unwrap();
+        assert!(writer.buffer().is_empty() && !writer.get_ref().is_empty());
+    }
 
     #[test]
     fn a_row_holds_every_signal_once() {
