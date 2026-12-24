@@ -114,7 +114,7 @@ fn the_recommended_vehicle_is_used_without_taking_a_place() {
         g.open(&now, None);
         frame(&mut g, &ctx, vec![]);
         let (p, name) = g.perform(&ctx, Act::UseRecommended).unwrap();
-        assert_eq!(name, IONIQ5);
+        assert_eq!(name, "Hyundai IONIQ 5");
         assert_eq!((p.mu, p.vehicle_kind()), (0.4, VehicleKind::Suv));
         assert!(p.aero.is_some() && !g.is_open());
         assert!(in_use(&name, &g.recommended, Some(&name), &p));

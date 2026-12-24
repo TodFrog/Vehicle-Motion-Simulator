@@ -3,10 +3,15 @@ use super::*;
 
 pub(super) const HIGH: f32 = 252.;
 
+/// Name of the vehicle that is drawn for these values.
+pub(super) fn drawn_name(params: &Params) -> &'static str {
+    vehicle::Vehicle::for_params(params).name
+}
+
 /// The 3D body drawn for these values.
 pub(super) fn body_text(params: &Params) -> String {
     if params.design.is_some_and(|d| d.variant.is_some()) {
-        return format!("전용 3D 외형: {IONIQ5}");
+        return format!("전용 3D 외형: {}", drawn_name(params));
     }
     let kind = names::body(params.vehicle_kind());
     if params.design.is_some() {

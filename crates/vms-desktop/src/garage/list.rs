@@ -41,9 +41,10 @@ impl Garage {
     }
 
     fn recommendation(&self, ui: &mut Ui, act: &mut Option<Act>) {
+        let name = drawn_name(&self.recommended);
         let r = ui.allocate_space(vec2(ui.available_width(), 74.)).1;
         let used = in_use(
-            IONIQ5,
+            name,
             &self.recommended,
             self.label.as_deref(),
             &self.current,
@@ -60,7 +61,8 @@ impl Garage {
         }
         let x = art.right() + 12.;
         let wide = at.left() - 10. - x;
-        let title = format!("추천 SUV: {IONIQ5}");
+        let kind = names::body(self.recommended.vehicle_kind());
+        let title = format!("추천 {kind}: {name}");
         let color = if used { MINT } else { WHITE };
         short(ui, pos2(x, r.top() + 8.), wide, &title, bold(15.), color);
         let y = r.top() + 31.;
@@ -79,7 +81,7 @@ impl Garage {
             Sense::hover(),
         )
         .on_hover_text(format!(
-            "{IONIQ5}\n{RECOMMENDED_TRIM}\n{}\n제조사 공식 모델이 아니며, 공개되지 않은 값은 추정했습니다. 그림과 3D는 제원에 맞춘 자체 외형이며 실제 디자인이 아닙니다.",
+            "{name}\n{RECOMMENDED_TRIM}\n{}\n제조사 공식 모델이 아니며, 공개되지 않은 값은 추정했습니다. 그림과 3D는 제원에 맞춘 자체 외형이며 실제 디자인이 아닙니다.",
             size_text(&self.recommended)
         ));
     }

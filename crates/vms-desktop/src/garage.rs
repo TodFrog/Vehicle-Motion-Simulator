@@ -17,12 +17,7 @@ mod tests;
 pub use store::tests::write_examples;
 
 use crate::{
-    ui::{
-        icons::*,
-        names::{self, IONIQ5},
-        theme::*,
-        widgets::*,
-    },
+    ui::{icons::*, names, theme::*, widgets::*},
     vehicle,
     work::dialogs,
 };
@@ -242,7 +237,8 @@ impl Garage {
                 }));
             }
             Act::UseRecommended => {
-                return self.choose(self.recommended, IONIQ5.to_owned());
+                let name = card::drawn_name(&self.recommended);
+                return self.choose(self.recommended, name.to_owned());
             }
             Act::Use(k) => {
                 let v = &self.item(k)?.saved.vehicle;

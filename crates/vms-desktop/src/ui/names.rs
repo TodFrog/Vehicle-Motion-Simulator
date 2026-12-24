@@ -20,8 +20,6 @@ pub fn named<T: Copy, const N: usize>(
     values.map(|v| (v, name(v)))
 }
 
-/// The reference car, which the garage recommends.
-pub const IONIQ5: &str = "Hyundai IONIQ 5";
 /// Open question: the file of this vehicle says "Hyundai IONIQ 5".
 pub fn reference_in_hint(variant: Variant) -> &'static str {
     match variant {
