@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from common import VERSION, digest, require
-from package_windows import (ADVANCED_BENCHMARK, AERO_BENCHMARK, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
+from package_windows import (ADVANCED_BENCHMARK, AERO_BENCHMARK, CLASSES, COMPONENTS_MEMBER, DOCS, EXAMPLES, FMU_NAME,
                              DRIVING_BENCHMARK, REFERENCE_BENCHMARK, check_driving_benchmark,
                              MEX_MEMBER, MODEL_MEMBER, PYTHON_FILES, SIMULINK_BENCHMARK,
                              check_aero_benchmark, check_benchmark, check_example_receipts, check_pe,
@@ -265,7 +265,7 @@ def smoke_catalog(root, invoke):
     check_driving_benchmark((root / REFERENCE_BENCHMARK).read_bytes(), catalog, reference=True)
     require(catalog["kind"] == "catalog" and catalog["model"] == DRIVING_MODEL
             and catalog["data_origin"] == "synthetic", "Invalid catalog identity")
-    for name, count in (("vehicles", 6), ("scenarios", 50)):
+    for name, count in (("vehicles", len(CLASSES)), ("scenarios", 50)):
         rows = catalog[name]
         require(len(rows) == len({row["id"] for row in rows}) == count
                 and all(row["id"] and row["title"] and row["description"] for row in rows),
