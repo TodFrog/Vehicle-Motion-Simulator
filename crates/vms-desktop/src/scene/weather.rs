@@ -3,25 +3,46 @@
 //! This only selects a picture. Road heights come from the road table and never from here.
 use vms_runner::full::Case;
 
-/// Weights of water, snow and ice. The rest is dry.
-type Cover = [f32; 3];
-
-/// Friction coefficients at which a look is complete. Between two of them both are mixed.
-const DRY: f64 = 0.80;
-const WET: [f64; 2] = [0.44, 0.70];
-const SNOW: [f64; 2] = [0.24, 0.38];
-const ICE: f64 = 0.20;
-
-fn ramp(from: f64, to: f64, x: f64) -> f32 {
-    ((x - from) / (to - from)).clamp(0.0, 1.0) as f32
+/// Something slippery that covers the dry road.
+struct Covering {
+    name: &'static str,
+    /// Friction coefficients at which it starts to replace the one before and at which it is
+    /// complete. Between them both are mixed.
+    friction: [f64; 2],
 }
+
+/// From the least to the most slippery. `shader/weather.wgsl` draws them.
+const COVERINGS: [Covering; 3] = [
+    Covering {
+        name: "젖은 길",
+        friction: [0.80, 0.70],
+    },
+    Covering {
+        name: "눈길",
+        friction: [0.44, 0.38],
+    },
+    Covering {
+        name: "빙판",
+        friction: [0.24, 0.20],
+    },
+];
+const DRY: &str = "마른 길";
+
+/// Weights of the coverings. The rest is dry.
+type Cover = [f32; COVERINGS.len()];
 
 /// Look of one friction coefficient.
 fn cover(mu: f64) -> Cover {
-    let ice = ramp(SNOW[0], ICE, mu);
-    let snow = ramp(WET[0], SNOW[1], mu) - ice;
-    let wet = (ramp(DRY, WET[1], mu) - snow - ice).max(0.0);
-    [wet, snow, ice]
+    let mut cover = COVERINGS.map(|c| {
+        let [from, to] = c.friction;
+        ((mu - from) / (to - from)).clamp(0.0, 1.0) as f32
+    });
+    // Every one leaves room for the more slippery ones, whose weights are final by then.
+    for k in (0..cover.len()).rev() {
+        let rest = cover[k + 1..].iter();
+        cover[k] = rest.fold(cover[k], |weight, other| (weight - other).max(0.0));
+    }
+    cover
 }
 
 /// Looks left and right of the vehicle at a time. A programmed change goes directly from the first
@@ -59,6 +80,7 @@ pub struct Weather {
 }
 
 impl Weather {
+    /// Four numbers, then room for four weights on each side.
     pub const LEN: usize = 4 + 2 * 4;
 
     /// `precipitation` lets rain and snow fall over a wet and a snowy road.
@@ -93,11 +115,12 @@ impl Weather {
 
     /// In the order of the shader.
     pub fn floats(&self) -> [f32; Self::LEN] {
-        let [[a, b, c], [d, e, f]] = self.cover;
-        let sky = [self.overcast, self.rain, self.snowfall, self.time];
         let mut out = [0.0; Self::LEN];
-        out[..4].copy_from_slice(&sky);
-        out[4..].copy_from_slice(&[a, b, c, 0.0, d, e, f, 0.0]);
+        let (sky, sides) = out.split_at_mut(4);
+        sky.copy_from_slice(&[self.overcast, self.rain, self.snowfall, self.time]);
+        for (side, cover) in sides.as_chunks_mut::<4>().0.iter_mut().zip(self.cover) {
+            side[..cover.len()].copy_from_slice(&cover);
+        }
         out
     }
 }
@@ -107,16 +130,12 @@ pub fn names(case: &Case, time_s: f64) -> [&'static str; 2] {
     covers(case, time_s).map(name)
 }
 
-fn name([wet, snow, ice]: Cover) -> &'static str {
-    let all = [
-        (1.0 - wet - snow - ice, "마른 길"),
-        (wet, "젖은 길"),
-        (snow, "눈길"),
-        (ice, "빙판"),
-    ];
-    let first = all[0];
-    all.into_iter()
-        .fold(first, |a, b| if b.0 > a.0 { b } else { a })
+/// The one with the largest weight.
+fn name(cover: Cover) -> &'static str {
+    let dry = cover.iter().fold(1.0, |rest, weight| rest - weight);
+    let coverings = cover.into_iter().zip(COVERINGS.map(|c| c.name));
+    coverings
+        .fold((dry, DRY), |a, b| if b.0 > a.0 { b } else { a })
         .1
 }
 
