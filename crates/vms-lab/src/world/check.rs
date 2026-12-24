@@ -1,6 +1,7 @@
 //! Limits of the inputs. Errors start with the JSON path of the value.
 
 use super::{MAX_SENSORS, MAX_TRAFFIC, World};
+use std::fmt::Display;
 
 impl World {
     /// Errors start with the JSON path of the value inside this object.
@@ -33,10 +34,10 @@ impl World {
                 ("noise/range_rate_mps", n.range_rate_mps, 0., 10.),
                 ("noise/miss_probability", n.miss_probability, 0., 1.),
             ] {
-                within(&format!("{at}/{name}"), value, low, high)?;
+                within(format_args!("{at}/{name}"), value, low, high)?;
             }
-            check_time(&format!("{at}/period_us"), s.period_us, 1, step_us)?;
-            check_time(&format!("{at}/delay_us"), s.delay_us, 0, step_us)?;
+            check_time(format_args!("{at}/period_us"), s.period_us, 1, step_us)?;
+            check_time(format_args!("{at}/delay_us"), s.delay_us, 0, step_us)?;
         }
         let mut names = std::collections::HashMap::new();
         for (i, t) in self.traffic.iter().enumerate() {
@@ -77,8 +78,9 @@ fn check_id<'a>(
     Ok(())
 }
 
-// NaN is outside every range.
-pub(crate) fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), String> {
+/// NaN is outside every range. The name is written only into the message, so
+/// compose it with `format_args!`: a recording has 2 million values to check.
+pub(crate) fn within(name: impl Display, value: f64, low: f64, high: f64) -> Result<(), String> {
     if (low..=high).contains(&value) {
         Ok(())
     } else {
@@ -87,7 +89,12 @@ pub(crate) fn within(name: &str, value: f64, low: f64, high: f64) -> Result<(), 
 }
 
 /// Rounding to the grid would silently change the requested timing.
-pub(crate) fn check_time(name: &str, value: u32, low: u32, step_us: u32) -> Result<(), String> {
+pub(crate) fn check_time(
+    name: impl Display,
+    value: u32,
+    low: u32,
+    step_us: u32,
+) -> Result<(), String> {
     if !(low..=1_000_000).contains(&value) {
         return Err(format!("{name} must be in [{low}, 1000000], got {value}"));
     }

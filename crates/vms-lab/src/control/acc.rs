@@ -62,7 +62,7 @@ impl Acc {
             ("gap_gain", self.gap_gain, 0.01, 5.),
             ("rate_gain", self.rate_gain, 0., 5.),
         ] {
-            within(&format!("acc/{name}"), value, low, high)?;
+            within(format_args!("acc/{name}"), value, low, high)?;
         }
         check_time("acc/period_us", self.period_us, 1, step_us)?;
         check_time("acc/timeout_us", self.timeout_us, 1, step_us)?;

@@ -150,7 +150,7 @@ impl Traffic {
 
     pub(super) fn check(&self, at: &str) -> Result<(), String> {
         for (i, (low, high)) in [(0.3, 30.), (0.2, 5.), (0.3, 5.)].into_iter().enumerate() {
-            within(&format!("{at}/size_m/{i}"), self.size_m[i], low, high)?;
+            within(format_args!("{at}/size_m/{i}"), self.size_m[i], low, high)?;
         }
         let at = format!("{at}/motion");
         match &self.motion {
@@ -161,21 +161,26 @@ impl Traffic {
                 brake,
                 lane_change,
             } => {
-                within(&format!("{at}/gap_m"), *gap_m, -500., 1_000.)?;
-                within(&format!("{at}/lateral_m"), *lateral_m, -50., 50.)?;
-                within(&format!("{at}/speed_kmh"), *speed_kmh, 0., 300.)?;
+                within(format_args!("{at}/gap_m"), *gap_m, -500., 1_000.)?;
+                within(format_args!("{at}/lateral_m"), *lateral_m, -50., 50.)?;
+                within(format_args!("{at}/speed_kmh"), *speed_kmh, 0., 300.)?;
                 if let Some(b) = brake {
-                    within(&format!("{at}/brake/start_s"), b.start_s, 0., 1e5)?;
-                    within(&format!("{at}/brake/decel_mps2"), b.decel_mps2, 0.01, 12.)?;
-                    let name = format!("{at}/brake/final_speed_kmh");
-                    within(&name, b.final_speed_kmh, 0., *speed_kmh)?;
+                    within(format_args!("{at}/brake/start_s"), b.start_s, 0., 1e5)?;
+                    within(
+                        format_args!("{at}/brake/decel_mps2"),
+                        b.decel_mps2,
+                        0.01,
+                        12.,
+                    )?;
+                    let name = format_args!("{at}/brake/final_speed_kmh");
+                    within(name, b.final_speed_kmh, 0., *speed_kmh)?;
                 }
                 if let Some(c) = lane_change {
-                    within(&format!("{at}/lane_change/start_s"), c.start_s, 0., 1e5)?;
-                    let name = format!("{at}/lane_change/duration_s");
-                    within(&name, c.duration_s, 0.5, 60.)?;
+                    within(format_args!("{at}/lane_change/start_s"), c.start_s, 0., 1e5)?;
+                    let name = format_args!("{at}/lane_change/duration_s");
+                    within(name, c.duration_s, 0.5, 60.)?;
                     within(
-                        &format!("{at}/lane_change/lateral_m"),
+                        format_args!("{at}/lane_change/lateral_m"),
                         c.lateral_m,
                         -50.,
                         50.,
@@ -215,7 +220,7 @@ impl Traffic {
                         ),
                         ("yaw_rad", p.yaw_rad, -1e4, 1e4),
                     ] {
-                        within(&format!("{at}/points/{i}/{name}"), value, low, high)?;
+                        within(format_args!("{at}/points/{i}/{name}"), value, low, high)?;
                     }
                 }
                 for (i, pair) in points.windows(2).enumerate() {
