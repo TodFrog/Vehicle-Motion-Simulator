@@ -1,6 +1,6 @@
 # Hyundai IONIQ 5 reference vehicle
 
-Choose **내 차량 보관함** (Ctrl+G) → **Hyundai IONIQ 5** → **이 차 사용**, or use the reference SUV link above the six generic bodies. This built-in example occupies no user slot. Choosing it replaces the vehicle parameters and keeps the road friction, speed, duration and solver settings. Save an edited copy under SUV to keep it. The **24 slots per class** apply to saved copies.
+Choose **내 차량 보관함** (Ctrl+G) → **Hyundai IONIQ 5** → **이 차 사용**, or use the reference SUV link above the seven generic bodies. This built-in example occupies no user slot. Choosing it replaces the vehicle parameters and keeps the road friction, speed, duration and solver settings. Save an edited copy under SUV to keep it. The **24 slots per class** apply to saved copies.
 
 The example represents a Korean-market Long Range 2WD with 19-inch wheels, 84 kWh and no built-in camera option. It uses an original simplified 3D body. No manufacturer CAD, logos, photos, ECU data or commercial solver files are distributed. This independent model has no manufacturer endorsement or validation against measurements of a production vehicle.
 

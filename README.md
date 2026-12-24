@@ -47,7 +47,7 @@ Inspect a [map](docs/map-cli.md) with `vms map inspect`, list [sensor layouts](d
 | [Sensors and traffic](docs/lab-cli.md) | CPU f64, up to 12 object sensors, 16 scripted vehicles, an optional cruise controller, driver recordings and simulated ECU timing. Overlap is measured without impact forces. |
 | [MATLAB and Simulink](simulink/README.md) | Win64 MEX for full-vehicle co-simulation. The [quarter-car model](docs/pilot.md) also offers an [FMI 2.0 interface](docs/interop.md). |
 
-The [50 driving scenarios](docs/scenarios.md) exercise models and controllers. The six generic vehicles use synthetic parameters. The [Hyundai IONIQ 5 example](docs/ioniq5.md) combines selected public specifications with estimates. Manufacturer diagrams inform the sensor layouts. Exact extrinsics and sensing performance are assumptions. Neither the vehicle response nor driver assistance functions have been validated on the named production cars.
+The [50 driving scenarios](docs/scenarios.md) exercise models and controllers. The seven generic vehicles use synthetic parameters. The [Hyundai IONIQ 5 example](docs/ioniq5.md) combines selected public specifications with estimates. Manufacturer diagrams inform the sensor layouts. Exact extrinsics and sensing performance are assumptions. Neither the vehicle response nor driver assistance functions have been validated on the named production cars.
 
 ## Build from source
 
@@ -72,7 +72,7 @@ Project code is provided under the [MIT license](LICENSE). Dependencies, fonts, 
 
 차량 그림에서 차종을 고르고 주행 조건을 바꿔 가며 14자유도 전차량의 움직임을 확인하는 Windows 앱이다. 차량 선택, 시나리오, 물리 계산과 기록 형식을 CLI와 공유한다. 브라우저, 서버, 상용 솔버 없이 동작한다.
 
-0.6에서는 [아이오닉 5](docs/ioniq5.md)를 골라 [센서를 직접 배치](docs/sensor-layouts.md)하고 [지도와 장애물](docs/map-editor.md)을 그리거나 OSM 파일에서 도로를 가져올 수 있다. 눈길과 젖은 도로를 구분하고, 앞차와 센서를 배치하고, 차량 컴퓨터의 명령 주기와 지연을 바꿔 결과를 비교할 수 있다. [6차종](docs/preview/vehicles.png)과 [주행 시험 50종](docs/scenarios.md)에 [공기 저항](examples/full/aero.json)을 선택할 수 있다. 0.2.0~0.5.0 전차량 실행 기록도 계속 열 수 있다.
+0.6에서는 [아이오닉 5](docs/ioniq5.md)를 골라 [센서를 직접 배치](docs/sensor-layouts.md)하고 [지도와 장애물](docs/map-editor.md)을 그리거나 OSM 파일에서 도로를 가져올 수 있다. 눈길과 젖은 도로를 구분하고, 앞차와 센서를 배치하고, 차량 컴퓨터의 명령 주기와 지연을 바꿔 결과를 비교할 수 있다. [7차종](docs/preview/vehicles.png)과 [주행 시험 50종](docs/scenarios.md)에 [공기 저항](examples/full/aero.json)을 선택할 수 있다. 0.2.0~0.5.0 전차량 실행 기록도 계속 열 수 있다.
 
 [![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench05.png)](docs/preview/workbench05.png)
 
@@ -199,7 +199,7 @@ python -B tools/check_kit.py dist/VMS-0.6.0-win64.zip --gpu --desktop --fit --al
 
 ## 적용 범위와 라이선스
 
-[주행 시험](docs/scenarios.md)은 미리 정한 조향과 가감속을 재생한다. 실험 세션에서는 운전 기록이나 예제 ACC를 사용할 수 있다. 주변 차량은 정한 궤적을 따른다. [차종별 현가 및 동력 모델](crates/vms-vehicle/CATALOG.md)은 합성 제원과 휠 기준 등가 특성을 사용한다. 정지 공기에서의 종방향 항력을 선택할 수 있다. 실제 링크의 운동, 변속 과정과 배터리 에너지는 계산하지 않는다. [CPU와 GPU 350건 비교](docs/benchmarks/driving-0.6.0.json)와 [공기 저항 6차종 대조](docs/benchmarks/aero-0.6.0.json)는 최종 상태와 요약값의 장치 간 차이를 확인했다.
+[주행 시험](docs/scenarios.md)은 미리 정한 조향과 가감속을 재생한다. 실험 세션에서는 운전 기록이나 예제 ACC를 사용할 수 있다. 주변 차량은 정한 궤적을 따른다. [차종별 현가 및 동력 모델](crates/vms-vehicle/CATALOG.md)은 합성 제원과 휠 기준 등가 특성을 사용한다. 정지 공기에서의 종방향 항력을 선택할 수 있다. 실제 링크의 운동, 변속 과정과 배터리 에너지는 계산하지 않는다. [CPU와 GPU 400건 비교](docs/benchmarks/driving-0.6.0.json)와 [공기 저항 7차종 대조](docs/benchmarks/aero-0.6.0.json)는 최종 상태와 요약값의 장치 간 차이를 확인했다.
 
 [기본 모델](crates/vms-vehicle/MODEL.md)과 [확장 모델](crates/vms-vehicle/ADVANCED.md)은 점 접촉과 작은 롤각 및 피치각을 가정한다. 기본 차량 계수는 합성값이다. 공개 시험과의 비교 범위는 [순수 미끄럼](docs/slip.md), [횡력 응답](docs/lateral.md), [댐퍼 단품](docs/components.md)이다. 실차 전차량 정확도, 전복 판정, 하드 실시간 제어와 상용 솔버의 직접 호환성은 확인하지 않았다. 상용 프로젝트나 고유 파일을 직접 여는 기능은 없다.
 

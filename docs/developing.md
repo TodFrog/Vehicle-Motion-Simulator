@@ -61,14 +61,16 @@ In a recipe, a file name is relative to the `src` folder of the crate named befo
 
 ### Vehicle
 
-1. `vms-vehicle`: `catalog/vehicles.rs`. For a class, a line in `VehicleKind` and its `Class` record. For a real car, a line in `Variant` and its `Reference` record with the source of each figure. Raise `VERSION` in `catalog.rs`.
+1. `vms-vehicle`: `catalog/vehicles.rs`. For a class, a line in `VehicleKind` and its `Class` record. For a real car, a line in `Variant` and its `Reference` record with the source of each figure. Raise `VERSION` in `catalog.rs`, also when no other vehicle changes.
 2. `vms-desktop`: a file in `vehicle/`, its `mod` line and its arm in `Vehicle::of` or `Vehicle::reference`. For a real car also `reference_in_hint` in `ui/names.rs`.
 3. `vms-cli`: `vehicle_text` or `reference_text` in `commands/catalog.rs`.
 4. The identifier in the schemas in `examples/full`.
+5. For a class, `KINDS` in `tools/python/vmslink/traffic.py` and `CLASSES` in `tools/package_windows.py`.
+6. The benchmark records of this version that list the classes or `VERSION`: `aero`, `driving` and `reference` in `docs/benchmarks`. [advanced.md](advanced.md) has the commands. `VMS_REFERENCE_REPORT` works like `VMS_DRIVING_REPORT`. The rows of the other vehicles must not change, apart from times.
 
-Reports: the compiler for steps 2 and 3. `the_schemas_say_the_same_as_the_code` for step 4, `the_catalog_has_a_new_version_when_its_numbers_change` for the version.
+Reports: the compiler for steps 2 and 3 and for the expected values in `tests/catalog.rs` and `program_gpu.rs`. `the_schemas_say_the_same_as_the_code` for step 4, `the_python_package_writes_what_can_be_read` for `KINDS`, `the_catalog_has_a_new_version_when_its_numbers_change` for the version, `package_windows.py` for `CLASSES` and step 6. The fingerprint keeps the first classes in their old records and puts a new one in records of its own.
 
-By hand: `KINDS` in `tools/python/vmslink/traffic.py` for a class, the recommended car in `garage.rs`, [catalog-cli.md](catalog-cli.md), [CATALOG.md](../crates/vms-vehicle/CATALOG.md) and [vehicle-rights.md](vehicle-rights.md).
+By hand: look at the new body beside the others in the pictures of `save_kinds` and `save_cards`, and at the picker and the garage in the smallest window. The recommended car in `garage.rs`. The picture `docs/preview/vehicles.png` is `picker-1500` of `save_cards`. Search the manuals for the number of classes and for `minivan`, above all [catalog-cli.md](catalog-cli.md), [CATALOG.md](../crates/vms-vehicle/CATALOG.md), [garage.md](garage.md) and [vehicle-rights.md](vehicle-rights.md).
 
 ### Tire model
 
@@ -232,7 +234,7 @@ Times are from a desktop PC with 16 logical processors and an RTX 4060, after a 
 | The same on the GPU | the same with `--gpu` and another `DIR` | 10 s |
 | Output of the CLI | `python -B tools/compare_cli.py OLD\vms.exe target\release\vms.exe` | 90 s |
 | Every screen as text | `cargo test --release -p vms-desktop ui_dump -- --ignored --nocapture` | 30 s |
-| Pictures of the 3D view | `cargo test --release -p vms-desktop ::save_ -- --ignored --nocapture` | 5 s |
+| Pictures of the 3D view and of the vehicle lists | `cargo test --release -p vms-desktop ::save_ -- --ignored --nocapture` | 5 s |
 | GPU kernels | `cargo test --release -p vms-gpu -p vms-compute -- --include-ignored --test-threads=1` | 20 s |
 | Scenarios on the GPU | `cargo test --release -p vms-runner --test driving_hardware -- --include-ignored --test-threads=1` | 35 s |
 

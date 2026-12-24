@@ -61,7 +61,7 @@ time_s,actor_id,kind,x_m,y_m,z_m,yaw_rad,world_vx_mps,world_vy_mps,length_m,widt
 | 주기 | 고정 간격 10 ms~1 s, 표본 2개 이상, 최대 40 s |
 | 차량 | 최대 16대. 등장부터 이탈까지 모든 표본에 존재. 행이 없는 시각에는 보이지 않음 |
 | `actor_id` | 영문자, 숫자, `.`, `_`, `-`로 1~64자 |
-| `kind` | `sedan`, `suv`, `hatchback`, `sport`, `minivan`, `pickup` |
+| `kind` | `sedan`, `suv`, `hatchback`, `sport`, `coupe`, `minivan`, `pickup` |
 
 JSON의 최상위 키는 아래 13개이며 모두 필수다.
 
