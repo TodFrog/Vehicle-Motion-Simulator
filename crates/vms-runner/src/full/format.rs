@@ -200,12 +200,14 @@ impl Case {
             road["kind"] = json!("raised_cosine");
             road
         };
-        json!({
+        let mut out = json!({
             "schema_version":"1.0","case_id":self.case_id,
             "model":{"id":models::ID,"version":models::of(self).version()},
-            "vehicle":vehicle,"speed_kmh":self.input.speed_kmh,"road":road,"controls":self.input.controls,
+            "vehicle":vehicle,"speed_kmh":self.input.speed_kmh,"controls":self.input.controls,
             "solver":{"method":self.method.id(),"step_us":self.step_us,"duration_us":self.duration_us},
             "compute":{"backend":"cpu","precision":"f64"},"seed":self.seed,
-        })
+        });
+        out["road"] = road;
+        out
     }
 }

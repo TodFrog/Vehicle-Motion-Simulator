@@ -12,16 +12,21 @@ fn execute(
     trace: &mut Vec<Sample>,
 ) -> Result<Value> {
     case.validate()?;
+    let description = case.describe();
+    let hash = description["plan_hash"]
+        .as_str()
+        .expect("a hash")
+        .to_owned();
     store::execute(
         root,
         store::RunSpec {
             model: case.model(),
             profile: case.terrain.as_ref().map(|t| t.bytes.as_slice()),
             case_id: &case.case_id,
-            hash: &case.hash(),
+            hash: &hash,
             step_us: case.step_us.into(),
             ticks: case.ticks().into(),
-            description: case.describe(),
+            description,
         },
         expected_hash,
         request_id,

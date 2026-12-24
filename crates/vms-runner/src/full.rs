@@ -1,5 +1,6 @@
 //! Single full vehicle runs resolve to the reference CPU/f64 solver.
 use crate::{APP_VERSION, Error, Result, digest, request};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use vms_vehicle::profile::Profile;
@@ -156,12 +157,25 @@ impl Case {
     }
     /// Rebuild a receipt with its original application version during verification.
     pub fn hash_for(&self, version: &str) -> String {
-        let mut payload =
-            json!({"app_version":version,"model":self.model(),"input":self.to_json()});
-        if let Some(t) = &self.terrain {
-            payload["profile_sha256"] = json!(t.sha256);
+        self.hash_of(&self.to_json(), version)
+    }
+    fn hash_of(&self, input: &Value, version: &str) -> String {
+        /// Sorted by name, like every JSON object of the program.
+        #[derive(Serialize)]
+        struct Payload<'a> {
+            app_version: &'a str,
+            input: &'a Value,
+            model: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            profile_sha256: Option<&'a str>,
         }
-        digest(payload.to_string().as_bytes())
+        let payload = Payload {
+            app_version: version,
+            input,
+            model: self.model(),
+            profile_sha256: self.terrain.as_ref().map(|t| t.sha256.as_str()),
+        };
+        digest(&serde_json::to_vec(&payload).expect("a JSON value"))
     }
     fn aero_description(&self) -> Option<Value> {
         self.params.aero.map(|aero| {
@@ -172,10 +186,13 @@ impl Case {
         })
     }
     pub fn describe(&self) -> Value {
+        let input = self.to_json();
         let mut out = json!({"schema_version":"1.0","kind":"plan","status":"planned","case_id":self.case_id,
-            "observation":"at_grid_time","model":self.model(),"plan_hash":self.hash(),"input":self.to_json(),"source":null,
+            "observation":"at_grid_time","model":self.model(),"plan_hash":self.hash_of(&input, APP_VERSION),"source":null,
             "method":self.method.id(),"substeps":self.substeps(),"ticks":self.ticks(),"samples":u64::from(self.ticks())+1,
             "backend":"cpu","precision":"f64","reason":"single_run_cpu_reference"});
+        // Moved, not copied by `json!`: a road table can have 65,536 rows.
+        out["input"] = input;
         if let Some(t) = &self.terrain {
             out["profile"] = t.describe();
         }
