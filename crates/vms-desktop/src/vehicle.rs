@@ -17,7 +17,7 @@ mod suv;
 
 pub use body::Body;
 use eframe::egui::{Color32, Painter, Rect};
-pub use look::Look;
+pub use look::{Bed, Look};
 use side_view::SideView;
 use vms_vehicle::{
     Params, VehicleKind,

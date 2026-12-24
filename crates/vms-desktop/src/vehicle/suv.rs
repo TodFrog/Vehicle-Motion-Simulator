@@ -108,6 +108,9 @@ pub(super) static SUV: Vehicle = Vehicle {
         cabin: vec3(-0.02, 0.0, 0.19),
         rows: &[-1.00],
         shelf: false,
+        spoiler: true,
+        rails: true,
+        wing: false,
         look: Look {
             side_window: [edge(0.80, 0.35), edge(-2.09, 0.30)],
             windscreen: [0.18, 0.94],

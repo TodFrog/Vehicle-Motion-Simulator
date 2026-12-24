@@ -108,6 +108,9 @@ pub(super) static HATCHBACK: Vehicle = Vehicle {
         cabin: vec3(-0.01, 0.0, 0.045),
         rows: &[-0.92],
         shelf: false,
+        spoiler: true,
+        rails: false,
+        wing: false,
         look: Look {
             side_window: [edge(0.83, 0.35), edge(-1.62, 0.55)],
             windscreen: [0.21, 0.965],

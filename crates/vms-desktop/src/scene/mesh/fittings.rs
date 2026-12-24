@@ -5,7 +5,7 @@ use super::{
     mat, mix,
     skin::{Stations, body_point, curve},
 };
-use crate::vehicle::Body;
+use crate::vehicle::{Bed, Body};
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
@@ -127,108 +127,132 @@ pub(super) fn fittings(m: &mut Mesh, b: &Body, rows: &Stations, paint: [f32; 3])
 /// Parts that only some vehicles have.
 fn extras(m: &mut Mesh, b: &Body, painted: Mat, trim: Mat) {
     let bright = mat([0.55, 0.57, 0.60], 0.30, 0.9, Kind::Fitting);
-    let height = |x: f32| curve(b.top, x) - curve(b.crown, x);
     if let Some(bed) = &b.look.bed {
-        let (x0, x1, y1) = (bed.start, bed.end, bed.half_width);
-        // Open cargo bed inside the hole that the shader cuts into the shell.
-        let liner = mat([0.030, 0.031, 0.034], 0.75, 0.0, Kind::Cabin);
-        let (rail, floor) = (height(0.5 * (x0 + x1)) - 0.004, 0.80);
-        let corner = [(x0, -y1), (x1, -y1), (x1, y1), (x0, y1)];
-        for k in 0..4 {
-            let (a, c) = (corner[k], corner[(k + 1) % 4]);
-            m.grid(2, 2, false, false, liner, |r, t| {
-                let p = if t == 0 { a } else { c };
-                (vec3(p.0, p.1, if r == 0 { rail } else { floor }), [0.0; 2])
-            });
-        }
-        m.grid(2, 2, false, true, liner, |r, t| {
-            (vec3([x0, x1][r], [-y1, y1][t], floor), [0.0; 2])
-        });
-        for k in 0..9 {
-            let y = (k as f32 / 8.0 - 0.5) * 2.0 * (y1 - 0.09);
-            m.block(
-                vec3(0.5 * (x0 + x1), y, floor + 0.006),
-                vec3(0.5 * (x1 - x0) - 0.03, 0.035, 0.008),
-                0.006,
-                liner,
-            );
-        }
-        for s in [-1.0f32, 1.0] {
-            m.block(
-                vec3(b.axle[1], s * (y1 - 0.10), floor + 0.09),
-                vec3(0.40, 0.11, 0.12),
-                0.05,
-                liner,
-            );
-            // Rail caps and side steps.
-            m.block(
-                vec3(0.5 * (x0 + x1), s * (y1 + 0.028), rail + 0.012),
-                vec3(0.5 * (x1 - x0) + 0.03, 0.036, 0.012),
-                0.010,
-                trim,
-            );
-            m.tube(
-                vec3(0.60, s * 0.93, 0.355),
-                vec3(-1.45, s * 0.93, 0.355),
-                0.042,
-                0.042,
-                trim,
-            );
-        }
-        for (x, y, z) in [(b.nose - 0.035, 0.80, 0.545), (b.tail + 0.035, 0.84, 0.555)] {
-            let bow = if x > 0.0 { -0.13 } else { 0.05 };
-            m.rounded(vec3(0.075, y, 0.085), 0.035, bright, 14, |p| {
-                vec3(x + p.x + bow * (p.y / y).powi(4), p.y, z + p.z)
-            });
-        }
-        return;
+        cargo_bed(m, b, bed, trim, bright);
     }
+    if b.spoiler {
+        spoiler(m, b, painted);
+    }
+    if b.rails {
+        rails(m, b, bright);
+    }
+    if b.wing {
+        wing(m, b, trim);
+    }
+}
+
+/// Height of the roof edge above the road.
+fn height(b: &Body, x: f32) -> f32 {
+    curve(b.top, x) - curve(b.crown, x)
+}
+
+/// Open cargo bed inside the hole that the shader cuts into the shell, with side steps and bumpers.
+fn cargo_bed(m: &mut Mesh, b: &Body, bed: &Bed, trim: Mat, bright: Mat) {
+    let (x0, x1, y1) = (bed.start, bed.end, bed.half_width);
+    let liner = mat([0.030, 0.031, 0.034], 0.75, 0.0, Kind::Cabin);
+    let (rail, floor) = (height(b, 0.5 * (x0 + x1)) - 0.004, 0.80);
+    let corner = [(x0, -y1), (x1, -y1), (x1, y1), (x0, y1)];
+    for k in 0..4 {
+        let (a, c) = (corner[k], corner[(k + 1) % 4]);
+        m.grid(2, 2, false, false, liner, |r, t| {
+            let p = if t == 0 { a } else { c };
+            (vec3(p.0, p.1, if r == 0 { rail } else { floor }), [0.0; 2])
+        });
+    }
+    m.grid(2, 2, false, true, liner, |r, t| {
+        (vec3([x0, x1][r], [-y1, y1][t], floor), [0.0; 2])
+    });
+    for k in 0..9 {
+        let y = (k as f32 / 8.0 - 0.5) * 2.0 * (y1 - 0.09);
+        m.block(
+            vec3(0.5 * (x0 + x1), y, floor + 0.006),
+            vec3(0.5 * (x1 - x0) - 0.03, 0.035, 0.008),
+            0.006,
+            liner,
+        );
+    }
+    for s in [-1.0f32, 1.0] {
+        m.block(
+            vec3(b.axle[1], s * (y1 - 0.10), floor + 0.09),
+            vec3(0.40, 0.11, 0.12),
+            0.05,
+            liner,
+        );
+        // Rail caps and side steps.
+        m.block(
+            vec3(0.5 * (x0 + x1), s * (y1 + 0.028), rail + 0.012),
+            vec3(0.5 * (x1 - x0) + 0.03, 0.036, 0.012),
+            0.010,
+            trim,
+        );
+        m.tube(
+            vec3(0.60, s * 0.93, 0.355),
+            vec3(-1.45, s * 0.93, 0.355),
+            0.042,
+            0.042,
+            trim,
+        );
+    }
+    for (x, y, z) in [(b.nose - 0.035, 0.80, 0.545), (b.tail + 0.035, 0.84, 0.555)] {
+        let bow = if x > 0.0 { -0.13 } else { 0.05 };
+        m.rounded(vec3(0.075, y, 0.085), 0.035, bright, 14, |p| {
+            vec3(x + p.x + bow * (p.y / y).powi(4), p.y, z + p.z)
+        });
+    }
+}
+
+/// Roof spoiler above the rear window.
+fn spoiler(m: &mut Mesh, b: &Body, painted: Mat) {
     let rear = b.look.rear_window[1];
-    let hatch = !b.shelf && !b.rows.is_empty();
-    if hatch {
-        // Roof spoiler above the rear window.
-        let half = curve(b.roof, rear) - 0.01;
-        let z = height(rear + 0.12) - 0.006;
-        m.rounded(vec3(0.115, half, 0.018), 0.016, painted, 14, |p| {
+    let half = curve(b.roof, rear) - 0.01;
+    let z = height(b, rear + 0.12) - 0.006;
+    m.rounded(vec3(0.115, half, 0.018), 0.016, painted, 14, |p| {
+        vec3(
+            rear + 0.02 + p.x + 0.07 * (p.y / half).powi(4),
+            p.y,
+            z + p.z + 0.16 * p.x + 0.035 * (1.0 - (p.y / half).powi(2)),
+        )
+    });
+}
+
+/// Roof rails.
+fn rails(m: &mut Mesh, b: &Body, bright: Mat) {
+    let rear = b.look.rear_window[1];
+    for s in [-1.0f32, 1.0] {
+        let (front, back) = (-0.05, rear + 0.32);
+        let at = |t: f32| {
+            let x = mix(front, back, t);
+            let lift = 0.045 * (1.0 - (2.0 * t - 1.0).powi(8));
             vec3(
-                rear + 0.02 + p.x + 0.07 * (p.y / half).powi(4),
-                p.y,
-                z + p.z + 0.16 * p.x + 0.035 * (1.0 - (p.y / half).powi(2)),
+                x,
+                s * (curve(b.roof, x) - 0.035),
+                height(b, x) + 0.004 + lift,
             )
+        };
+        m.grid(33, 10, true, s > 0.0, bright, |r, c| {
+            let (sn, cs) = (c as f32 / 10.0 * TAU).sin_cos();
+            let p = at(r as f32 / 32.0);
+            (p + vec3(0.0, s * 0.015 * cs, 0.013 * sn), [0.0; 2])
         });
     }
-    if hatch && height(-0.5) > 1.6 {
-        for s in [-1.0f32, 1.0] {
-            let (front, back) = (-0.05, rear + 0.32);
-            let at = |t: f32| {
-                let x = mix(front, back, t);
-                let lift = 0.045 * (1.0 - (2.0 * t - 1.0).powi(8));
-                vec3(x, s * (curve(b.roof, x) - 0.035), height(x) + 0.004 + lift)
-            };
-            m.grid(33, 10, true, s > 0.0, bright, |r, c| {
-                let (sn, cs) = (c as f32 / 10.0 * TAU).sin_cos();
-                let p = at(r as f32 / 32.0);
-                (p + vec3(0.0, s * 0.015 * cs, 0.013 * sn), [0.0; 2])
-            });
-        }
-    }
-    if b.rows.is_empty() {
-        // Low rear wing on two stands.
-        let (x, z) = (b.tail + 0.20, 1.045);
-        m.rounded(vec3(0.115, 0.74, 0.013), 0.012, trim, 14, |p| {
-            vec3(
-                x + p.x + 0.09 * (p.y / 0.74).powi(4),
-                p.y,
-                z + p.z - 0.18 * p.x - 0.018 * (p.y / 0.74).powi(4),
-            )
-        });
-        for s in [-1.0f32, 1.0] {
-            m.block(
-                vec3(x + 0.01, s * 0.50, 0.98),
-                vec3(0.055, 0.011, 0.062),
-                0.008,
-                trim,
-            );
-        }
+}
+
+/// Low rear wing on two stands.
+fn wing(m: &mut Mesh, b: &Body, trim: Mat) {
+    let (x, z) = (b.tail + 0.20, 1.045);
+    m.rounded(vec3(0.115, 0.74, 0.013), 0.012, trim, 14, |p| {
+        vec3(
+            x + p.x + 0.09 * (p.y / 0.74).powi(4),
+            p.y,
+            z + p.z - 0.18 * p.x - 0.018 * (p.y / 0.74).powi(4),
+        )
+    });
+    for s in [-1.0f32, 1.0] {
+        m.block(
+            vec3(x + 0.01, s * 0.50, 0.98),
+            vec3(0.055, 0.011, 0.062),
+            0.008,
+            trim,
+        );
     }
 }

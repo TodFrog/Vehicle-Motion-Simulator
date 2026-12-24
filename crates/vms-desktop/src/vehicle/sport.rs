@@ -112,6 +112,9 @@ pub(super) static SPORT: Vehicle = Vehicle {
         cabin: vec3(-0.28, 0.0, -0.095),
         rows: &[],
         shelf: false,
+        spoiler: false,
+        rails: false,
+        wing: true,
         look: Look {
             side_window: [edge(0.68, 0.35), edge(-1.42, 1.05)],
             windscreen: [-0.03, 0.835],

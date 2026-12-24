@@ -113,6 +113,9 @@ pub(super) static SEDAN: Vehicle = Vehicle {
         cabin: vec3(0.0, 0.0, 0.03),
         rows: &[-0.98],
         shelf: true,
+        spoiler: false,
+        rails: false,
+        wing: false,
         look: Look {
             side_window: [edge(0.86, 0.35), edge(-1.66, 0.80)],
             windscreen: [0.16, 0.985],

@@ -108,6 +108,9 @@ pub(super) static PICKUP: Vehicle = Vehicle {
         cabin: vec3(-0.03, 0.0, 0.33),
         rows: &[-0.84],
         shelf: false,
+        spoiler: false,
+        rails: false,
+        wing: false,
         look: Look {
             side_window: [edge(0.79, 0.35), edge(-1.14, 0.12)],
             windscreen: [0.20, 0.925],

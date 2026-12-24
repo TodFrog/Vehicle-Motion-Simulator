@@ -108,6 +108,9 @@ pub(super) static MINIVAN: Vehicle = Vehicle {
         cabin: vec3(0.10, 0.0, 0.20),
         rows: &[-0.98, -1.90],
         shelf: false,
+        spoiler: true,
+        rails: true,
+        wing: false,
         look: Look {
             side_window: [edge(0.98, 0.35), edge(-2.56, 0.28)],
             windscreen: [0.24, 1.165],

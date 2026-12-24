@@ -38,7 +38,14 @@ pub struct Body {
     /// Cabin offset from the sedan's, and the seat rows behind the front seats.
     pub cabin: Vec3,
     pub rows: &'static [f32],
+    /// Shelf behind the rear seats of a separate boot.
     pub shelf: bool,
+    /// Spoiler above the rear window.
+    pub spoiler: bool,
+    /// Roof rails.
+    pub rails: bool,
+    /// Rear wing on the boot.
+    pub wing: bool,
     pub look: Look,
 }
 

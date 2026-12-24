@@ -113,6 +113,9 @@ pub(super) static IONIQ5: Vehicle = Vehicle {
         cabin: vec3(0.02, 0.0, 0.135),
         rows: &[-1.05],
         shelf: false,
+        spoiler: true,
+        rails: false,
+        wing: false,
         look: Look {
             side_window: [edge(0.95, 0.35), edge(-1.96, 0.75)],
             windscreen: [0.24, 1.075],
