@@ -9,16 +9,12 @@ use std::path::{Path, PathBuf};
 use vms_runner::{self as vms, Error, Result, full};
 use vms_vehicle::{
     Method,
-    catalog::{Design, Driven, Linkage, Power, Ride, Variant, VehicleKind},
+    catalog::{Design, Driven, Linkage, Power, Ride},
 };
 
-/// The body classes with their common equipment, then the reference cars.
 fn vehicle() -> impl TypedValueParser<Value = Design> {
-    let classes = VehicleKind::ALL.map(|kind| (kind.id(), Design::standard(kind)));
-    let references = Variant::ALL.map(|car| (car.short(), Design::reference(car)));
-    let all: Vec<_> = classes.into_iter().chain(references).collect();
-    PossibleValuesParser::new(all.iter().map(|v| v.0)).map(move |name| {
-        let found = all.iter().find(|v| v.0 == name);
+    PossibleValuesParser::new(Design::named().map(|(name, _)| name)).map(|chosen| {
+        let found = Design::named().find(|(name, _)| *name == chosen);
         found.expect("listed identifier").1
     })
 }

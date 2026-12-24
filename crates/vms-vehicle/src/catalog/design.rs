@@ -78,6 +78,13 @@ impl Design {
         Self::reference(Variant::Ioniq5)
     }
 
+    /// Every vehicle with its name on a command line: the classes, then the reference cars.
+    pub fn named() -> impl Iterator<Item = (&'static str, Self)> {
+        let classes = VehicleKind::ALL.map(|kind| (kind.id(), Self::standard(kind)));
+        let references = Variant::ALL.map(|car| (car.short(), Self::reference(car)));
+        classes.into_iter().chain(references)
+    }
+
     pub const fn size(&self) -> Size {
         match self.variant {
             None => self.kind.size(),

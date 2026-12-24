@@ -4,7 +4,7 @@ use crate::{args::Args, results, scene::VIEWS, workspace::paths::Paths};
 use std::iter;
 use vms_compute::Backend;
 use vms_lab::experiment::Lab;
-use vms_vehicle::{VehicleKind, catalog::Design};
+use vms_vehicle::catalog::Design;
 
 #[cfg(test)]
 mod tests;
@@ -36,14 +36,11 @@ fn first_view(name: &str, lab: &Lab) -> View {
 fn first_test(args: &Args) -> runner::Result<(Case, usize)> {
     let mut c = scenario_edits::base();
     let invalid = |msg| runner::Error::new(2, "INVALID_INPUT", "selection", msg);
-    if args.vehicle.as_deref() == Some("ioniq5") {
-        c.params = vms_vehicle::ioniq5();
-    } else if let Some(id) = &args.vehicle {
-        let kind = VehicleKind::ALL
-            .into_iter()
-            .find(|kind| kind.id() == id)
+    if let Some(id) = &args.vehicle {
+        let (_, design) = Design::named()
+            .find(|(name, _)| name == id)
             .ok_or_else(|| invalid("차종 ID를 확인하세요. vms catalog --json"))?;
-        c.params = Design::standard(kind).params();
+        c.params = design.params();
     }
     let i = if let Some(id) = &args.scenario {
         let i = PRESETS

@@ -42,9 +42,10 @@ impl Workbench {
         });
         ui.add_space(5.);
         let w = (ui.available_width() - 24.) / 3.;
-        let h = ((ui.ctx().screen_rect().height() - 253.) / 2.).clamp(154., 200.);
+        let rows = VehicleKind::ALL.chunks(3);
+        let h = ((ui.ctx().screen_rect().height() - 253.) / rows.len() as f32).clamp(154., 200.);
         let mut selected = None;
-        for row in VehicleKind::ALL.chunks(3) {
+        for row in rows {
             let r = ui.allocate_space(vec2(ui.available_width(), h)).1;
             for (i, &kind) in row.iter().enumerate() {
                 let design = Design::standard(kind);

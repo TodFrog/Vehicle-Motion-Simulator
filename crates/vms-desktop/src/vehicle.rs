@@ -3,7 +3,8 @@
 //! and they do not feed the vehicle model.
 //!
 //! A new vehicle is an entry in `catalog/vehicles.rs` of `vms-vehicle`, a file here and its line in
-//! [`Vehicle::of`] or [`Vehicle::reference`]. Nothing compiles before they are complete.
+//! [`Vehicle::of`] or [`Vehicle::reference`]. Nothing compiles before they are complete, and the
+//! pickers and `--vehicle` list it. By hand: the garage recommends one car, see `garage.rs`.
 mod body;
 mod hatchback;
 mod ioniq5;
