@@ -101,9 +101,10 @@ impl<'a> Stepper<'a> {
     pub fn run(&self, env: Environment<'_>, steps: u32) -> Result<Outcome, String> {
         let mut state = initial(self.params, self.input);
         let mut out = Outcome::new(state);
+        // Every later state has passed the same check in `advance`.
+        self.check(&env, &state)
+            .map_err(|e| format!("step 0: {e}"))?;
         for tick in 0..=steps {
-            self.check(&env, &state)
-                .map_err(|e| format!("step {tick}: {e}"))?;
             let stage = self.evaluate(env, self.time_s(tick), &state);
             out.record(&state, stage.observations());
             if tick < steps {
