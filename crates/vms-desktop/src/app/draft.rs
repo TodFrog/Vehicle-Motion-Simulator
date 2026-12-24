@@ -328,11 +328,9 @@ impl Workbench {
             target
         };
         params.mu = current.mu;
-        if current
-            .design
-            .is_none_or(|d| d.kind != next.kind || d.variant != next.variant)
-            || (!keep_edits && next.variant.is_none())
-        {
+        // The name stands for the values of a car, so it does not stay without them.
+        let another = |d: Design| d.kind != next.kind || d.variant != next.variant;
+        if !keep_edits || current.design.is_none_or(another) {
             self.clear_vehicle_name();
         }
         self.draft.params = params;

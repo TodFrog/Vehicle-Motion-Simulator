@@ -280,20 +280,27 @@ fn the_first_state_of_a_vehicle_is_the_one_in_the_list() {
             Some(variant) => Design::reference(variant),
             None => Design::standard(design.kind),
         };
-        let mut app = App::open(&["VMS-Desktop", "--fresh"]);
-        app.work
-            .apply_input(&app.window.ctx, short_test(params), None, Arc::default());
-        app.work.choices.panel = Some(Panel::Reset);
-        app.settle();
-        app.click_text("현재 차종의 기본 제원과 구성으로 복원");
-        app.pass_edit_delay();
         // Friction belongs to the road, and drag is a choice of its own.
         let expected = Params {
             mu: params.mu,
             aero: params.aero.map(|_| listed.aero()),
             ..listed.params()
         };
-        shows(&mut app, &expected, &Setup::default(), "reset");
+        // The name of a car of the user goes with its values.
+        for vehicle_label in [None, Some("출퇴근 차".into())] {
+            let mut app = App::open(&["VMS-Desktop", "--fresh"]);
+            let setup = Setup {
+                vehicle_label,
+                ..Setup::default()
+            };
+            app.work
+                .apply_input(&app.window.ctx, short_test(params), None, Arc::new(setup));
+            app.work.choices.panel = Some(Panel::Reset);
+            app.settle();
+            app.click_text("현재 차종의 기본 제원과 구성으로 복원");
+            app.pass_edit_delay();
+            shows(&mut app, &expected, &Setup::default(), "reset");
+        }
     }
 }
 
