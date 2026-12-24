@@ -109,18 +109,21 @@ def check_simulink(archive):
         require(functions == ["vms_vehicle_sfun"], f"Expected the packaged S-function: {name}")
 
 
+def local_links(source, text):
+    """Every inline link of a Markdown file that is not a web address, with the path it leads to."""
+    for href in re.findall(r"\]\(([^)\n]+)\)", text):
+        url = urlsplit(href)
+        if url.scheme not in ("https", "http", "mailto") and url.path:
+            yield href, posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
+
+
 def check_manual_links(archive, names):
     """Check inline local Markdown links in the included manuals without network access."""
     count = 0
     for source in (*DOCS, "START_HERE.md"):
         if not source.endswith(".md"):
             continue
-        text = archive.read(source).decode("utf-8-sig")
-        for href in re.findall(r"\]\(([^)\n]+)\)", text):
-            url = urlsplit(href)
-            if url.scheme in ("https", "http", "mailto") or not url.path:
-                continue
-            dest = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
+        for href, dest in local_links(source, archive.read(source).decode("utf-8-sig")):
             require(dest in names or any(f.startswith(dest + "/") for f in names),
                     f"Broken manual link in {source}: {href}")
             count += 1
