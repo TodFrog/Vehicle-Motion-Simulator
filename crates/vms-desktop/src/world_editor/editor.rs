@@ -157,7 +157,7 @@ impl Panel {
             Some(_) => "그림에서 놓을 곳을 누르세요. + 표시는 흔히 쓰는 위치입니다.",
             None => "종류를 누른 다음 그림에서 놓을 곳을 누르세요.",
         };
-        note(ui, help, if adding.is_some() { MINT } else { SOFT });
+        note_in(ui, help, if adding.is_some() { MINT } else { SOFT });
         if !world.sensors.is_empty() {
             sub(ui, &format!("센서 {}개", world.sensors.len()));
             legend(ui, &world.sensors);
@@ -165,12 +165,12 @@ impl Panel {
             match self.selected.filter(|&i| i < world.sensors.len()) {
                 Some(i) => self.sensor(ui, case, world, i, true),
                 None => {
-                    note(ui, "그림이나 번호를 눌러 센서를 고르세요.", SOFT);
+                    note_in(ui, "그림이나 번호를 눌러 센서를 고르세요.", SOFT);
                 }
             }
         }
         self.undo_button(ui, case, world);
-        note(
+        note_in(
             ui,
             "끌기: 5 cm와 5도 간격, Shift를 누르면 더 세밀하게\n화살표: 고른 센서를 5 cm씩 이동\nDelete: 삭제, Ctrl+Z: 되돌리기, Esc: 닫기",
             DIM,
@@ -321,7 +321,7 @@ impl Panel {
 
     pub(super) fn layouts(&mut self, ui: &mut Ui, case: &Case, world: &mut World) {
         sub(ui, "실차 참고 배치");
-        note(
+        note_in(
             ui,
             "공개 매뉴얼의 센서 종류와 부위를 따릅니다. 누르면 지금 센서를 모두 바꿉니다.",
             SOFT,
@@ -356,14 +356,14 @@ impl Panel {
             }
         }
         if blocked {
-            note(
+            note_in(
                 ui,
                 "주차 배치에는 앞을 멀리 보는 센서가 없습니다. ACC를 끄면 고를 수 있습니다.",
                 SOFT,
             );
         }
         if let Some(e) = &self.refused {
-            note(ui, &world_issue(e), BAD).on_hover_text(e);
+            issue(ui, e);
         }
         if let Some(layout) = current {
             let info = layout.info();
@@ -374,9 +374,9 @@ impl Panel {
                 ("다른 점", info.left_out),
                 ("출처", info.document),
             ] {
-                note(ui, &format!("{name}: {text}"), WHITE);
+                note_in(ui, &format!("{name}: {text}"), WHITE);
             }
-            note(ui, info.url, DIM);
+            note_in(ui, info.url, DIM);
         }
     }
 }

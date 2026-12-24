@@ -4,7 +4,7 @@ use vms_wheel::DeviceInfo;
 
 pub fn show(ui: &mut Ui, c: &mut Calibration, device: &DeviceInfo, raw: &Axes) {
     let s = &mut c.steering;
-    note(ui, "핸들", WHITE);
+    note_in(ui, "핸들", WHITE);
     axis(ui, "핸들 축", &mut s.axis, device);
     let now = raw[s.axis as usize];
     point(ui, "왼쪽 끝", &mut s.left, now);
@@ -16,7 +16,7 @@ pub fn show(ui: &mut Ui, c: &mut Calibration, device: &DeviceInfo, raw: &Axes) {
     shape(ui, "핸들", &mut s.shape);
 
     ui.add_space(4.);
-    note(ui, "페달", WHITE);
+    note_in(ui, "페달", WHITE);
     let mut combined = matches!(c.pedals, Pedals::Combined { .. });
     if ui
         .checkbox(&mut combined, "두 페달이 한 축을 함께 사용")
@@ -45,7 +45,7 @@ pub fn show(ui: &mut Ui, c: &mut Calibration, device: &DeviceInfo, raw: &Axes) {
                 std::mem::swap(throttle, brake);
             }
             shape(ui, "페달", s);
-            note(
+            note_in(
                 ui,
                 "이 방식에서는 두 페달을 함께 밟은 상태를 구분할 수 없습니다.",
                 SOFT,

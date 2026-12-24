@@ -82,7 +82,7 @@ impl Panel {
 }
 
 fn vehicle(ui: &mut Ui, t: &mut Traffic) {
-    note(ui, &format!("이름: {}", t.id), SOFT);
+    note_in(ui, &format!("이름: {}", t.id), SOFT);
     if let Some(kind) = segments(
         ui,
         "body",
@@ -103,9 +103,9 @@ fn vehicle(ui: &mut Ui, t: &mut Traffic) {
     }
     if matches!(t.motion, Motion::Trajectory { .. }) {
         for text in describe(t) {
-            note(ui, &text, WHITE);
+            note_in(ui, &text, WHITE);
         }
-        note(ui, "기록된 경로는 여기서 고치지 않습니다.", DIM);
+        note_in(ui, "기록된 경로는 여기서 고치지 않습니다.", DIM);
         return;
     }
     let Motion::Drive {
@@ -125,7 +125,7 @@ fn vehicle(ui: &mut Ui, t: &mut Traffic) {
     {
         b.final_speed_kmh = b.final_speed_kmh.min(*speed_kmh);
     }
-    note(
+    note_in(
         ui,
         "간격은 내 차 앞 범퍼에서 이 차 뒤 범퍼까지입니다. 좌우 위치는 왼쪽이 양수입니다.",
         DIM,
@@ -195,7 +195,7 @@ fn vehicle(ui: &mut Ui, t: &mut Traffic) {
 
 /// `used` by the ACC, which needs a forward view.
 pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32, used: bool) {
-    note(ui, &format!("이름: {}", s.id), SOFT);
+    note_in(ui, &format!("이름: {}", s.id), SOFT);
     sub(ui, "위치와 방향");
     let [x, y, z] = &mut s.position_m;
     field(ui, "앞뒤 x", x, -10.0..=10., 0.01, "m", 2);
@@ -204,7 +204,7 @@ pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32, used: bool) {
     let most = if used { 45. } else { 180. };
     field(ui, "좌우 방향", &mut s.yaw_deg, -most..=most, 1., "도", 1);
     field(ui, "상하 방향", &mut s.pitch_deg, -90.0..=90., 0.5, "도", 1);
-    note(
+    note_in(
         ui,
         "x와 y는 무게중심, z는 노면 기준입니다. 앞, 왼쪽, 위가 양수이고 상하 방향은 아래가 양수입니다.",
         DIM,
@@ -255,11 +255,11 @@ pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32, used: bool) {
     if field(ui, "놓칠 확률", &mut percent, 0.0..=100., 0.5, "%", 1) {
         n.miss_probability = percent / 100.;
     }
-    note(ui, "거리, 각도, 속도 잡음은 표준편차입니다.", DIM);
+    note_in(ui, "거리, 각도, 속도 잡음은 표준편차입니다.", DIM);
 }
 
 pub(super) fn acc_sensor(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], step_us: u32) {
-    note(ui, "앞차를 볼 센서", SOFT);
+    note_in(ui, "앞차를 볼 센서", SOFT);
     if let Some(i) = chips(
         ui,
         "acc-sensor",
@@ -319,5 +319,5 @@ pub fn acc(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], case: &Case) {
     if wide(ui, "acc-reset", "ACC 기본값 복원", *acc != fresh) {
         *acc = fresh;
     }
-    note(ui, "복원해도 목표 속도와 센서 선택은 유지합니다.", DIM);
+    note_in(ui, "복원해도 목표 속도와 센서 선택은 유지합니다.", DIM);
 }

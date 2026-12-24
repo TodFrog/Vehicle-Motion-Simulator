@@ -1,9 +1,6 @@
 //! Editor for the surroundings of the car: traffic, ACC and virtual sensors.
 //! It changes only the `World` it is given, and only on a user action.
-use crate::{
-    ui::{names, theme::*, widgets::*},
-    workspace::messages::world_issue,
-};
+use crate::ui::{form::note_in, names, theme::*, widgets::*};
 use eframe::egui::*;
 use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{
@@ -176,7 +173,7 @@ impl Panel {
         let mut action = None;
         ui.push_id("lab", |ui| {
             if let Err(e) = before.validate(case.step_us) {
-                note(ui, &world_issue(&e), BAD).on_hover_text(&e);
+                issue(ui, &e);
                 if (e.contains("must be a multiple") || e.contains("is shorter"))
                     && wide(ui, "align", "시간 값 자동으로 맞추기", true)
                 {
@@ -253,7 +250,7 @@ impl Panel {
             }
         }
         if !cut_in_ok {
-            note(
+            note_in(
                 ui,
                 "지금 속도에서는 끼어들기가 너무 급합니다. 시험 속도를 약 27 km/h 이상으로 올리면 고를 수 있습니다.",
                 SOFT,
@@ -264,7 +261,7 @@ impl Panel {
         }
         if let Scene::Example(example) = current {
             for text in detail::describe(&world.traffic[0]) {
-                note(ui, &text, WHITE);
+                note_in(ui, &text, WHITE);
             }
             let step = u64::from(case.step_us.max(1));
             let ticks = ((example.duration_s() * 1e6) as u64).div_ceil(step);
@@ -275,7 +272,7 @@ impl Panel {
                     action = Some(Action::Duration((ticks * step) as f64 * 1e-6));
                 }
                 if !fits {
-                    note(
+                    note_in(
                         ui,
                         "계산 간격이 짧아 권장 시간을 쓸 수 없습니다. 한 시험은 최대 40,000단계입니다.",
                         SOFT,
@@ -292,16 +289,16 @@ impl Panel {
             } else {
                 "직접 만든 교통"
             };
-            note(ui, &format!("{name}: {}대", world.traffic.len()), WHITE);
+            note_in(ui, &format!("{name}: {}대", world.traffic.len()), WHITE);
         }
         if !world.traffic.is_empty() {
-            note(
+            note_in(
                 ui,
                 "주변 차량은 정해진 대로 움직이고 내 차에 반응하지 않습니다. 겹쳐도 충돌 힘은 계산하지 않습니다.",
                 DIM,
             );
             if case.terrain.is_some() {
-                note(ui, "노면의 높낮이는 주변 차량에 적용되지 않습니다.", DIM);
+                note_in(ui, "노면의 높낮이는 주변 차량에 적용되지 않습니다.", DIM);
             }
         }
         if detailed && !world.traffic.is_empty() {
@@ -389,7 +386,7 @@ impl Panel {
             _ => {}
         }
         let Some(acc) = &mut world.acc else {
-            note(
+            note_in(
                 ui,
                 if ready {
                     "켜면 센서로 앞차를 보고 속도와 간격을 맞춥니다."
@@ -421,7 +418,7 @@ impl Panel {
             acc.time_gap_s = gap;
         }
         let distance = acc.standstill_m + acc.time_gap_s * acc.set_speed_kmh / 3.6;
-        note(
+        note_in(
             ui,
             &format!(
                 "{:.0} km/h에서 앞차와 약 {distance:.0} m를 유지합니다.",
@@ -432,21 +429,21 @@ impl Panel {
         let c = &case.input.controls;
         let pedal = c.program.is_some_and(|p| p.pedal != 0.);
         if pedal || c.front_drive_nm != 0. || c.rear_drive_nm != 0. {
-            note(
+            note_in(
                 ui,
                 "시험에 정해 둔 구동 명령은 쓰지 않습니다. ACC가 구동을 대신합니다.",
                 BLUE,
             );
         }
         if c.brake_nm != 0. {
-            note(
+            note_in(
                 ui,
                 "시험의 제동 명령은 그대로 작동합니다. ACC 제동과 겹치면 바퀴마다 더 센 쪽을 쓰고, 제동 중에는 ACC가 가속하지 않습니다.",
                 BLUE,
             );
         }
         if c.front_steer_deg != 0. || c.rear_steer_deg != 0. {
-            note(
+            note_in(
                 ui,
                 "조향은 시험 명령을 따릅니다. ACC는 방향을 바꾸지 않습니다.",
                 BLUE,

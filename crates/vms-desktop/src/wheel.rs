@@ -1,6 +1,6 @@
 //! Steering wheel and pedal panel. It only shows the latest state copied from
 //! the input thread, so a slow driver never holds up a frame.
-use crate::ui::theme::*;
+use crate::ui::{form::note_in, theme::*};
 use eframe::egui::{self, *};
 use std::time::Duration;
 use vms_wheel::{
@@ -84,11 +84,13 @@ impl WheelPanel {
                 self.recording(ui, &status, keep);
             }
             if let Some((seconds, end)) = self.last {
-                note(ui, &format!("마지막 기록: {seconds:.1}초"), SOFT);
+                note_in(ui, &format!("마지막 기록: {seconds:.1}초"), SOFT);
                 match end {
                     End::Stopped => {}
-                    End::SignalLost => note(ui, "신호가 끊겨 그 시점에서 기록을 끝냈습니다.", BAD),
-                    End::TimeLimit => note(
+                    End::SignalLost => {
+                        note_in(ui, "신호가 끊겨 그 시점에서 기록을 끝냈습니다.", BAD)
+                    }
+                    End::TimeLimit => note_in(
                         ui,
                         &format!("최대 길이 {MAX_RECORDING_S:.0}초에 도달해 기록을 끝냈습니다."),
                         SOFT,
@@ -126,24 +128,24 @@ impl WheelPanel {
     fn device(&mut self, ui: &mut Ui, status: &Status) {
         let name = status.device.as_ref().map(|d| d.label());
         match (status.phase, name) {
-            (Phase::Idle, _) => note(ui, "USB 핸들을 연결한 뒤 장치를 찾으세요.", SOFT),
-            (Phase::Searching, _) => note(ui, "장치를 확인하고 있습니다.", SOFT),
+            (Phase::Idle, _) => note_in(ui, "USB 핸들을 연결한 뒤 장치를 찾으세요.", SOFT),
+            (Phase::Searching, _) => note_in(ui, "장치를 확인하고 있습니다.", SOFT),
             (Phase::Listed, _) if status.devices.is_empty() => {
-                note(ui, "응답하는 장치가 없습니다.", BAD);
-                note(
+                note_in(ui, "응답하는 장치가 없습니다.", BAD);
+                note_in(
                     ui,
                     "USB 연결과 전원을 확인하세요. 앱을 켠 뒤 연결한 장치가 보이지 않으면 앱을 다시 실행하세요.",
                     SOFT,
                 );
             }
-            (Phase::Listed, _) => note(ui, "사용할 장치를 선택하세요.", SOFT),
-            (Phase::Open, Some(name)) => note(ui, &format!("신호 수신 중: {name}"), MINT),
+            (Phase::Listed, _) => note_in(ui, "사용할 장치를 선택하세요.", SOFT),
+            (Phase::Open, Some(name)) => note_in(ui, &format!("신호 수신 중: {name}"), MINT),
             (Phase::Lost, Some(name)) => {
-                note(ui, &format!("연결이 끊어졌습니다: {name}"), BAD);
-                note(ui, "케이블을 확인하고 장치를 다시 찾으세요.", SOFT);
+                note_in(ui, &format!("연결이 끊어졌습니다: {name}"), BAD);
+                note_in(ui, "케이블을 확인하고 장치를 다시 찾으세요.", SOFT);
             }
             (Phase::Open | Phase::Lost, None) => {}
-            (Phase::Failed, _) => note(
+            (Phase::Failed, _) => note_in(
                 ui,
                 "입력 기능을 시작하지 못했습니다. 앱을 다시 실행하세요.",
                 BAD,
@@ -187,9 +189,9 @@ impl WheelPanel {
                 match self.settings.calibration {
                     Some(c) => match c.check(device) {
                         Ok(()) => controls(ui, c.apply(raw)),
-                        Err(reason) => note(ui, reason, BAD),
+                        Err(reason) => note_in(ui, reason, BAD),
                     },
-                    None => note(ui, "아직 보정하지 않았습니다.", SOFT),
+                    None => note_in(ui, "아직 보정하지 않았습니다.", SOFT),
                 }
                 if wide(ui, "안내에 따라 보정", idle) {
                     next = Some(Mode::Wizard(Box::new(Wizard::new(device.key)), None));
@@ -204,10 +206,10 @@ impl WheelPanel {
             Mode::Wizard(wizard, error) => {
                 wizard.observe(raw);
                 let step = wizard.step();
-                note(ui, &format!("{}/{}단계", step.number(), Step::COUNT), DIM);
-                note(ui, step.instruction(), WHITE);
+                note_in(ui, &format!("{}/{}단계", step.number(), Step::COUNT), DIM);
+                note_in(ui, step.instruction(), WHITE);
                 if let Some(error) = error {
-                    note(ui, error, BAD);
+                    note_in(ui, error, BAD);
                 }
                 if wide(ui, "이 동작 완료", true) {
                     match wizard.confirm() {
@@ -231,7 +233,7 @@ impl WheelPanel {
                 let check = draft.check(device);
                 match check {
                     Ok(()) => controls(ui, draft.apply(raw)),
-                    Err(reason) => note(ui, reason, BAD),
+                    Err(reason) => note_in(ui, reason, BAD),
                 }
                 if wide(ui, "이 설정 사용", check.is_ok()) {
                     save = Some(*draft);
@@ -255,13 +257,13 @@ impl WheelPanel {
 
     fn recording(&mut self, ui: &mut Ui, status: &Status, keep: Option<&mut bool>) {
         if let Some(seconds) = status.recording_s {
-            note(
+            note_in(
                 ui,
                 &format!("기록 중: {seconds:.1} / {MAX_RECORDING_S:.0}초"),
                 MINT,
             );
             if self.keep {
-                note(ui, "끝나면 이 PC에 보관합니다.", SOFT);
+                note_in(ui, "끝나면 이 PC에 보관합니다.", SOFT);
             }
             if wide(ui, "기록 끝내기", true) {
                 self.monitor.stop_recording();
@@ -273,7 +275,7 @@ impl WheelPanel {
             _ => Err("보정을 마치면 기록할 수 있습니다."),
         };
         if let Err(reason) = ready {
-            note(ui, reason, SOFT);
+            note_in(ui, reason, SOFT);
         }
         let mut chosen = false;
         if let Some(keep) = keep {
@@ -284,7 +286,7 @@ impl WheelPanel {
             } else {
                 "앱을 끄면 직접 저장한 기록만 남습니다."
             };
-            note(ui, text, SOFT);
+            note_in(ui, text, SOFT);
         }
         if wide(ui, "기록 시작", ready.is_ok()) && self.monitor.start_recording() {
             self.last = None;
@@ -296,9 +298,6 @@ impl WheelPanel {
 fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(8.);
     ui.label(RichText::new(text).font(bold(14.)).color(WHITE));
-}
-fn note(ui: &mut Ui, text: &str, color: Color32) {
-    ui.add(Label::new(RichText::new(text).font(font(12.)).color(color)).wrap());
 }
 /// A button across the column. Long device names wrap onto more lines.
 fn wide(ui: &mut Ui, text: &str, enabled: bool) -> bool {
@@ -338,7 +337,7 @@ fn bar(ui: &mut Ui, name: &str, value: &str, from: f64, to: f64, color: Color32)
 
 fn axes(ui: &mut Ui, status: &Status) {
     let Some(raw) = &status.raw else {
-        note(ui, "신호를 기다리고 있습니다.", BAD);
+        note_in(ui, "신호를 기다리고 있습니다.", BAD);
         return;
     };
     for axis in Axis::ALL {
@@ -359,7 +358,7 @@ fn axes(ui: &mut Ui, status: &Status) {
 
 fn controls(ui: &mut Ui, controls: Option<Controls>) {
     let Some(c) = controls else {
-        note(ui, "선택한 축에서 값을 읽지 못했습니다.", BAD);
+        note_in(ui, "선택한 축에서 값을 읽지 못했습니다.", BAD);
         return;
     };
     // Positive is left, so the bar grows to the left like the wheel turns.

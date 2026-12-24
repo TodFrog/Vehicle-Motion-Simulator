@@ -1,5 +1,8 @@
 use super::*;
-use crate::testkit::{self, key, pointer};
+use crate::{
+    testkit::{self, key, pointer},
+    workspace::messages::world_issue,
+};
 use vms_lab::world::Waypoint;
 
 struct Rig {

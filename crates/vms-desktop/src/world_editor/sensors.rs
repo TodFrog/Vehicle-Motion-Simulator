@@ -20,7 +20,7 @@ impl Panel {
             wanted = n.max(fewest);
         }
         if in_use && count == 1 {
-            note(
+            note_in(
                 ui,
                 "남은 센서를 ACC가 쓰고 있습니다. 0개로 줄이려면 ACC를 먼저 끄세요.",
                 SOFT,
@@ -40,18 +40,18 @@ impl Panel {
         let size = vec2(width, (1.18 * width).clamp(236., 310.));
         self.picture(ui, case, world, size, None);
         if world.sensors.is_empty() {
-            note(
+            note_in(
                 ui,
                 "센서가 없습니다. +를 눌러 하나씩 더하거나 개수를 고르세요.",
                 SOFT,
             );
         } else {
-            note(
+            note_in(
                 ui,
                 "번호를 끌면 위치가, 고른 센서의 동그란 손잡이를 끌면 방향이 바뀝니다.",
                 SOFT,
             );
-            note(
+            note_in(
                 ui,
                 "부채꼴은 방향과 가로 시야각입니다. 길이는 멀수록 줄여 그립니다.",
                 DIM,
@@ -61,7 +61,7 @@ impl Panel {
             match self.selected.filter(|&i| i < world.sensors.len()) {
                 Some(i) => self.sensor(ui, case, world, i, detailed),
                 None => {
-                    note(ui, "그림이나 번호를 눌러 센서를 고르세요.", SOFT);
+                    note_in(ui, "그림이나 번호를 눌러 센서를 고르세요.", SOFT);
                 }
             }
             if wide(ui, "sensors-reset", "모든 센서 기본 배치로", true) {
@@ -81,7 +81,7 @@ impl Panel {
                 0,
             );
         }
-        note(
+        note_in(
             ui,
             "가상 센서는 물체의 위치만 알려 줍니다. 영상이나 점군은 만들지 않습니다.",
             DIM,
@@ -120,7 +120,7 @@ impl Panel {
                 .font(bold(13.))
                 .color(kind_color(s.kind)),
         );
-        note(
+        note_in(
             ui,
             &format!(
                 "방향: {}\n시야각: {:.0}도, 거리: {:.0} m",
@@ -131,7 +131,7 @@ impl Panel {
             WHITE,
         );
         if used {
-            note(
+            note_in(
                 ui,
                 "ACC가 앞차를 볼 때 쓰는 센서입니다. 앞에서 45도 안쪽만 볼 수 있고, 초음파로 바꾸거나 삭제할 수 없습니다.",
                 MINT,
@@ -147,7 +147,7 @@ impl Panel {
                 align_acc(acc, &world.sensors, case.step_us);
             }
         }
-        note(
+        note_in(
             ui,
             "종류를 바꾸면 위치와 방향은 두고 나머지를 그 종류의 기본값으로 바꿉니다.",
             DIM,

@@ -16,7 +16,17 @@ pub fn group(ui: &mut Ui, title: &str) {
 }
 
 pub fn note(ui: &mut Ui, s: &str) {
-    ui.label(RichText::new(s).font(font(12.)).color(DIM));
+    note_in(ui, s, DIM);
+}
+
+/// A note in the color of what it says.
+pub fn note_in(ui: &mut Ui, text: &str, color: Color32) {
+    ui.add(small(text, color));
+}
+
+/// The label of a note, for a place that needs its response.
+pub fn small(text: &str, color: Color32) -> Label {
+    Label::new(RichText::new(text).font(font(12.)).color(color)).wrap()
 }
 
 pub fn message(ui: &mut Ui, text: &str) {

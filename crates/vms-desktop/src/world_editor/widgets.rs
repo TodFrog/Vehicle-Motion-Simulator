@@ -1,5 +1,6 @@
 //! Controls for a narrow column in the style of the other inspectors.
 use super::*;
+use crate::{ui::form::small, workspace::messages::world_issue};
 use std::ops::RangeInclusive;
 
 pub fn heading(ui: &mut Ui, text: &str) {
@@ -12,8 +13,9 @@ pub(super) fn sub(ui: &mut Ui, text: &str) {
     ui.add_space(4.);
     ui.label(RichText::new(text).font(bold(13.)).color(WHITE));
 }
-pub fn note(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(text).font(font(12.)).color(color)).wrap())
+/// What the solver refuses, with its own words on hover.
+pub(super) fn issue(ui: &mut Ui, e: &str) {
+    ui.add(small(&world_issue(e), BAD)).on_hover_text(e);
 }
 pub fn wide(ui: &mut Ui, id: &str, title: &str, enabled: bool) -> bool {
     let r = ui.allocate_space(vec2(ui.available_width(), 30.)).1;

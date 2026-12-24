@@ -242,7 +242,7 @@ impl Shelf {
     /// Record list and the state of the selected one. Returns a failed save.
     pub fn show(&mut self, ui: &mut Ui) -> Option<String> {
         if self.entries.is_empty() {
-            note(ui, "아직 기록이 없습니다.", SOFT);
+            note_in(ui, "아직 기록이 없습니다.", SOFT);
             return None;
         }
         let mut pick = self.selected;
@@ -262,17 +262,17 @@ impl Shelf {
         let selected = self.selected?;
         let entry = &self.entries[selected];
         if let Some(problem) = &entry.problem {
-            note(ui, "이 기록 파일을 읽지 못했습니다.", BAD);
-            note(ui, problem, SOFT);
+            note_in(ui, "이 기록 파일을 읽지 못했습니다.", BAD);
+            note_in(ui, problem, SOFT);
             return None;
         }
         if let Some(text) = entry.kind.note() {
-            note(ui, text, SOFT);
+            note_in(ui, text, SOFT);
         }
         if entry.saved {
             return None;
         }
-        note(ui, "아직 저장하지 않았습니다. 앱을 끄면 사라집니다.", BAD);
+        note_in(ui, "아직 저장하지 않았습니다. 앱을 끄면 사라집니다.", BAD);
         if self.is_local() && wide(ui, "이 PC에 보관", true) {
             return self.save(selected).err();
         }
