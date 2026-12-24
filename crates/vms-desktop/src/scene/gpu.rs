@@ -40,7 +40,7 @@ pub struct Renderer {
     shadow_group: wgpu::BindGroup,
     shadow_layers: [wgpu::TextureView; 2],
     car: Option<Vehicle>,
-    /// Bodies of the other vehicles, one per kind in use.
+    /// Bodies of the other vehicles, one per kind that was shown.
     bodies: Vec<Vehicle>,
     surface: Option<Surface>,
     trail: Option<wgpu::Buffer>,
