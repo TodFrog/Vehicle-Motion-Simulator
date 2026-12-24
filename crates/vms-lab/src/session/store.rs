@@ -7,7 +7,9 @@ use serde_json::json;
 use std::{
     fs,
     io::{self, BufWriter, Write},
+    panic::resume_unwind,
     path::{Path, PathBuf},
+    thread,
     time::{SystemTime, UNIX_EPOCH},
 };
 use vms_runner::full::{self, models, models::Model};
@@ -129,6 +131,16 @@ fn frames(dir: Option<&Path>, outcome: &Outcome) -> Result<String, String> {
     writer.into_inner().map_err(err)?.finish()
 }
 
+/// Handles signals.csv and frames.jsonl at the same time and returns both
+/// results. The two files hold nearly all bytes of a run.
+fn both<T: Send>(signals: impl FnOnce() -> T, frames: impl FnOnce() -> T + Send) -> (T, T) {
+    thread::scope(|scope| {
+        let frames = scope.spawn(frames);
+        let signals = signals();
+        (signals, frames.join().unwrap_or_else(|e| resume_unwind(e)))
+    })
+}
+
 fn check_output(session: &Session, outcome: &Outcome) -> Result<(), String> {
     let n = session.case.ticks() as usize + 1;
     if outcome.input_hash != Outcome::hash_inputs(&session.case, &session.lab)?
@@ -170,8 +182,11 @@ pub fn save_run(root: &Path, session: &Session, outcome: &Outcome) -> Result<Pat
     let session_sha256 = digest(&bytes);
     SESSION.write(&dir, &bytes)?;
     drop(bytes);
-    let signals_sha256 = signals(Some(&dir), models::of(&session.case), outcome)?;
-    let frames_sha256 = frames(Some(&dir), outcome)?;
+    let (signals_sha256, frames_sha256) = both(
+        || signals(Some(&dir), models::of(&session.case), outcome),
+        || frames(Some(&dir), outcome),
+    );
+    let (signals_sha256, frames_sha256) = (signals_sha256?, frames_sha256?);
     let stats=serde_json::to_vec_pretty(&json!({
         "schema_version":SCHEMA,"kind":RUN_STATS,"stats":outcome.stats,
         "refinement_limited":outcome.refinement_limited,"warnings":outcome.warnings,"timing":outcome.timing

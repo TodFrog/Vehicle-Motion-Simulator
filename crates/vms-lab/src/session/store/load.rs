@@ -1,7 +1,7 @@
 //! Reads a run folder and compares a new calculation with it.
 use super::{
     FIRST_RUNS, FRAMES, MANIFEST, Manifest, PREFIX, Part, RUN, RUN_STATS, SCHEMA, SEAL, SESSION,
-    SIGNALS, STATS, SUCCEEDED, err, first_version, frames, signals,
+    SIGNALS, STATS, SUCCEEDED, both, err, first_version, frames, signals,
 };
 use crate::experiment::Outcome;
 use crate::session::Session;
@@ -89,10 +89,14 @@ impl Replay {
         {
             return Err("replay input or sample count mismatch".into());
         }
-        if signals(None, self.model, outcome)? != m.signals_sha256 {
+        let (signals, frames) = both(
+            || signals(None, self.model, outcome),
+            || frames(None, outcome),
+        );
+        if signals? != m.signals_sha256 {
             return Err("replay differs from recorded signals.csv".into());
         }
-        if frames(None, outcome)? != m.frames_sha256 {
+        if frames? != m.frames_sha256 {
             return Err("replay differs from recorded frames.jsonl".into());
         }
         if self.stats["stats"] != json!(outcome.stats)
@@ -149,8 +153,11 @@ impl Session {
         {
             return Err("unsupported stats format".into());
         }
-        SIGNALS.verify(dir, &m.signals_sha256, m.samples + 1)?;
-        FRAMES.verify(dir, &m.frames_sha256, m.samples)?;
+        let (signals, frames) = both(
+            || SIGNALS.verify(dir, &m.signals_sha256, m.samples + 1),
+            || FRAMES.verify(dir, &m.frames_sha256, m.samples),
+        );
+        signals.and(frames)?;
         let expected_input = Outcome::hash_inputs(&session.case, &session.lab)?;
         Ok((
             session,
