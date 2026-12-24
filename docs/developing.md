@@ -238,6 +238,8 @@ Times are from a desktop PC with 16 logical processors and an RTX 4060, after a 
 | GPU kernels | `cargo test --release -p vms-gpu -p vms-compute -- --include-ignored --test-threads=1` | 20 s |
 | Scenarios on the GPU | `cargo test --release -p vms-runner --test driving_hardware -- --include-ignored --test-threads=1` | 35 s |
 
+Run one GPU check at a time. A test that computes on the graphics card fails with `GpuBusy` while another VMS process, for example a second checkout, computes there. Drawing or another program on the card does not disturb it.
+
 `run_tests.py` takes `-p CRATE` and a filter while you work. `compare_cli.py --only map` runs a part of the list.
 
 | Change in | Besides format, lints and tests |
