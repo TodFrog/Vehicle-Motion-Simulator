@@ -42,7 +42,7 @@ fn default_setup_waits_for_f5_and_never_persists_the_display_buffer() {
     assert!(t.work.calculated() && !t.work.from_history);
     let first = t.work.run.run_id.clone().unwrap();
     let original = t.work.run.samples[600].state;
-    t.work.run.samples[600].state[0] = 1234.;
+    std::sync::Arc::make_mut(&mut t.work.run.samples)[600].state[0] = 1234.;
     t.key(Key::F5);
     t.finish();
     assert_ne!(t.work.run.run_id.as_ref().unwrap(), &first);
@@ -57,7 +57,7 @@ fn default_setup_waits_for_f5_and_never_persists_the_display_buffer() {
 fn an_optional_auto_preview_is_not_the_solver_input() {
     let mut t = preview();
     assert!(t.work.calculated() && t.work.run.run_id.is_none());
-    t.work.run.samples[100].state[0] = 999.;
+    std::sync::Arc::make_mut(&mut t.work.run.samples)[100].state[0] = 999.;
     t.key(Key::F5);
     t.finish();
     assert!(t.work.run.samples[100].state[0] < 10.);

@@ -82,7 +82,9 @@ impl SweepConfig {
 pub struct Run {
     pub experiment: Option<Arc<ExperimentTrace>>,
     pub case: Case,
-    pub samples: Vec<Sample>,
+    /// About 25 MB for 40 s, so a pinned run shares them. What is kept about a run belongs to it as
+    /// long as these are the same.
+    pub samples: Arc<Vec<Sample>>,
     pub run_id: Option<String>,
     pub refinement_limited: bool,
 }
@@ -92,7 +94,7 @@ impl Run {
         Ok(Self {
             experiment: None,
             case,
-            samples,
+            samples: Arc::new(samples),
             run_id: None,
             refinement_limited,
         })
@@ -110,11 +112,11 @@ impl Run {
             vms_vehicle::observe_with(&case.params, &case.input, 0., &state, case.environment());
         Ok(Self {
             case,
-            samples: vec![Sample {
+            samples: Arc::new(vec![Sample {
                 time_s: 0.,
                 state,
                 obs,
-            }],
+            }]),
             run_id: None,
             experiment: None,
             refinement_limited: false,
@@ -128,7 +130,7 @@ impl Run {
         Ok(Self {
             experiment: None,
             case,
-            samples,
+            samples: Arc::new(samples),
             run_id: Some(id.to_owned()),
             refinement_limited,
         })
@@ -295,7 +297,7 @@ fn run(
             Run {
                 experiment: None,
                 case,
-                samples,
+                samples: Arc::new(samples),
                 run_id,
                 refinement_limited: receipt["summary"]["integration"]["intervals_at_limit"]
                     .as_u64()

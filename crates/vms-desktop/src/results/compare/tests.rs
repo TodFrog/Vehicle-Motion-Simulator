@@ -1,5 +1,5 @@
 use super::{
-    data::{Comparison, Key, METRICS, opening},
+    data::{Comparison, METRICS, Trace, opening},
     relation::*,
     signed,
 };
@@ -165,7 +165,9 @@ fn differences_need_equal_time_grids_and_finite_values() {
     assert!(!both.same_span && both.gaps.is_none());
     assert!(both.base.at(0.15).is_none() && both.now.at(0.15).is_some());
     let mut bad = Run::preview(case(100)).unwrap();
-    bad.samples[3].obs.tire_fz_n[2] = f64::NAN;
+    std::sync::Arc::get_mut(&mut bad.samples).unwrap()[3]
+        .obs
+        .tire_fz_n[2] = f64::NAN;
     let both = Comparison::new(&a, &bad);
     assert!(both.now.stats[6].is_none() && both.now.stats[0].is_some());
     assert!(both.gaps.unwrap()[6].is_none());
@@ -174,9 +176,9 @@ fn differences_need_equal_time_grids_and_finite_values() {
 fn cache_key_tracks_the_displayed_result() {
     let a = Run::preview(case(100)).unwrap();
     let b = Run::preview(case(100)).unwrap();
-    let key = Key::new(&a);
-    assert!(key.matches(&a));
-    assert!(!key.matches(&b));
+    let trace = Trace::new(&a);
+    assert!(trace.shows(&a) && trace.shows(&a.clone()));
+    assert!(!trace.shows(&b));
 }
 #[test]
 fn ticks_and_small_differences_are_readable() {

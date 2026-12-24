@@ -53,8 +53,8 @@ impl Workbench {
         let base = self.pinned.as_deref()?;
         let id = Id::new("comparison-cache");
         if let Some(c) = ctx.data(|d| d.get_temp::<Arc<Comparison>>(id))
-            && c.base.key.matches(base)
-            && c.now.key.matches(&self.run)
+            && c.base.shows(base)
+            && c.now.shows(&self.run)
         {
             return Some(c);
         }
@@ -172,7 +172,7 @@ impl Workbench {
             let w = text(&p, pos2(a.left() + 25., y), 40., name, bold(13.), color);
             let x = a.left() + 32. + w;
             let title = if r.width() < 700. {
-                brief(&t.key.case, &other.key.case)
+                brief(&t.case, &other.case)
             } else {
                 t.label.clone()
             };
@@ -181,7 +181,7 @@ impl Workbench {
                 .on_hover_text(format!(
                     "{name}: {}\n계산 간격 {} µs, 시험 시간 {:.3} s",
                     t.label,
-                    t.key.case.step_us,
+                    t.case.step_us,
                     t.duration()
                 ));
         }

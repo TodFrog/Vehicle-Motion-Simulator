@@ -359,7 +359,7 @@ impl Workbench {
         self.from_history = false;
         self.run.run_id = None;
         self.run.experiment = None;
-        self.run.samples.truncate(1);
+        self.run.samples = Arc::new(self.run.samples[..1].to_vec());
         self.run.refinement_limited = false;
         self.scene.set_actors(&[]);
         self.scene.set_sensor(None);

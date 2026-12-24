@@ -1,7 +1,7 @@
 //! The compared values: extremes, final values and curves, reduced once per pair of runs.
 use super::relation::{Relation, relate_runs, summary};
 use crate::{results::signals::Signal, work::Run};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use vms_runner::full::{Case, Sample};
 use vms_vehicle::idx;
 
@@ -107,51 +107,11 @@ fn row_of(signal: Signal) -> usize {
     found.expect("a compared signal")
 }
 
-/// Identifies a result without comparing its samples. Runs are deterministic
-/// in their case, and holding the terrain keeps its address from being reused.
-pub(super) struct Key {
-    address: usize,
-    count: usize,
-    run_id: Option<String>,
-    pub(super) case: Case,
-    // Keep the experiment alive so an allocator cannot reuse its address.
-    setup: Option<Arc<crate::work::Setup>>,
-}
-
-impl Key {
-    pub(super) fn new(run: &Run) -> Self {
-        Self {
-            address: run.samples.as_ptr() as usize,
-            count: run.samples.len(),
-            run_id: run.run_id.clone(),
-            case: run.case.clone(),
-            setup: run.experiment.as_ref().map(|e| Arc::clone(&e.setup)),
-        }
-    }
-    pub(super) fn matches(&self, run: &Run) -> bool {
-        let (a, b) = (&self.case, &run.case);
-        self.address == run.samples.as_ptr() as usize
-            && self.count == run.samples.len()
-            && self.run_id == run.run_id
-            && match (&self.setup, &run.experiment) {
-                (Some(setup), Some(trace)) => Arc::ptr_eq(setup, &trace.setup),
-                (None, None) => true,
-                _ => false,
-            }
-            && match (&a.terrain, &b.terrain) {
-                (Some(x), Some(y)) => Arc::ptr_eq(x, y),
-                (None, None) => true,
-                _ => false,
-            }
-            && a.params == b.params
-            && a.input == b.input
-            && (a.step_us, a.duration_us, a.seed) == (b.step_us, b.duration_us, b.seed)
-            && a.method == b.method
-    }
-}
-
 pub(super) struct Trace {
-    pub(super) key: Key,
+    /// A weak pointer keeps the address from being reused by a later run.
+    samples: Weak<Vec<Sample>>,
+    count: usize,
+    pub(super) case: Case,
     pub(super) label: String,
     pub(super) step_s: f64,
     pub(super) series: Vec<Vec<f64>>,
@@ -160,10 +120,10 @@ pub(super) struct Trace {
 }
 
 impl Trace {
-    fn new(run: &Run) -> Self {
+    pub(super) fn new(run: &Run) -> Self {
         let step_s = f64::from(run.case.step_us) * 1e-6;
         let mut series = vec![Vec::with_capacity(run.samples.len()); METRICS.len()];
-        for s in &run.samples {
+        for s in run.samples.iter() {
             for (out, metric) in series.iter_mut().zip(METRICS) {
                 out.push((metric.at)(s));
             }
@@ -212,11 +172,16 @@ impl Trace {
             .collect();
         Self {
             label: summary(&run.case),
-            key: Key::new(run),
+            samples: Arc::downgrade(&run.samples),
+            count: run.samples.len(),
+            case: run.case.clone(),
             step_s,
             series,
             stats,
         }
+    }
+    pub(super) fn shows(&self, run: &Run) -> bool {
+        std::ptr::eq(self.samples.as_ptr(), Arc::as_ptr(&run.samples))
     }
     pub(super) fn duration(&self) -> f64 {
         self.series[0].len().saturating_sub(1) as f64 * self.step_s
@@ -247,7 +212,7 @@ impl Comparison {
     pub(super) fn new(base: &Run, now: &Run) -> Self {
         let (relation, headline) = relate_runs(base, now);
         let (a, b) = (Trace::new(base), Trace::new(now));
-        let grid = base.case.step_us == now.case.step_us && a.key.count == b.key.count;
+        let grid = base.case.step_us == now.case.step_us && a.count == b.count;
         let gaps = grid.then(|| {
             (0..METRICS.len())
                 .map(|i| {
@@ -258,7 +223,7 @@ impl Comparison {
                     }
                     let gap = |j: usize, k: usize| b.series[j][k] - a.series[j][k];
                     Some(
-                        (0..a.key.count)
+                        (0..a.count)
                             .map(|k| {
                                 if path {
                                     gap(X, k).hypot(gap(Y, k))

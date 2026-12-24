@@ -171,7 +171,7 @@ fn finish(
     Run {
         case,
         run_id,
-        samples: result.samples,
+        samples: Arc::new(result.samples),
         refinement_limited: result.refinement_limited,
         experiment: Some(Arc::new(ExperimentTrace {
             setup,
