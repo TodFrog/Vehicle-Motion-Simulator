@@ -45,7 +45,7 @@ DOCS = ("README.md", "LICENSE", "docs/pilot.md", "docs/workbench.md", "docs/comp
         "docs/preview/workbench05.png", "docs/preview/lab05.png",
         "docs/preview/vehicles.png", "docs/preview/scenarios.png",
         "crates/vms-vehicle/CATALOG.md", "crates/vms-vehicle/WAVES.md",
-        "docs/damper-fit.md", "tools/fit_damper.py", "docs/tire-test.md",
+        "docs/damper-fit.md", "tools/fit_damper.py", "docs/tire-test.md", "docs/developing.md",
         # Reference sources linked by the documentation. Rebuild from a checkout.
         "crates/vms-engine/src/lib.rs", "crates/vms-fmi2/modelDescription.xml",
         "crates/vms-runner/src/road.rs", "crates/vms-runner/src/simulate.rs",
