@@ -16,7 +16,7 @@ use vms_runner::full::models::{self, Model};
 use vms_runner::{digest, read_file};
 
 impl Part {
-    fn find(&self, dir: &Path) -> Result<PathBuf, String> {
+    pub(super) fn find(&self, dir: &Path) -> Result<PathBuf, String> {
         let path = dir.join(self.name);
         if !path.symlink_metadata().map_err(err)?.is_file() {
             return Err(format!("expected regular file {}", self.name));
@@ -24,7 +24,7 @@ impl Part {
         Ok(path)
     }
 
-    fn read(&self, dir: &Path) -> Result<Vec<u8>, String> {
+    pub(super) fn read(&self, dir: &Path) -> Result<Vec<u8>, String> {
         read_file(&self.find(dir)?, self.limit).map_err(err)
     }
 
@@ -52,25 +52,6 @@ impl Part {
         }
         Ok(())
     }
-}
-
-/// Whether the run with this manifest was written to the end. Lists of runs
-/// need no more. Loading a run checks all of its files.
-pub fn finished(dir: &Path, manifest: &[u8]) -> bool {
-    SEAL.read(dir)
-        .is_ok_and(|seal| seal == digest(manifest).as_bytes())
-}
-
-/// The case ID of a run for a list, without the up to 80 MiB of its session.
-/// A session is written without spaces and the ID is among its first entries.
-pub fn case_id(dir: &Path) -> Option<String> {
-    let mut start = Vec::with_capacity(512);
-    let file = File::open(SESSION.find(dir).ok()?).ok()?;
-    file.take(512).read_to_end(&mut start).ok()?;
-    let start = String::from_utf8_lossy(&start);
-    let (_, id) = start.split_once("\"case_id\":")?;
-    let mut values = serde_json::Deserializer::from_str(id).into_iter();
-    values.next()?.ok()
 }
 
 /// The recorded signals.csv of a run after a check of all its files.

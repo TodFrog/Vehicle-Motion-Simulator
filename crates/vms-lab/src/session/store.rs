@@ -14,9 +14,11 @@ use vms_runner::full::{self, models, models::Model};
 use vms_runner::{APP_VERSION, check_new, digest, write_new};
 
 mod artifact;
+mod history;
 mod load;
 use artifact::Artifact;
-pub use load::{case_id, finished, load_run, read_signals};
+pub use history::{Listed, is_experiment, recent, run_folder};
+pub use load::{load_run, read_signals};
 
 const MIB: u64 = 1024 * 1024;
 

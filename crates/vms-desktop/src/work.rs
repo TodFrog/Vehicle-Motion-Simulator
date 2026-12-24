@@ -7,6 +7,7 @@ use std::sync::{
     mpsc,
 };
 use vms_compute::{Backend, Budget, Decision, Options, Progress, Report};
+use vms_lab::session;
 use vms_runner::{
     self as runner,
     batch::{self, Axis, Grid},
@@ -134,7 +135,7 @@ impl Run {
         })
     }
     pub fn load(root: &Path, id: &str) -> runner::Result<Self> {
-        if id.starts_with("lab-") {
+        if session::is_experiment(id) {
             return lab::restore(root, id, &mut |_| Decision::Proceed);
         }
         let (case, samples, refinement_limited) = full::load_trace_with_warning(root, id)?;
@@ -316,7 +317,7 @@ fn run(
                     > 0,
             }
         }
-        Request::Load(id) if id.starts_with("lab-") => lab::restore(&root, &id, notify)?,
+        Request::Load(id) if session::is_experiment(&id) => lab::restore(&root, &id, notify)?,
         Request::Load(id) => Run::load(&root, &id)?,
         Request::Sweep(spec) => {
             let axes = spec
@@ -350,64 +351,18 @@ fn run(
     Ok(Output::Simulation(Box::new(result)))
 }
 
-/// Discover names only. The runner checks the manifest, plan and entire CSV on load.
+/// ID and title of the newest runs. Titles are only hints: loading a run
+/// checks all of its files.
 pub fn recent(root: &Path) -> Vec<(String, String)> {
-    let Ok(dirs) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut candidates: Vec<_> = dirs
-        .flatten()
-        .filter_map(|d| {
-            if !d.file_type().ok()?.is_dir() {
-                return None;
-            }
-            let id = d.file_name().into_string().ok()?;
-            if !id.starts_with("run-") && !id.starts_with("req-") && !id.starts_with("lab-") {
-                return None;
-            }
-            let path = d.path().join("manifest.json");
-            Some((path.metadata().ok()?.modified().ok()?, id, path))
-        })
-        .collect();
-    candidates.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
-    candidates
+    session::recent(root, 12)
         .into_iter()
-        .take(100)
-        .filter_map(|(_, id, path)| {
-            #[derive(serde::Deserialize)]
-            struct Header {
-                model: String,
-                status: String,
-                run_id: String,
-                case_id: Option<String>,
-                kind: Option<String>,
-            }
-            let bytes = runner::read_file(
-                &path,
-                if id.starts_with("lab-") {
-                    1024 * 1024
-                } else {
-                    24 * 1024 * 1024
-                },
-            )
-            .ok()?;
-            let doc: Header = serde_json::from_slice(&bytes).ok()?;
-            if full::models::find(&doc.model).is_none()
-                || doc.status != "succeeded"
-                || doc.run_id != id
-            {
-                return None;
-            }
-            let title = if id.starts_with("lab-") {
-                if doc.kind.as_deref() != Some("vms-lab-run") {
-                    return None;
-                }
-                lab::recent_title(path.parent()?, &bytes)?
-            } else {
-                doc.case_id?
+        .map(|run| {
+            let title = match run.case_id {
+                Some(case) if session::is_experiment(&run.id) => format!("실험 {case}"),
+                Some(case) => case,
+                None => "실험".to_owned(),
             };
-            Some((id, title))
+            (run.id, title)
         })
-        .take(12)
         .collect()
 }

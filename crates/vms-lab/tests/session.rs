@@ -3,7 +3,7 @@ use std::fs;
 use tempfile::tempdir;
 use vms_lab::{
     experiment::{Driver, Ecu, Lab, Pedals, simulate},
-    session::{self, Session},
+    session::{self, Listed, Session},
     world::Example,
 };
 use vms_runner::{
@@ -182,19 +182,55 @@ fn a_list_of_runs_needs_neither_the_session_nor_the_signals() {
     input.case.case_id = "follow-1".into();
     let result = simulate(&input.case, &input.lab, || false).unwrap();
     let run = session::save_run(dir.path(), &input, &result).unwrap();
+    let id = run.file_name().unwrap().to_str().unwrap().to_owned();
+    let list = || session::recent(dir.path(), 12);
+    let listed = |case_id: Option<&str>| {
+        let (id, case_id) = (id.clone(), case_id.map(str::to_owned));
+        vec![Listed { id, case_id }]
+    };
+    assert_eq!(list(), listed(Some("follow-1")));
     let manifest = fs::read(run.join("manifest.json")).unwrap();
-    assert!(session::finished(&run, &manifest));
-    assert!(!session::finished(&run, &manifest[1..]));
-    assert_eq!(session::case_id(&run), Some(input.case.case_id));
+    fs::write(run.join("manifest.json"), [&manifest[..], b" "].concat()).unwrap();
+    assert_eq!(list(), []);
+    fs::write(run.join("manifest.json"), &manifest).unwrap();
     let signals = fs::read(run.join("signals.csv")).unwrap();
     assert_eq!(session::read_signals(&run).unwrap(), signals);
 
     fs::write(run.join("signals.csv"), &signals[1..]).unwrap();
     assert!(session::read_signals(&run).is_err());
     fs::write(run.join("session.json"), "{}").unwrap();
-    assert_eq!(session::case_id(&run), None);
+    assert_eq!(list(), listed(None));
     fs::remove_file(run.join("manifest.sha256")).unwrap();
-    assert!(!session::finished(&run, &manifest));
+    assert_eq!(list(), []);
+}
+
+#[test]
+fn a_list_of_runs_has_the_newest_finished_runs_of_the_runner() {
+    let dir = tempdir().unwrap();
+    let model = example().case.model();
+    let write = |folder: &str, id: &str, status: &str, model: &str| {
+        let path = dir.path().join(folder);
+        fs::create_dir(&path).unwrap();
+        let header = json!({"run_id":id,"status":status,"model":model,"case_id":"plain"});
+        fs::write(path.join("manifest.json"), header.to_string()).unwrap();
+    };
+    write("run-1", "run-1", "succeeded", model);
+    write("req-2", "req-2", "succeeded", model);
+    write("run-3", "run-1", "succeeded", model);
+    write("run-4", "run-4", "failed", model);
+    write("run-5", "run-5", "succeeded", "another");
+    write("other", "other", "succeeded", model);
+    fs::create_dir(dir.path().join("run-6")).unwrap();
+    let mut ids: Vec<_> = session::recent(dir.path(), 12)
+        .into_iter()
+        .map(|run| (run.id, run.case_id.unwrap()))
+        .collect();
+    ids.sort();
+    let plain = |id: &str| (id.to_owned(), "plain".to_owned());
+    assert_eq!(ids, [plain("req-2"), plain("run-1")]);
+    assert_eq!(session::recent(dir.path(), 1).len(), 1);
+    assert_eq!(session::recent(&dir.path().join("missing"), 12), []);
+    assert!(session::run_folder(dir.path(), "lab-1/../run-1").is_err());
 }
 
 #[test]

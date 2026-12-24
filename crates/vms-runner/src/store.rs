@@ -45,11 +45,32 @@ impl Manifest {
     }
 }
 
+/// Whether the store gives this name to a run. It is never a path.
+pub fn is_run_id(id: &str) -> bool {
+    request::is_name(id, 64) && (id.starts_with("run-") || id.starts_with("req-"))
+}
+
 fn path_for(root: &Path, id: &str) -> Result<PathBuf> {
-    if !request::is_name(id, 64) || !(id.starts_with("run-") || id.starts_with("req-")) {
+    if !is_run_id(id) {
         return Err(Error::invalid("/run_id", "expected a run ID, not a path"));
     }
     Ok(root.join(id))
+}
+
+/// The case ID of a finished run of a full vehicle, for a list. Only loading
+/// a run checks all of its files.
+pub fn case_id(root: &Path, id: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Header {
+        status: String,
+        run_id: String,
+        case_id: String,
+        model: String,
+    }
+    let path = path_for(root, id).ok()?.join("manifest.json");
+    let h: Header = serde_json::from_slice(&read_file(&path, MANIFEST_LIMIT).ok()?).ok()?;
+    (h.status == "succeeded" && h.run_id == id && full::models::find(&h.model).is_some())
+        .then_some(h.case_id)
 }
 
 struct Records {

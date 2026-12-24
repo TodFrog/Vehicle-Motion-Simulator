@@ -20,4 +20,4 @@ pub use import::{Import, MAPPING_SCHEMA, columns};
 pub use request::is_full;
 pub use road::export_road;
 pub use simulate::{describe_trace, normalize};
-pub use store::{compare, export, result, run};
+pub use store::{case_id, compare, export, is_run_id, result, run};

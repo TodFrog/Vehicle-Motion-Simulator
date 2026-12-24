@@ -184,15 +184,7 @@ fn finish(
 }
 
 fn lab_dir(root: &Path, id: &str) -> runner::Result<PathBuf> {
-    if !(5..=64).contains(&id.len())
-        || !id.starts_with("lab-")
-        || !id
-            .bytes()
-            .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == b'-')
-    {
-        return Err(invalid("expected a lab run ID, not a path".into()));
-    }
-    let dir = root.join(id);
+    let dir = session::run_folder(root, id).map_err(invalid)?;
     if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
         return Err(Error::new(
             3,
@@ -210,7 +202,7 @@ fn integrity(e: impl ToString) -> Error {
 
 /// Export the recorded signal bytes, never a newly calculated trajectory.
 pub fn export_signals(root: &Path, id: &str, path: &Path) -> runner::Result<()> {
-    if !id.starts_with("lab-") {
+    if !session::is_experiment(id) {
         return runner::export(root, id, path).map(|_| ());
     }
     let data = session::read_signals(&lab_dir(root, id)?).map_err(integrity)?;
@@ -242,10 +234,4 @@ pub(super) fn restore(
     check.map_err(integrity)?;
     let (case, setup) = unpack(input);
     Ok(finish(case, setup, result, Some(id.to_owned())))
-}
-
-/// Labels are only hints. The load path verifies all files independently.
-pub(super) fn recent_title(dir: &Path, manifest: &[u8]) -> Option<String> {
-    session::finished(dir, manifest)
-        .then(|| session::case_id(dir).map_or_else(|| "실험".to_owned(), |id| format!("실험 {id}")))
 }
