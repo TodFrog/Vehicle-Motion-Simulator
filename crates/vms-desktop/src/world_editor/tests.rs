@@ -437,7 +437,17 @@ fn a_long_recording_is_kept_and_only_summarised() {
 fn every_known_error_has_advice() {
     let world = Example::HardBraking.world(&Params::default(), 60., 3, true);
     type Edit = (fn(&mut World), &'static str);
-    let edits: [Edit; 6] = [
+    let edits: [Edit; 9] = [
+        (|w| w.sensors[1].id = "1".into(), "2번 센서에 쓸 수 없는"),
+        (
+            |w| {
+                w.traffic = Example::CutIn
+                    .world(&Params::default(), 10., 0, false)
+                    .traffic
+            },
+            "1번 차량의 차로 변경",
+        ),
+        (|w| w.acc.as_mut().unwrap().period_us = 1, "ACC의 시간 값"),
         (|w| w.sensors[1].range_m = 0., "2번 센서"),
         (|w| w.sensors[1].delay_us = 1, "2번 센서의 주기나 지연"),
         (|w| w.traffic[0].size_m[0] = 0., "1번 차량"),

@@ -1,6 +1,9 @@
 //! Editor for the surroundings of the car: traffic, ACC and virtual sensors.
 //! It changes only the `World` it is given, and only on a user action.
-use crate::ui::{form::note_in, names, theme::*, widgets::*};
+use crate::{
+    ui::{form::note_in, names, theme::*, widgets::*},
+    workspace::messages::is_about_times,
+};
 use eframe::egui::*;
 use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{
@@ -174,8 +177,7 @@ impl Panel {
         ui.push_id("lab", |ui| {
             if let Err(e) = before.validate(case.step_us) {
                 issue(ui, &e);
-                if (e.contains("must be a multiple") || e.contains("is shorter"))
-                    && wide(ui, "align", "시간 값 자동으로 맞추기", true)
+                if is_about_times(&e) && wide(ui, "align", "시간 값 자동으로 맞추기", true)
                 {
                     for s in &mut world.sensors {
                         *s = align_sensor(s.clone(), case.step_us);
