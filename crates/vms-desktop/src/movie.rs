@@ -77,7 +77,7 @@ impl Workbench {
                 String::new()
             };
             if exp.setup.lab.world.traffic.len() > scene::MAX_ACTORS {
-                text.push_str("   첫 4대 표시");
+                text += &format!("   첫 {}대 표시", scene::MAX_ACTORS);
             }
             if !text.is_empty() {
                 let area = rect(r.right() - 220., r.top() + 54., 205., 26.);
