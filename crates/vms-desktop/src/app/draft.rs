@@ -85,9 +85,26 @@ impl Workbench {
         if self.busy() {
             return;
         }
-        // An internal batch drill-down must not discard the paused single-run lab.
-        let same_suite = Arc::clone(&self.setup);
-        self.apply_input(ctx, new, preset_id, same_suite);
+        let same_name = self.setup.vehicle_label.clone();
+        self.apply_batch_case(ctx, new, preset_id, same_name);
+    }
+
+    /// An internal batch drill-down must not discard the paused single-run lab.
+    fn apply_batch_case(
+        &mut self,
+        ctx: &Context,
+        new: Case,
+        preset_id: Option<usize>,
+        vehicle_label: Option<String>,
+    ) {
+        self.replace_input(ctx, new, preset_id, |app| {
+            Arc::make_mut(&mut app.setup).vehicle_label = vehicle_label;
+            app.equipment.original = Arc::clone(&app.setup);
+            app.equipment.dirty = !app.run.matches_setup(&app.setup);
+            app.equipment.checked = None;
+            app.equipment.invalidate();
+            app.map_editor.reset();
+        });
     }
 
     pub(crate) fn apply_input(
@@ -96,6 +113,17 @@ impl Workbench {
         new: Case,
         preset_id: Option<usize>,
         setup: Arc<work::Setup>,
+    ) {
+        self.replace_input(ctx, new, preset_id, |app| app.replace_setup(setup));
+    }
+
+    /// `enter_setup` puts the experiment and the name of the vehicle in place.
+    fn replace_input(
+        &mut self,
+        ctx: &Context,
+        new: Case,
+        preset_id: Option<usize>,
+        enter_setup: impl FnOnce(&mut Self),
     ) {
         // Everything that can fail comes before the first change.
         let initial = match preset_id.map(|i| scenarios::apply(&PRESETS[i], &new)) {
@@ -108,15 +136,7 @@ impl Workbench {
         };
         self.remember_scenario();
         self.save_preferences();
-        if Arc::ptr_eq(&self.setup, &setup) {
-            self.equipment.original = setup;
-            self.equipment.dirty = !self.run.matches_setup(&self.setup);
-            self.equipment.checked = None;
-            self.equipment.invalidate();
-            self.map_editor.reset();
-        } else {
-            self.replace_setup(setup);
-        }
+        enter_setup(self);
         self.choices.named_error = None;
         self.initial = initial;
         self.draft = new;
@@ -386,13 +406,14 @@ impl Workbench {
         }
         if let Some(search) = &self.results {
             let case = search.case_input.clone();
+            let name = search.vehicle_label.clone();
             if self.setup.active() {
                 self.note("주행 환경을 해제한 뒤 이전 배치 조건을 복원하세요.");
                 return;
             }
             self.config = search.config.clone();
-            if self.run.case != case || self.draft != case {
-                self.set_draft(ctx, case, self.choices.search_preset);
+            if self.run.case != case || self.draft != case || self.setup.vehicle_label != name {
+                self.apply_batch_case(ctx, case, self.choices.search_preset, name);
             }
             self.section = Section::Batch;
             self.tab = Tab::Batch;

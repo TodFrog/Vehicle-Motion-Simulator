@@ -196,9 +196,48 @@ fn the_settings_of_the_last_start_bring_the_vehicle_back() {
             app.pass_edit_delay();
             app.work.restore_search(&app.window.ctx);
             app.finish();
-            let unnamed = Setup::default();
-            shows(&mut app, &params, &unnamed, "condition of the sweep");
+            shows(&mut app, &params, &kept, "condition of the sweep");
         }
+    }
+}
+
+/// The name belongs to the vehicle of the sweep, whatever was chosen since then.
+#[test]
+fn the_condition_of_a_sweep_comes_back_with_its_own_name() {
+    let car = (vms_vehicle::ioniq5(), Some("Hyundai IONIQ 5"));
+    let same_car = (vms_vehicle::ioniq5(), Some("출퇴근 차"));
+    let plain = (Design::standard(VehicleKind::Suv).params(), None);
+    for (swept, chosen) in [(plain, car), (car, plain), (same_car, car)] {
+        let mut app = App::open(&["VMS-Desktop", "--fresh"]);
+        let ctx = app.window.ctx.clone();
+        let setup = |name: Option<&str>| Setup {
+            vehicle_label: name.map(Into::into),
+            ..Setup::default()
+        };
+        let use_car = |app: &mut App, (params, name): (Params, Option<&str>)| {
+            let case = short_test(params);
+            app.work
+                .apply_input(&ctx, case, None, Arc::new(setup(name)));
+            app.finish();
+        };
+        use_car(&mut app, swept);
+        app.work.config.samples = [2, 2];
+        app.work.config.options.backend = vms_compute::Backend::Cpu;
+        app.work
+            .start(&ctx, Request::Sweep(app.work.config.clone()));
+        app.finish();
+        use_car(&mut app, chosen);
+        app.work.restore_search(&ctx);
+        app.finish();
+        let (params, name) = swept;
+        shows(&mut app, &params, &setup(name), "condition of the sweep");
+        // It is also the first state of this input.
+        app.work
+            .choose_design(Design::standard(VehicleKind::Sport), false);
+        app.work.reopen_input();
+        app.work.edited();
+        app.pass_edit_delay();
+        shows(&mut app, &params, &setup(name), "first state");
     }
 }
 

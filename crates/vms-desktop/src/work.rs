@@ -140,6 +140,8 @@ impl Run {
 }
 pub struct Search {
     pub case_input: Case,
+    /// The name that the user gave the vehicle of `case_input`.
+    pub vehicle_label: Option<String>,
     pub config: SweepConfig,
     pub grid: Grid,
     pub report: Report,
@@ -335,6 +337,7 @@ fn run(
             });
             return Ok(Output::Search(Box::new(Search {
                 case_input: case,
+                vehicle_label: setup.vehicle_label.clone(),
                 config: spec,
                 grid,
                 report,
