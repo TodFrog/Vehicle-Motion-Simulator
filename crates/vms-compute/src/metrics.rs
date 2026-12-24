@@ -56,16 +56,42 @@ impl From<vms_vehicle::Outcome> for Metrics {
     }
 }
 
-/// Absolute allowance of a final state from the heave on. The yaw rate and
-/// the position have limits of their own.
-fn allowance(state: usize) -> f64 {
+/// Absolute allowances at the end of a run, the same for both models. For
+/// usual quarter cars that is about 30 times the error which the step of the
+/// f64 reference makes itself, see `docs/compute.md`.
+const HEIGHT_M: f64 = 1e-4;
+const VELOCITY_MPS: f64 = 0.002;
+
+/// Name and absolute allowance of a final state of the full car from the heave
+/// on. The yaw rate and the position have limits of their own.
+fn full_state(state: usize) -> (&'static str, f64) {
     match state {
-        idx::TIRE_UX.. => 1e-5,     // contact deflections, m
-        idx::SPIN.. => 0.02,        // rad/s
-        idx::VX.. => 0.002,         // m/s, roll and pitch rate in rad/s
-        idx::WHEEL_ANGLE.. => 0.01, // rad
-        _ => 1e-4,                  // heaves in m, body angles in rad
+        idx::TIRE_UX.. => ("final tire deflection_m", 1e-5),
+        idx::SPIN.. => ("final wheel spin_rad_s", 0.02),
+        idx::WHEEL_VZ.. => ("final wheel vertical velocity_mps", VELOCITY_MPS),
+        idx::P.. => ("final angular rate_rad_s", 0.002),
+        idx::VX.. => ("final velocity_mps", VELOCITY_MPS),
+        idx::WHEEL_ANGLE.. => ("final wheel angle_rad", 0.01),
+        idx::WHEEL_Z.. => ("final wheel heave_m", HEIGHT_M),
+        idx::ROLL.. => ("final body angle_rad", 1e-4),
+        _ => ("final heave_m", HEIGHT_M),
     }
+}
+
+/// The same for the states of the quarter car, in their order.
+const QUARTER_STATE: [(&str, f64); 4] = [
+    ("final body_z_m", HEIGHT_M),
+    ("final body_vz_mps", VELOCITY_MPS),
+    ("final wheel_z_m", HEIGHT_M),
+    ("final wheel_vz_mps", VELOCITY_MPS),
+];
+
+/// The quantity that uses the largest part of its limit.
+#[derive(Clone, Copy, Debug)]
+pub struct Worst {
+    pub name: &'static str,
+    pub cpu: f64,
+    pub gpu: f64,
 }
 
 /// Mixed absolute and relative engineering guardrails for search, not a
@@ -81,7 +107,16 @@ pub struct Deviation {
     pub final_position_m: f64,
     pub final_yaw_rate_radps: f64,
     pub final_tire_deformation_m: f64,
+    /// Body and wheel of the quarter car, `None` for the full car.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_height_m: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_velocity_mps: Option<f64>,
     pub max_scaled_error: f64,
+    /// Explains `max_scaled_error`. `None` without a difference or when the
+    /// results do not have the same form.
+    #[serde(skip)]
+    pub worst: Option<Worst>,
 }
 impl Deviation {
     pub fn between(cpu: &Metrics, gpu: &Metrics) -> Self {
@@ -97,32 +132,42 @@ impl Deviation {
                 return diff;
             }
         }
-        let mut delta = |a: f64, b: f64, abs_tol: f64, rel_tol: f64| {
-            if !a.is_finite() || !b.is_finite() {
+        let mut delta = |name: &'static str, cpu: f64, gpu: f64, abs_tol: f64, rel_tol: f64| {
+            let worst = Some(Worst { name, cpu, gpu });
+            if !cpu.is_finite() || !gpu.is_finite() {
                 diff.max_scaled_error = f64::INFINITY;
+                diff.worst = worst;
                 return f64::INFINITY;
             }
-            let error = (a - b).abs();
-            diff.max_scaled_error = diff
-                .max_scaled_error
-                .max(error / (abs_tol + rel_tol * a.abs()));
+            let error = (cpu - gpu).abs();
+            let scaled = error / (abs_tol + rel_tol * cpu.abs());
+            if scaled > diff.max_scaled_error {
+                diff.max_scaled_error = scaled;
+                diff.worst = worst;
+            }
             error
         };
-        diff.peak_az_mps2 = delta(cpu.peak_az_mps2, gpu.peak_az_mps2, 0.01, 0.005);
-        diff.peak_heave_m = delta(cpu.peak_heave_m, gpu.peak_heave_m, 0.0001, 0.005);
-        diff.min_fz_n = delta(cpu.min_fz_n, gpu.min_fz_n, 5.0, 0.005);
-        diff.max_compression_m = delta(cpu.max_compression_m, gpu.max_compression_m, 0.0001, 0.005);
+        macro_rules! peak {
+            ($key:ident, $abs_tol:expr) => {
+                diff.$key = delta(stringify!($key), cpu.$key, gpu.$key, $abs_tol, 0.005)
+            };
+        }
+        peak!(peak_az_mps2, 0.01);
+        peak!(peak_heave_m, 0.0001);
+        peak!(min_fz_n, 5.0);
+        peak!(max_compression_m, 0.0001);
+        let (a, b) = (&cpu.final_state, &gpu.final_state);
         if let (Some(roll), Some(other)) = (cpu.peak_roll_rad, gpu.peak_roll_rad) {
-            diff.peak_roll_rad = delta(roll, other, 0.00005, 0.005);
+            diff.peak_roll_rad = delta("peak_roll_rad", roll, other, 0.00005, 0.005);
             diff.peak_pitch_rad = delta(
+                "peak_pitch_rad",
                 cpu.peak_pitch_rad.unwrap_or_default(),
                 gpu.peak_pitch_rad.unwrap_or_default(),
                 0.00005,
                 0.005,
             );
-            let a = &cpu.final_state;
-            let b = &gpu.final_state;
             diff.final_position_m = delta(
+                "final position error_m",
                 0.,
                 (a[idx::X] - b[idx::X]).hypot(a[idx::Y] - b[idx::Y]),
                 0.01,
@@ -134,12 +179,21 @@ impl Deviation {
                 if i == idx::R {
                     continue;
                 }
-                let error = delta(a[i], b[i], allowance(i), 0.005);
+                let (name, allowance) = full_state(i);
+                let error = delta(name, a[i], b[i], allowance, 0.005);
                 if i >= idx::TIRE_UX {
                     diff.final_tire_deformation_m = diff.final_tire_deformation_m.max(error);
                 }
             }
-            diff.final_yaw_rate_radps = delta(a[idx::R], b[idx::R], 0.0002, 0.005);
+            diff.final_yaw_rate_radps =
+                delta("final yaw_rate_radps", a[idx::R], b[idx::R], 0.0002, 0.005);
+        } else {
+            let [body_z, body_vz, wheel_z, wheel_vz] = std::array::from_fn(|i| {
+                let (name, allowance) = QUARTER_STATE[i];
+                delta(name, a[i], b[i], allowance, 0.005)
+            });
+            diff.final_height_m = Some(body_z.max(wheel_z));
+            diff.final_velocity_mps = Some(body_vz.max(wheel_vz));
         }
         diff
     }
@@ -147,6 +201,12 @@ impl Deviation {
         self.max_scaled_error <= 1.0
     }
     pub(crate) fn merge(&mut self, other: &Self) {
+        if other.max_scaled_error > self.max_scaled_error {
+            self.worst = other.worst;
+        }
+        let larger = |a: Option<f64>, b| a.into_iter().chain(b).reduce(f64::max);
+        self.final_height_m = larger(self.final_height_m, other.final_height_m);
+        self.final_velocity_mps = larger(self.final_velocity_mps, other.final_velocity_mps);
         macro_rules! merge_fields {
             ($($key:ident),+) => {$(self.$key=self.$key.max(other.$key);)+};
         }

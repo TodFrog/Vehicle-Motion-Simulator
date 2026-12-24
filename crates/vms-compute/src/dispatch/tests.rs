@@ -27,6 +27,22 @@ fn full(n: usize, step_us: u32, steps: u32) -> Batch {
     }
 }
 
+/// Quarter cars that are still moving at the end.
+fn quarter(n: usize) -> Batch {
+    let case = |i| quarter::Case {
+        params: Default::default(),
+        speed_kmh: 30. + i as f64,
+        front_distance_m: 0.,
+        height_m: 0.05,
+        length_m: 1.5,
+    };
+    Batch {
+        cases: Cases::Quarter((0..n).map(case).collect()),
+        step_us: 1000,
+        steps: 400,
+    }
+}
+
 #[test]
 fn cpu_order_is_thread_independent_and_cancel_discards_partial_results() {
     let batch = full(70, 1000, 34);
@@ -269,6 +285,37 @@ fn rejected_gpu_values_leave_the_report_of_a_cpu_run() {
     assert_eq!((report.backend, report.precision), (Backend::Cpu, "f64"));
     assert_eq!(report.rechecks_passed, None);
     assert!(report.cpu_rechecks.is_empty() && report.results.is_empty());
+}
+
+#[test]
+fn a_wrong_end_state_of_a_quarter_car_is_refused() {
+    let batch = quarter(9);
+    let mut go = |_: Progress| Decision::Proceed;
+    let good = cpu(&batch, 9, 2, Phase::Cpu, &mut go).unwrap();
+    // The peaks stay right, as in a run whose phase drifts away.
+    for (state, name, allowance) in [
+        (0, "body_z_m", 1e-4),
+        (1, "body_vz_mps", 0.002),
+        (2, "wheel_z_m", 1e-4),
+        (3, "wheel_vz_mps", 0.002),
+    ] {
+        let allowed = allowance + 0.005 * good[8].final_state[state].abs();
+        let mut values = good.clone();
+        values[8].final_state[state] += 0.9 * allowed;
+        let mut report = Report::new(&batch, Options::default());
+        adopt(&mut report, &batch, values.clone(), &mut go).unwrap();
+
+        values[8].final_state[state] += 0.2 * allowed;
+        let mut report = Report::new(&batch, Options::default());
+        let err = adopt(&mut report, &batch, values, &mut go).unwrap_err();
+        assert_eq!(err.code, Code::GpuToleranceFailed);
+        let named = err.message.starts_with("case 8: ") && err.message.contains(name);
+        assert!(named, "{}", err.message);
+        assert_eq!(
+            (report.backend, report.rechecks_passed),
+            (Backend::Cpu, None)
+        );
+    }
 }
 
 #[test]

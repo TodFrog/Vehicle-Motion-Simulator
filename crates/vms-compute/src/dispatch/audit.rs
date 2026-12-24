@@ -93,10 +93,13 @@ pub(super) fn require_tolerance(checks: &[Check]) -> Result<()> {
                 .total_cmp(&b.delta.max_scaled_error)
         })
     {
+        let quantity = worst.delta.worst.map_or_else(String::new, |w| {
+            format!(" in {} (CPU {:.6}, GPU {:.6})", w.name, w.cpu, w.gpu)
+        });
         return Err(Failure::new(
             Code::GpuToleranceFailed,
             format!(
-                "case {}: CPU f64 recheck max_scaled_error = {} exceeds 1.0. Use CPU for this grid.",
+                "case {}: CPU f64 recheck max_scaled_error = {} exceeds 1.0{quantity}. Use CPU for this grid.",
                 worst.index, worst.delta.max_scaled_error
             ),
         ));
