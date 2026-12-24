@@ -29,11 +29,10 @@
     let ps = fwidth(i.local.y);
     let c = patchy(g.weather.cover[select(1, 0, i.data.z > 0.0)].xyz, q);
     let age = max(g.weather.time - i.data.w, 0.0);
-    // Water runs back, scratches on ice are faint and snow keeps the track.
-    let keep = c.x * exp(-age / 2.5) * 0.85 + c.z * 0.40 + c.y;
+    let snow = c[C_SNOW];
     let inside = clamp((1.0 - abs(u)) / max(pu, 0.08) + 0.5, 0.0, 1.0);
-    let berm = c.y * smoothstep(0.92, 1.10, abs(u)) * smoothstep(1.45, 1.20, abs(u));
-    let alpha = clamp(max(inside * keep, berm * 0.8), 0.0, 1.0) * i.data.y;
+    let berm = snow * smoothstep(0.92, 1.10, abs(u)) * smoothstep(1.45, 1.20, abs(u));
+    let alpha = clamp(max(inside * track_left(c, age), berm * 0.8), 0.0, 1.0) * i.data.y;
     if alpha < 0.01 { discard; }
     var s: Surface;
     if g.bump.z > 0.0 && bump_height(q).x > 0.0 { s = hump(i.world, wx); } else { s = plain(q, wx); }
@@ -44,10 +43,10 @@
     let press = inside * mix(0.55, 1.0, block * rib);
     s = contact(covered(s, q, wx, c, press), q);
     // The walls of the track catch the light.
-    let wall = c.y * (smoothstep(0.70, 0.95, abs(u)) - 1.6 * smoothstep(1.02, 1.25, abs(u))) * sign(u) * 0.75;
+    let wall = snow * (smoothstep(0.70, 0.95, abs(u)) - 1.6 * smoothstep(1.02, 1.25, abs(u))) * sign(u) * 0.75;
     let n = normalize(vec3(0.0, 0.0, 1.0) - vec3(i.color.xy * wall + tilt, 0.0));
     let v = normalize(g.eye.xyz - i.world);
-    s.ao *= 1.0 - 0.22 * inside * c.y;
+    s.ao *= 1.0 - 0.22 * inside * snow;
     var color = shade(s, n, v, sunlight(i.world, n, i.clip.xy));
     color = haze(mirrored(color, s, i.world, n, v), i.world);
     return Output(vec4(finish(color), 1.0) * alpha);

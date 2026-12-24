@@ -237,6 +237,12 @@ fn kinds_styles_and_counts_are_those_of_the_shader() {
     let rows: Vec<_> = rows.into_iter().zip(0..).collect();
     assert_eq!(constants("S_"), rows);
 
+    // In the order of `COVERINGS`
+    let coverings = ["C_WATER", "C_SNOW", "C_ICE"];
+    assert_eq!(coverings.len(), Weather::default().cover[0].len());
+    let coverings: Vec<_> = coverings.into_iter().zip(0..).collect();
+    assert_eq!(constants("C_"), coverings);
+
     let fan = constants("FAN")[0].1;
     assert_eq!(SENSOR_VERTICES as usize, fan * 3 + 6);
     // Numbers without a name in the shader

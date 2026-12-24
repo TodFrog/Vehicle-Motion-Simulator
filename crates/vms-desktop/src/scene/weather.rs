@@ -11,7 +11,8 @@ struct Covering {
     friction: [f64; 2],
 }
 
-/// From the least to the most slippery. `shader/weather.wgsl` draws them.
+/// From the least to the most slippery. A new one also needs its sky in [`Weather::new`], and in
+/// `shader/weather.wgsl` its constant and its look in `covered` and `track_left`.
 const COVERINGS: [Covering; 3] = [
     Covering {
         name: "젖은 길",
