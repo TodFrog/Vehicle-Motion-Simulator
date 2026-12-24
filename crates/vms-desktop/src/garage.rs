@@ -964,7 +964,7 @@ fn card(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testkit::{key, pointer};
+    use crate::testkit::{context, key, pointer};
     use vms_vehicle::catalog::Design;
 
     fn params(kind: VehicleKind) -> Params {
@@ -987,12 +987,6 @@ mod tests {
             panic!("no form")
         };
         form.vehicle.name = name.into();
-    }
-
-    fn context() -> Context {
-        let ctx = Context::default();
-        install(&ctx);
-        ctx
     }
 
     #[test]

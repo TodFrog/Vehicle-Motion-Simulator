@@ -1,11 +1,16 @@
-//! The files of the user on this PC. Only here is it decided which of them a start may use. The
-//! rest of the application is handed its paths and never asks for them.
+//! The files of the user on this PC, and the fonts of Windows. Only here is it decided which files a
+//! start may use. The rest of the application is handed its paths and never asks for them.
 use crate::args::Args;
 use std::path::PathBuf;
 
 /// The folder of everything below. Only `main` asks for it: every test hands in its own.
 pub fn user_folder() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|v| PathBuf::from(v).join("VehicleMotionSim"))
+}
+
+pub fn font_folder() -> PathBuf {
+    let windows = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), PathBuf::from);
+    windows.join("Fonts")
 }
 
 /// This start neither reads nor writes what is `None`.

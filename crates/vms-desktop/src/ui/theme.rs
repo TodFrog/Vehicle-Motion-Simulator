@@ -1,5 +1,6 @@
 //! Colours, fonts and the style of the standard egui controls.
 use eframe::egui::*;
+use std::path::Path;
 
 pub const BG: Color32 = rgb(16, 22, 30);
 pub const PANEL: Color32 = rgb(23, 31, 41);
@@ -26,13 +27,10 @@ pub fn mono(size: f32) -> FontId {
     FontId::monospace(size)
 }
 
-pub fn install(ctx: &Context) {
+/// `folder` holds the fonts of Windows. Without them egui draws with its own, which know no Korean.
+pub fn install(ctx: &Context, folder: &Path) {
     ctx.set_theme(Theme::Dark);
     let mut fonts = FontDefinitions::default();
-    let root = std::env::var_os("WINDIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| "C:\\Windows".into())
-        .join("Fonts");
     let mut family = fonts.families[&FontFamily::Proportional].clone();
     for (name, path) in [
         ("ui", "segoeui.ttf"),
@@ -40,7 +38,7 @@ pub fn install(ctx: &Context) {
         ("heavy", "seguisb.ttf"),
         ("kr-bold", "malgunbd.ttf"),
     ] {
-        let Ok(bytes) = std::fs::read(root.join(path)) else {
+        let Ok(bytes) = std::fs::read(folder.join(path)) else {
             continue;
         };
         fonts

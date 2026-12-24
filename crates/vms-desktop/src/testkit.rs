@@ -7,7 +7,12 @@ pub mod gpu;
 pub mod saved;
 mod screens;
 
-use crate::{app::Workbench, args::Args, ui, work, workspace::paths::Paths};
+use crate::{
+    app::Workbench,
+    args::Args,
+    ui, work,
+    workspace::paths::{self, Paths},
+};
 use clap::Parser;
 use eframe::egui::{
     self, CentralPanel, Context, Event, Frame, FullOutput, Id, Key, Modifiers, MouseWheelUnit,
@@ -35,12 +40,17 @@ pub struct Window {
     clock: f64,
 }
 
+/// With the fonts and the style of the application.
+pub fn context() -> Context {
+    let ctx = Context::default();
+    ui::theme::install(&ctx, &paths::font_folder());
+    ctx
+}
+
 impl Window {
     pub fn new(size: Vec2) -> Self {
-        let ctx = Context::default();
-        ui::theme::install(&ctx);
         Self {
-            ctx,
+            ctx: context(),
             size,
             step: 1. / 60.,
             closed: false,

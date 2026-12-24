@@ -59,7 +59,7 @@ pub fn run(args: Args) -> Result<(), String> {
             if let Some(state) = &cc.wgpu_render_state {
                 keep_instance(&state.adapter);
             }
-            ui::theme::install(&cc.egui_ctx);
+            ui::theme::install(&cc.egui_ctx, &paths::font_folder());
             let paths = Paths::new(paths::user_folder(), &args);
             let workbench = Workbench::new(cc, &args, paths)?;
             Ok(Box::new(Native {

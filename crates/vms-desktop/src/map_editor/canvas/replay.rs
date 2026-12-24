@@ -254,8 +254,7 @@ mod tests {
         let run = Run::preview_with(case, setup.clone()).unwrap();
         let samples = &run.samples;
         assert_eq!(samples.len(), 16001);
-        let ctx = Context::default();
-        install(&ctx);
+        let ctx = crate::testkit::context();
         let mut playback = Replay::default();
         let area = Rect::from_min_size(pos2(12., 13.), vec2(550., 190.));
         let frame = |playback: &mut Replay, events| {
