@@ -6,28 +6,44 @@ use vms_runner::full::Case;
 /// Something slippery that covers the dry road.
 struct Covering {
     name: &'static str,
+    /// Usual friction coefficient, for its button in the settings.
+    usual: f64,
     /// Friction coefficients at which it starts to replace the one before and at which it is
     /// complete. Between them both are mixed.
     friction: [f64; 2],
 }
 
 /// From the least to the most slippery. A new one also needs its sky in [`Weather::new`], and in
-/// `shader/weather.wgsl` its constant and its look in `covered` and `track_left`.
+/// `shader/weather.wgsl` its constant and its look in `covered` and `track_left`. The record of the
+/// shader has room for four.
 const COVERINGS: [Covering; 3] = [
     Covering {
         name: "젖은 길",
+        usual: 0.6,
         friction: [0.80, 0.70],
     },
     Covering {
         name: "눈길",
+        usual: 0.3,
         friction: [0.44, 0.38],
     },
     Covering {
         name: "빙판",
+        usual: 0.15,
         friction: [0.24, 0.20],
     },
 ];
 const DRY: &str = "마른 길";
+const DRY_FRICTION: f64 = 0.95;
+
+/// Usual friction coefficient and name of every road, from dry to the most slippery one.
+pub fn usual_roads() -> [(f64, &'static str); COVERINGS.len() + 1] {
+    let mut roads = [(DRY_FRICTION, DRY); _];
+    for (road, covering) in roads[1..].iter_mut().zip(COVERINGS) {
+        *road = (covering.usual, covering.name);
+    }
+    roads
+}
 
 /// Weights of the coverings. The rest is dry.
 type Cover = [f32; COVERINGS.len()];
@@ -144,6 +160,13 @@ fn name(cover: Cover) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{super::tests::case_with_grip as case, *};
+
+    #[test]
+    fn the_usual_friction_of_a_road_shows_that_road() {
+        for (mu, road) in usual_roads() {
+            assert_eq!(name(cover(mu)), road);
+        }
+    }
 
     #[test]
     fn friction_selects_the_look() {

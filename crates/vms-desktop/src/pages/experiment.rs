@@ -4,7 +4,9 @@ use super::Section;
 use crate::{
     app::Workbench,
     pickers::Panel,
+    scene::usual_roads,
     ui::{form::*, names, theme::*, widgets::*},
+    workspace::messages::most_steps,
 };
 use eframe::egui::*;
 use vms_runner::full::Case;
@@ -67,17 +69,7 @@ impl Workbench {
         }
         group(ui, "노면 상태");
         let mu = &mut self.draft.params.mu;
-        choice(
-            ui,
-            "mu",
-            &[
-                (0.95, "마른 길"),
-                (0.6, "젖은 길"),
-                (0.3, "눈길"),
-                (0.15, "빙판"),
-            ],
-            mu,
-        );
+        choice(ui, "mu", &usual_roads(), mu);
         if self
             .draft
             .input
@@ -233,10 +225,7 @@ impl Workbench {
             &mut case.step_us,
         );
         field(ui, "계산 간격", &mut case.step_us, 50., "µs", 0);
-        note(
-            ui,
-            "1,000 µs는 1 ms입니다. 한 시험은 최대 40,000단계입니다.",
-        );
+        note(ui, &format!("1,000 µs는 1 ms입니다. {}", most_steps()));
         let mut seed = case.seed;
         if field(ui, "난수 시드", &mut seed, 1., "", 0).changed() {
             self.studio.named_error = case.reseed(seed).err().map(|e| e.to_string());

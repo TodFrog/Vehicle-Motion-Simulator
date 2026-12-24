@@ -152,8 +152,9 @@ impl Panel {
                 editor.adding = None;
             }
         }
+        let full = format!("센서는 최대 {MAX_SENSORS}개입니다. 하나를 삭제하면 더할 수 있습니다.");
         let help = match adding {
-            _ if !room => "센서는 최대 12개입니다. 하나를 삭제하면 더할 수 있습니다.",
+            _ if !room => &full,
             Some(_) => "그림에서 놓을 곳을 누르세요. + 표시는 흔히 쓰는 위치입니다.",
             None => "종류를 누른 다음 그림에서 놓을 곳을 누르세요.",
         };

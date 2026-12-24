@@ -6,16 +6,25 @@
 //! a test below makes the library refuse such an input. A new check of a library that needs its own
 //! advice is a branch here and a row there, otherwise the last branch answers.
 use vms_lab::experiment::{MAX_TARGETS_SHOWN, Warning};
-use vms_runner::{self as runner, full::Case};
+use vms_runner::{
+    self as runner,
+    full::{Case, MAX_TICKS},
+};
+
+/// How long a test can be, for any calculation step.
+pub fn most_steps() -> String {
+    let (thousands, rest) = (MAX_TICKS / 1000, MAX_TICKS % 1000);
+    format!("한 시험은 최대 {thousands},{rest:03}단계입니다.")
+}
 
 pub fn issue(c: &Case, e: &runner::Error) -> String {
     if !(1..=1000).contains(&c.step_us) {
         return "계산 간격은 1~1,000 µs로 지정하세요.".into();
     }
-    if !c.duration_us.is_multiple_of(c.step_us) || !(1..=40_000).contains(&c.ticks()) {
+    if !c.duration_us.is_multiple_of(c.step_us) || !(1..=MAX_TICKS).contains(&c.ticks()) {
         return format!(
             "시험 시간은 간격의 정수 배로, 최대 {:.3}초까지 가능합니다.",
-            c.step_us as f64 * 0.04
+            f64::from(c.step_us) * f64::from(MAX_TICKS) * 1e-6
         );
     }
     if !(0.0..=250.0).contains(&c.input.speed_kmh) {

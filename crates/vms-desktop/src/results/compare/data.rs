@@ -21,21 +21,23 @@ pub(super) struct Metric {
     pub(super) curve: &'static str,
     pub(super) unit: &'static str,
     pub(super) rule: Rule,
+    signal: Option<Signal>,
     at: fn(&Sample) -> f64,
 }
 
 const fn metric(name: &'static str, curve: &'static str, signal: Signal, rule: Rule) -> Metric {
-    let signal = signal.row();
+    let row = signal.row();
     Metric {
         name,
         curve,
-        unit: signal.unit,
+        unit: row.unit,
         rule,
-        at: signal.at,
+        signal: Some(signal),
+        at: row.at,
     }
 }
 
-pub(super) const METRICS: [Metric; 10] = [
+pub(super) const METRICS: &[Metric] = &[
     metric(
         "최대 상하 가속도",
         "상하 가속도",
@@ -57,6 +59,7 @@ pub(super) const METRICS: [Metric; 10] = [
         curve: "가장 가벼운 바퀴 하중",
         unit: "N",
         rule: Rule::Min,
+        signal: None,
         at: lightest,
     },
     metric("최종 속도", "주행 속도", Signal::Speed, Rule::Last),
@@ -65,15 +68,16 @@ pub(super) const METRICS: [Metric; 10] = [
         curve: "차량 경로",
         unit: "m",
         rule: Rule::Length,
+        signal: None,
         at: |s| s.state[idx::X],
     },
     metric("최종 옆 위치", "차량 경로", Signal::BodyY, Rule::Last),
 ];
 
 /// The last two rows share the plan view: series X and Y instead of a signal.
-pub(super) const X: usize = 8;
-
-pub(super) const Y: usize = 9;
+pub(super) const X: usize = METRICS.len() - 2;
+pub(super) const Y: usize = METRICS.len() - 1;
+const _: () = assert!(matches!(METRICS[X].rule, Rule::Length));
 
 /// Not `Signal::MinimumLoad`: f64::min drops NaN, which would hide an invalid wheel.
 fn lightest(s: &Sample) -> f64 {
@@ -92,10 +96,15 @@ pub(super) fn opening(c: &Case) -> usize {
     if u.front_steer_deg != 0. || u.rear_steer_deg != 0. {
         Y
     } else if u.brake_nm != 0. || u.front_drive_nm != 0. || u.rear_drive_nm != 0. || pedal {
-        7
+        row_of(Signal::Speed)
     } else {
-        0
+        row_of(Signal::Vertical)
     }
+}
+
+fn row_of(signal: Signal) -> usize {
+    let found = METRICS.iter().position(|m| m.signal == Some(signal));
+    found.expect("a compared signal")
 }
 
 /// Identifies a result without comparing its samples. Runs are deterministic
@@ -155,7 +164,7 @@ impl Trace {
         let step_s = f64::from(run.case.step_us) * 1e-6;
         let mut series = vec![Vec::with_capacity(run.samples.len()); METRICS.len()];
         for s in &run.samples {
-            for (out, metric) in series.iter_mut().zip(&METRICS) {
+            for (out, metric) in series.iter_mut().zip(METRICS) {
                 out.push((metric.at)(s));
             }
         }

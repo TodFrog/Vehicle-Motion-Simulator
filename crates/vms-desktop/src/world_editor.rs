@@ -2,14 +2,14 @@
 //! It changes only the `World` it is given, and only on a user action.
 use crate::{
     ui::{form::note_in, names, theme::*, widgets::*},
-    workspace::messages::is_about_times,
+    workspace::messages::{is_about_times, most_steps},
 };
 use eframe::egui::*;
 use vms_lab::layouts::{self, Layout, Spot};
 use vms_lab::world::{
     Acc, Example, MAX_SENSORS, Motion, Outline, Sensor, SensorKind, Traffic, World, default_sensors,
 };
-use vms_runner::full::Case;
+use vms_runner::full::{Case, MAX_TICKS};
 use vms_vehicle::Params;
 
 mod detail;
@@ -23,7 +23,6 @@ use sensors::*;
 use widgets::*;
 
 const MAX_TIME_US: u32 = 1_000_000;
-const MAX_TICKS: u64 = 40_000;
 
 /// What the application has to do after a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -268,7 +267,7 @@ impl Panel {
             let step = u64::from(case.step_us.max(1));
             let ticks = ((example.duration_s() * 1e6) as u64).div_ceil(step);
             if ticks != u64::from(case.duration_us) / step {
-                let fits = ticks <= MAX_TICKS;
+                let fits = ticks <= u64::from(MAX_TICKS);
                 let title = format!("권장 시간 {:.0}초 적용", example.duration_s());
                 if wide(ui, "duration", &title, fits) {
                     action = Some(Action::Duration((ticks * step) as f64 * 1e-6));
@@ -276,7 +275,10 @@ impl Panel {
                 if !fits {
                     note_in(
                         ui,
-                        "계산 간격이 짧아 권장 시간을 쓸 수 없습니다. 한 시험은 최대 40,000단계입니다.",
+                        &format!(
+                            "계산 간격이 짧아 권장 시간을 쓸 수 없습니다. {}",
+                            most_steps()
+                        ),
                         SOFT,
                     );
                 }

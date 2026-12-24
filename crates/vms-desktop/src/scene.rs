@@ -24,6 +24,7 @@ use uniforms::Frame;
 use vms_runner::full::{Case, Sample};
 use vms_vehicle::{Params, VehicleKind, idx};
 use weather::Weather;
+pub use weather::usual_roads;
 
 /// Most vehicles drawn besides the simulated one.
 pub const MAX_ACTORS: usize = uniforms::ACTORS;

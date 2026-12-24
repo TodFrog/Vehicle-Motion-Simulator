@@ -25,7 +25,8 @@ use eframe::egui::*;
 use item::*;
 use record::{NAME_LIMIT, NOTE_LIMIT, Source, Vehicle};
 use std::path::{Path, PathBuf};
-use store::{MOST, Saved};
+pub use store::MOST;
+use store::Saved;
 use vms_vehicle::{Params, VehicleKind};
 
 struct Form {

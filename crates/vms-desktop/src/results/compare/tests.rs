@@ -1,5 +1,5 @@
 use super::{
-    data::{Comparison, Key},
+    data::{Comparison, Key, METRICS, opening},
     relation::*,
     signed,
 };
@@ -132,6 +132,20 @@ fn every_design_choice_is_compared() {
         assert_eq!(relation, Relation::SameScenario, "{name}");
         assert!(text.contains(name), "{name}: {text}");
     }
+}
+#[test]
+fn the_first_curve_is_what_the_test_is_about() {
+    let first = |change: Change<Case>| {
+        let mut c = case(1);
+        change(&mut c);
+        METRICS[opening(&c)].name
+    };
+    assert_eq!(first(|_| ()), "최대 상하 가속도");
+    assert_eq!(first(|c| c.input.controls.brake_nm = 10.), "최종 속도");
+    assert_eq!(
+        first(|c| c.input.controls.rear_steer_deg = 1.),
+        "최종 옆 위치"
+    );
 }
 #[test]
 fn differences_need_equal_time_grids_and_finite_values() {

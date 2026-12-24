@@ -1,6 +1,7 @@
 //! The picture of the car on its road, with the camera buttons and the values at this time.
 use super::*;
 use crate::scene::VIEWS;
+use vms_vehicle::idx;
 
 impl Workbench {
     pub(crate) fn viewport(&mut self, ui: &mut Ui, r: Rect) {
@@ -162,7 +163,7 @@ impl Workbench {
                     .open_url(OpenUrl::new_tab("https://www.openstreetmap.org/copyright"));
             }
         }
-        let speed = s.state[14].hypot(s.state[15]) * 3.6;
+        let speed = s.state[idx::VX].hypot(s.state[idx::VY]) * 3.6;
         let txt = p.text(
             r.left_bottom() + vec2(21., -28.),
             Align2::LEFT_CENTER,
@@ -191,7 +192,11 @@ impl Workbench {
                 s.obs.road_m[1] * 1000.
             )
         } else if road.height_m == 0. {
-            format!("{}    |    요각  {:.1}°", name, s.state[5].to_degrees())
+            format!(
+                "{}    |    요각  {:.1}°",
+                name,
+                s.state[idx::YAW].to_degrees()
+            )
         } else {
             format!(
                 "{} {}    |    {:.0} mm",

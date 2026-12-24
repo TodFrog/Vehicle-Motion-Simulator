@@ -8,7 +8,7 @@ use crate::{
     world_editor,
 };
 use vms_lab::experiment::Lab;
-use vms_runner::full::scenarios::Scenario;
+use vms_runner::full::{MAX_TICKS, scenarios::Scenario};
 use vms_vehicle::{
     Controls, Input, Params, Road,
     catalog::{self, Design},
@@ -201,7 +201,8 @@ impl Workbench {
             return;
         };
         self.remember_scenario();
-        if !(1..=1_000).contains(&self.draft.step_us) || !(1..=40_000).contains(&self.draft.ticks())
+        if !(1..=1_000).contains(&self.draft.step_us)
+            || !(1..=MAX_TICKS).contains(&self.draft.ticks())
         {
             return;
         }

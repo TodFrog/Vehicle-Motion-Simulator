@@ -21,7 +21,8 @@ pub use signals::{Sample, columns, extended_columns, write_signals};
 use terrain::Terrain;
 pub use trace::{load_trace, load_trace_with_warning, preview, preview_with_warning};
 
-const MAX_TICKS: u32 = 40_000;
+/// Steps of the longest test.
+pub const MAX_TICKS: u32 = 40_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {

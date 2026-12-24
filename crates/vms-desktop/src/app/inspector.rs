@@ -1,6 +1,7 @@
 //! The frame around a settings page: title, details button, reset and what is wrong with the input.
 use super::*;
 use crate::{pages::Extra, ui::form::*};
+use vms_runner::full::MAX_TICKS;
 
 impl Workbench {
     pub(crate) fn inspector(&mut self, ui: &mut Ui, r: Rect) {
@@ -160,12 +161,13 @@ impl Workbench {
             if action(ui, "fix-dt", "간격을 1 ms로 변경", true) {
                 self.draft.step_us = 1000;
             }
-        } else if !(1..=40_000).contains(&self.draft.ticks())
+        } else if !(1..=MAX_TICKS).contains(&self.draft.ticks())
             || !self.draft.duration_us.is_multiple_of(self.draft.step_us)
         {
             let dt = self.draft.step_us;
-            let us =
-                ((self.draft.duration_us as f64 / dt as f64).round() as u32).clamp(1, 40_000) * dt;
+            let us = ((self.draft.duration_us as f64 / dt as f64).round() as u32)
+                .clamp(1, MAX_TICKS)
+                * dt;
             if action(
                 ui,
                 "fix-duration",

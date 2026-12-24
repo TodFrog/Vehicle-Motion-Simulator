@@ -83,7 +83,10 @@ impl Workbench {
             false,
             !self.busy(),
         )
-        .on_hover_text("차종별로 24대까지 저장하고 불러옵니다.  Ctrl+G")
+        .on_hover_text(format!(
+            "차종별로 {}대까지 저장하고 불러옵니다.  Ctrl+G",
+            crate::garage::MOST
+        ))
         .clicked()
         {
             self.open_garage();

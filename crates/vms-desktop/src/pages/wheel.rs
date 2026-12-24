@@ -3,13 +3,14 @@ use super::Section;
 use crate::{app::Workbench, results::Tab, ui::form::*, work::dialogs};
 use eframe::egui::*;
 use vms_lab::{experiment::Driver, session};
+use vms_runner::full::MAX_TICKS;
 
 fn recording_limit(driver: &Driver, step: u32) -> u32 {
     if !(1..=1000).contains(&step) || driver.samples.len() < 2 {
         return 0;
     }
     let last = driver.samples.last().unwrap().time_s;
-    let ticks = ((last * 1e6 / f64::from(step)).round() as u32).min(40_000);
+    let ticks = ((last * 1e6 / f64::from(step)).round() as u32).min(MAX_TICKS);
     let mut end = ticks * step;
     if f64::from(end) / 1e6 > last {
         end = end.saturating_sub(step);
