@@ -32,7 +32,7 @@ impl Workbench {
             self.comfort(ui);
             d.ride = self.draft.params.design.unwrap().ride;
             group(ui, "동력과 구동");
-            dropdown(ui, "동력원", &mut d.power, &Power::ALL, names::power);
+            dropdown(ui, "동력원", &mut d.power, &Power::ALL, Power::name);
             choice(
                 ui,
                 "driven",
@@ -227,13 +227,7 @@ impl Workbench {
             Align2::LEFT_CENTER,
             params.design.map_or_else(
                 || "직접 설정".to_owned(),
-                |d| {
-                    format!(
-                        "{}  {}",
-                        names::power(d.power),
-                        names::driven_short(d.driven)
-                    )
-                },
+                |d| format!("{}  {}", d.power.name(), names::driven_short(d.driven)),
             ),
             font(12.5),
             SOFT,

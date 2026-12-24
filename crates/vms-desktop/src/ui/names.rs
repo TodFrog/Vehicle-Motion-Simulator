@@ -1,6 +1,6 @@
 //! Names of methods, tracks and other things that more than one place shows. A new kind gets its
 //! names here and nowhere else. Vehicles have theirs in their files in `vehicle/`, sensors and
-//! obstacles in the tables of `vms_lab`.
+//! obstacles in the tables of `vms_lab`, power and driven axles in the catalog of `vms_vehicle`.
 //!
 //! "Open question" marks two names for one thing. Both texts stay as they are until the user has
 //! chosen one. Pages, result tabs and signals carry their names in their own tables. One more pair
@@ -53,6 +53,7 @@ pub const NO_BODY: &str = "파일 차량";
 /// Open question: the same vehicle as `NO_BODY`.
 pub const NO_BODY_IN_COMPARISON: &str = "기본 차량";
 
+/// Open question: the CLI says "토션 빔" and "판스프링 일체 차축".
 pub fn linkage(kind: Linkage) -> &'static str {
     match kind {
         Linkage::MacPherson => "맥퍼슨 스트럿",
@@ -63,7 +64,7 @@ pub fn linkage(kind: Linkage) -> &'static str {
     }
 }
 
-/// The CLI says "단단하게" for the firm one.
+/// Open question: the CLI says "단단하게" for the firm one.
 pub fn ride(ride: Ride) -> &'static str {
     match ride {
         Ride::Soft => "부드럽게",
@@ -72,14 +73,6 @@ pub fn ride(ride: Ride) -> &'static str {
     }
 }
 
-pub fn power(power: Power) -> &'static str {
-    match power {
-        Power::Electric => "전기",
-        Power::Hybrid => "하이브리드",
-        Power::Gasoline => "가솔린",
-        Power::Diesel => "디젤",
-    }
-}
 /// What the accelerator pedal acts on.
 pub fn engine(power: Power) -> &'static str {
     match power {
@@ -90,13 +83,6 @@ pub fn engine(power: Power) -> &'static str {
     }
 }
 
-pub fn driven(axle: Driven) -> &'static str {
-    match axle {
-        Driven::Front => "전륜구동",
-        Driven::Rear => "후륜구동",
-        Driven::All => "사륜구동",
-    }
-}
 pub fn driven_short(axle: Driven) -> &'static str {
     match axle {
         Driven::Front => "전륜",

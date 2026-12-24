@@ -86,11 +86,7 @@ impl Workbench {
                     &p,
                     card.center_bottom() - vec2(0., 34.),
                     Align2::CENTER_CENTER,
-                    format!(
-                        "{}    /    {}",
-                        names::power(design.power),
-                        names::driven(design.driven)
-                    ),
+                    format!("{}    /    {}", design.power.name(), design.driven.name()),
                     bold(13.),
                     WHITE,
                 );

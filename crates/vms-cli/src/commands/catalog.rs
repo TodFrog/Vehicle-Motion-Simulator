@@ -54,19 +54,21 @@ fn ride_text(ride: Ride) -> [&'static str; 2] {
     }
 }
 fn power_text(power: Power) -> [&'static str; 2] {
-    match power {
-        Power::Gasoline => ["가솔린", "질량과 구동력의 기준"],
-        Power::Diesel => ["디젤", "가솔린보다 토크가 크고 출력이 작음"],
-        Power::Electric => ["전기", "무겁고 무게중심이 낮으며 구동력이 큼"],
-        Power::Hybrid => ["하이브리드", "엔진과 모터의 구동력을 합침"],
-    }
+    let description = match power {
+        Power::Gasoline => "질량과 구동력의 기준",
+        Power::Diesel => "가솔린보다 토크가 크고 출력이 작음",
+        Power::Electric => "무겁고 무게중심이 낮으며 구동력이 큼",
+        Power::Hybrid => "엔진과 모터의 구동력을 합침",
+    };
+    [power.name(), description]
 }
 fn driven_text(driven: Driven) -> [&'static str; 2] {
-    match driven {
-        Driven::Front => ["전륜구동", "앞바퀴에 구동력 전달"],
-        Driven::Rear => ["후륜구동", "뒷바퀴에 구동력 전달"],
-        Driven::All => ["사륜구동", "앞뒤 바퀴에 구동력을 나누어 전달"],
-    }
+    let description = match driven {
+        Driven::Front => "앞바퀴에 구동력 전달",
+        Driven::Rear => "뒷바퀴에 구동력 전달",
+        Driven::All => "앞뒤 바퀴에 구동력을 나누어 전달",
+    };
+    [driven.name(), description]
 }
 
 fn entry(id: &str, [title, description]: [&str; 2]) -> Value {

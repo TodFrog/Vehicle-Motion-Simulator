@@ -71,18 +71,22 @@ choices! {
     /// Energy source: torque envelope, mass and its distribution.
     Power: Source {
         Gasoline = "gasoline" => Source {
+            name: "가솔린",
             mass: 1.0, front: 0.0, cg_height_m: 0.0,
             torque: [1.0, 0.0], power: [0.90, 0.0], total_power: 0.90, fade_mps: [58.0, 64.0],
         },
         Diesel = "diesel" => Source {
+            name: "디젤",
             mass: 1.04, front: 0.01, cg_height_m: 0.0,
             torque: [1.20, 0.0], power: [0.82, 0.0], total_power: 0.82, fade_mps: [53.0, 58.0],
         },
         Electric = "electric" => Source {
+            name: "전기",
             mass: 1.18, front: -0.06, cg_height_m: -0.06,
             torque: [0.0, 1.25], power: [0.0, 1.15], total_power: 1.15, fade_mps: [44.0, 50.0],
         },
         Hybrid = "hybrid" => Source {
+            name: "하이브리드",
             mass: 1.06, front: -0.01, cg_height_m: -0.01,
             torque: [0.75, 0.55], power: [0.65, 0.45], total_power: 1.0, fade_mps: [50.0, 56.0],
         },
@@ -91,9 +95,9 @@ choices! {
 choices! {
     /// Driven axles.
     Driven: Axles {
-        Front = "front" => Axles { front_share: 1.0, added_kg: 0.0, front: 0.0 },
-        Rear = "rear" => Axles { front_share: 0.0, added_kg: 20.0, front: -0.03 },
-        All = "all" => Axles { front_share: 0.4, added_kg: 65.0, front: -0.02 },
+        Front = "front" => Axles { name: "전륜구동", front_share: 1.0, added_kg: 0.0, front: 0.0 },
+        Rear = "rear" => Axles { name: "후륜구동", front_share: 0.0, added_kg: 20.0, front: -0.03 },
+        All = "all" => Axles { name: "사륜구동", front_share: 0.4, added_kg: 65.0, front: -0.02 },
     }
 }
 
@@ -118,6 +122,7 @@ pub(super) struct Tuning {
 }
 
 pub(super) struct Source {
+    name: &'static str,
     /// Multiplier on the curb mass.
     pub(super) mass: f64,
     /// Shifts of the front load share and of the centre of gravity.
@@ -132,11 +137,26 @@ pub(super) struct Source {
 }
 
 pub(super) struct Axles {
+    name: &'static str,
     /// Front share of the drive torque.
     pub(super) front_share: f64,
     pub(super) added_kg: f64,
     /// Shift of the front load share.
     pub(super) front: f64,
+}
+
+impl Power {
+    /// Name for people, in the application and the CLI.
+    pub const fn name(self) -> &'static str {
+        self.row().name
+    }
+}
+
+impl Driven {
+    /// Name for people, in the application and the CLI.
+    pub const fn name(self) -> &'static str {
+        self.row().name
+    }
 }
 
 impl Linkage {
