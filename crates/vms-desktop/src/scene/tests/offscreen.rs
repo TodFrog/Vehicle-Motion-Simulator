@@ -1,6 +1,7 @@
 //! Draws pictures without a window.
 use super::*;
 use crate::testkit::gpu::wait;
+use eframe::egui_wgpu;
 
 /// One instance for the life of the process, for the reason given in `adapter.rs` of `vms-gpu`: the
 /// NVIDIA driver can crash when the last one goes away.
@@ -33,6 +34,71 @@ pub fn picture(
     let v = scene.pose(case, sample);
     let now = scene.moment(case, sample, &v, w as f32 / h as f32);
     draw(renderer, device, queue, case, &now, scene.road.as_ref());
+    pixels(gpu, renderer.output().unwrap().0, [w, h])
+}
+
+/// Draws a frame of the user interface without a window. Pictures of the 3D view stay empty.
+pub fn flat(
+    (device, queue): &(wgpu::Device, wgpu::Queue),
+    ctx: &egui::Context,
+    out: egui::FullOutput,
+    size: [u32; 2],
+) -> Vec<u8> {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: extent(size),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let mut renderer = egui_wgpu::Renderer::new(device, texture.format(), None, 1, false);
+    // Earlier frames have already handed over the letters, so take all of them again.
+    let letters =
+        egui::epaint::ImageDelta::full(ctx.fonts(|f| f.image()), egui::TextureOptions::LINEAR);
+    renderer.update_texture(device, queue, egui::TextureId::default(), &letters);
+    let shapes = ctx.tessellate(out.shapes, out.pixels_per_point);
+    let screen = egui_wgpu::ScreenDescriptor {
+        size_in_pixels: size,
+        pixels_per_point: out.pixels_per_point,
+    };
+    let mut encoder = device.create_command_encoder(&Default::default());
+    renderer.update_buffers(device, queue, &mut encoder, &shapes, &screen);
+    let view = texture.create_view(&Default::default());
+    let mut pass = encoder
+        .begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        })
+        .forget_lifetime();
+    renderer.render(&mut pass, &shapes, &screen);
+    drop(pass);
+    queue.submit([encoder.finish()]);
+    pixels(&(device.clone(), queue.clone()), &texture, size)
+}
+
+fn extent([width, height]: [u32; 2]) -> wgpu::Extent3d {
+    wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    }
+}
+
+fn pixels(
+    (device, queue): &(wgpu::Device, wgpu::Queue),
+    texture: &wgpu::Texture,
+    [w, h]: [u32; 2],
+) -> Vec<u8> {
     let row = (w * 4).next_multiple_of(256);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
@@ -42,7 +108,7 @@ pub fn picture(
     });
     let mut encoder = device.create_command_encoder(&Default::default());
     encoder.copy_texture_to_buffer(
-        renderer.output().unwrap().0.as_image_copy(),
+        texture.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
@@ -51,11 +117,7 @@ pub fn picture(
                 rows_per_image: None,
             },
         },
-        wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
+        extent([w, h]),
     );
     queue.submit([encoder.finish()]);
     buffer

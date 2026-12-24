@@ -2,6 +2,7 @@
 mod album;
 mod bump;
 mod camera;
+mod cards;
 mod click;
 mod geometry;
 mod look;
