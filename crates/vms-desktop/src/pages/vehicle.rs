@@ -23,9 +23,18 @@ impl Workbench {
             self.open_garage();
         }
         if self.setup().vehicle_label.is_some() {
+            let reference = self
+                .draft
+                .params
+                .design
+                .is_some_and(|d| d.variant.is_some());
             note(
                 ui,
-                "사진은 카드에만 표시합니다. 3D는 선택한 차종의 기본 외형입니다.",
+                if reference {
+                    "사진은 카드에만 표시합니다. 3D는 이 차의 전용 외형입니다."
+                } else {
+                    "사진은 카드에만 표시합니다. 3D는 선택한 차종의 기본 외형입니다."
+                },
             );
         }
         if let Some(mut d) = self.draft.params.design {

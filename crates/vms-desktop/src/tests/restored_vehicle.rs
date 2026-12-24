@@ -76,6 +76,12 @@ fn shows(app: &mut App, params: &Params, setup: &Setup, how: &str) {
     );
     assert_eq!(app.sees(car), reference, "{how}: card");
     assert_eq!(app.sees(suv), !reference, "{how}: card");
+    // A named car may have a photo, so the page says which body the 3D view draws.
+    let named = setup.vehicle_label.is_some();
+    let own = app.sees("사진은 카드에만 표시합니다. 3D는 이 차의 전용 외형입니다.");
+    let basic = app.sees("사진은 카드에만 표시합니다. 3D는 선택한 차종의 기본 외형입니다.");
+    let expected = (named && reference, named && !reference);
+    assert_eq!((own, basic), expected, "{how}: 3D body");
     // The card of a class says what is special about it unless the class is in use.
     app.work.choices.panel = Some(Panel::Vehicles);
     app.settle();
