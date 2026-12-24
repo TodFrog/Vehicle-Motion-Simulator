@@ -39,7 +39,9 @@ pub(crate) fn send(result: Result<Value>) -> ExitCode {
             body("error", json!({"status":status(&e),"error":e})),
         ),
     };
-    if writeln!(io::stdout().lock(), "{body}").is_err() {
+    // One large write instead of one for every kilobyte.
+    let text = format!("{body}\n");
+    if io::stdout().lock().write_all(text.as_bytes()).is_err() {
         return ExitCode::from(6);
     }
     ExitCode::from(code)
