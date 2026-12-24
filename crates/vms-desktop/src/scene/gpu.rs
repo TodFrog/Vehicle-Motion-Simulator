@@ -54,9 +54,8 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(device: &wgpu::Device) -> Self {
-        let mut library = Library::new();
-        let common = Buffers::new(device, "scene parts", &library.mesh);
-        library.mesh = Default::default();
+        // The shared parts are built while the driver compiles the pipelines.
+        let library = std::thread::spawn(Library::new);
         // Model slots come from an instance buffer: `instance_index` ignored the first instance on DX12.
         let slots = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene slots"),
@@ -157,6 +156,9 @@ impl Renderer {
         });
         let shadow_group = shadow_group(device, &shadow_layout, &shadow_view, &sampler, None);
         let pipelines = Pipelines::new(device, &globals_layout, &shadow_layout);
+        let mut library = library.join().expect("the shared parts");
+        let common = Buffers::new(device, "scene parts", &library.mesh);
+        library.mesh = Default::default();
         Self {
             pipelines,
             library,
