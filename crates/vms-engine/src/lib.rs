@@ -174,6 +174,8 @@ struct Rate {
     wheel_az: f64,
 }
 
+// Without `inline` a batch in another crate runs a third slower.
+#[inline]
 fn evaluate(p: &Params, s: &State, road_z_m: f64) -> Output {
     let compression = s.wheel_z_m - s.body_z_m;
     let compression_rate = s.wheel_vz_mps - s.body_vz_mps;
@@ -190,6 +192,7 @@ fn evaluate(p: &Params, s: &State, road_z_m: f64) -> Output {
     }
 }
 
+#[inline]
 fn rate(p: &Params, s: &State, road_z_m: f64) -> Rate {
     let out = evaluate(p, s, road_z_m);
     Rate {
