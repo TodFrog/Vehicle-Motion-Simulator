@@ -1,7 +1,10 @@
 //! The left column: tests, settings pages, recent runs and the computing resources.
 use super::*;
 use crate::pages::PAGES;
-use vms_lab::session::is_experiment;
+use vms_lab::session::{Listed, is_experiment};
+
+#[cfg(test)]
+mod tests;
 
 fn heading(p: &Painter, y: f32, text: &str) {
     label(p, pos2(19., y), Align2::LEFT_CENTER, text, bold(13.), DIM);
@@ -101,7 +104,7 @@ impl Workbench {
         let available = r.bottom() - y - 21.;
         // Leave space for at least one saved run before the resource summary.
         let available = available
-            - if self.history.is_empty() {
+            - if self.history.runs.is_empty() {
                 0.
             } else {
                 60. + row_h
@@ -200,6 +203,18 @@ impl Workbench {
         y
     }
 
+    /// Shows the list that the refresh button asked for.
+    pub(super) fn poll_history(&mut self) {
+        if let Some(list) = self
+            .renewed_history
+            .as_ref()
+            .and_then(|r| r.try_recv().ok())
+        {
+            self.history.renew(list);
+            self.renewed_history = None;
+        }
+    }
+
     fn recent_runs(&mut self, ui: &mut Ui, region: Rect, row_h: f32) {
         let p = ui.painter().clone();
         let (y, w) = (region.top(), region.width());
@@ -215,9 +230,12 @@ impl Workbench {
         )
         .clicked()
         {
-            self.history = crate::work::recent(&self.root);
+            match History::request(ui.ctx(), &self.root) {
+                Ok(list) => self.renewed_history = Some(list),
+                Err(e) => self.fail(e),
+            }
         }
-        if self.history.is_empty() && region.height() > 61. {
+        if self.history.runs.is_empty() && region.height() > 61. {
             label(
                 &p,
                 pos2(19., y + 51.),
@@ -227,7 +245,7 @@ impl Workbench {
                 DIM,
             );
         }
-        if region.height() >= 60. && !self.history.is_empty() {
+        if region.height() >= 60. && !self.history.runs.is_empty() {
             let content = rect(10., y + 35., w - 20., region.height() - 35.);
             let mut child = ui.new_child(UiBuilder::new().id_salt("recent").max_rect(content));
             child.set_clip_rect(content);
@@ -237,7 +255,7 @@ impl Workbench {
                 .id_salt("recent-scroll")
                 .auto_shrink([false; 2])
                 .show(&mut child, |ui| {
-                    for (i, run) in self.history.iter().enumerate() {
+                    for (i, run) in self.history.runs.iter().enumerate() {
                         let (row, _) = ui.allocate_exact_size(
                             vec2(ui.available_width(), row_h - 4.),
                             Sense::hover(),

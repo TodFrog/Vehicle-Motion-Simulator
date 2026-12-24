@@ -146,7 +146,7 @@ impl Workbench {
                 Err(e) => self.fail(e),
                 Ok(Output::Simulation { run, history }) => {
                     if let Some(history) = history {
-                        self.history = history;
+                        self.history.renew(history);
                     }
                     if outdated {
                         self.note("입력이 바뀌어 이전 조건의 결과를 표시하지 않았습니다.");

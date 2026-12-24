@@ -15,7 +15,9 @@ use vms_runner::{
 };
 
 pub mod dialogs;
+mod history;
 mod lab;
+pub use history::History;
 pub use lab::{ExperimentTrace, Setup, export_signals, read_input, save_input};
 #[cfg(test)]
 mod tests;
@@ -159,7 +161,7 @@ pub enum Output {
     Simulation {
         run: Box<Run>,
         /// The newest runs, if this one is saved. The folder may hold many.
-        history: Option<Vec<Listed>>,
+        history: Option<History>,
     },
     Search(Box<Search>),
 }
@@ -341,12 +343,7 @@ fn run(
         }
     };
     Ok(Output::Simulation {
-        history: result.run_id.is_some().then(|| recent(&root)),
+        history: result.run_id.is_some().then(|| History::read(&root)),
         run: Box::new(result),
     })
-}
-
-/// The newest runs for the list. Loading one checks all of its files.
-pub fn recent(root: &Path) -> Vec<Listed> {
-    session::recent(root, 12)
 }

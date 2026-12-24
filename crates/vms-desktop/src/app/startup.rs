@@ -122,7 +122,7 @@ impl Workbench {
         let listed = args.capture.is_none() || args.run_id.is_some();
         // The runs are listed while the graphics card compiles its programs.
         let (mut scene, history) = std::thread::scope(|scope| {
-            let history = scope.spawn(|| listed.then(|| work::recent(&root)));
+            let history = scope.spawn(|| listed.then(|| History::read(&root)));
             (Scene::new(cc), history.join().ok().flatten())
         });
         scene.prepare(&run.case, &run.samples);
@@ -191,6 +191,7 @@ impl Workbench {
             show_help: false,
             load_files: args.capture.is_none(),
             history: history.unwrap_or_default(),
+            renewed_history: None,
             job: None,
         };
         app.equipment.original = Arc::clone(&app.setup);

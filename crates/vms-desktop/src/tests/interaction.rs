@@ -141,7 +141,7 @@ fn preview_already_in_flight_yields_to_explicit_run() {
     t.work.request_run(&t.window.ctx, Section::Experiment);
     t.finish();
     assert!(t.work.calculated() && t.work.run.run_id.is_some());
-    assert_eq!(t.work.history.len(), 1);
+    assert_eq!(t.work.history.runs.len(), 1);
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn rendered_inputs_start_replay_and_share_cli_artifacts() {
     assert_eq!(case, t.work.draft);
     assert_eq!(case.input.road.track, Track::Right);
     assert_eq!(replayed[680].state, t.work.run.samples[680].state);
-    assert_eq!(t.work.history[0].id, id);
+    assert_eq!(t.work.history.runs[0].id, id);
     let command = t.click((1270., 28.));
     assert!(command.platform_output.commands.iter().any(|c|matches!(c,egui::OutputCommand::CopyText(s) if s.contains("vms.exe") && s.contains("full-car-14") && s.contains("right"))));
 }

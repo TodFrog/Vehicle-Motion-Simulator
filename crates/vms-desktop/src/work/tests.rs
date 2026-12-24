@@ -79,7 +79,8 @@ fn both_history_formats_restore_and_tampered_lab_is_not_replayed() {
         let id = saved.run_id.as_deref().unwrap();
         assert_eq!(id.starts_with("lab-"), s.active());
         assert!(
-            recent(root)
+            History::read(root)
+                .runs
                 .iter()
                 .any(|run| run.id == id && run.case_id == Some(c.case_id.clone()))
         );
@@ -100,7 +101,7 @@ fn both_history_formats_restore_and_tampered_lab_is_not_replayed() {
             std::fs::write(root.join(id).join("frames.jsonl"), b"corrupt").unwrap();
             assert!(matches!(Run::load(root,id),Err(e) if e.code=="INTEGRITY_ERROR"));
             std::fs::remove_file(root.join(id).join("manifest.sha256")).unwrap();
-            assert!(recent(root).iter().all(|run| run.id != id));
+            assert!(History::read(root).runs.iter().all(|run| run.id != id));
         }
     }
     assert!(matches!(Run::load(root,"lab-1/../../other"),Err(e) if e.code=="INVALID_INPUT"));
@@ -306,7 +307,7 @@ fn a_run_that_cannot_be_kept_leaves_no_run_folder() {
     assert_eq!(persist(&runs, &spinning, &mut asked), "EXPERIMENT_ERROR");
     assert!(asked > 0);
     assert_eq!(std::fs::read_dir(&runs).map_or(0, Iterator::count), 0);
-    assert!(recent(&runs).is_empty());
+    assert!(History::read(&runs).runs.is_empty());
 }
 
 #[test]

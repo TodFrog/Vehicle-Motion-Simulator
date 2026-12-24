@@ -205,7 +205,7 @@ impl App {
                 id: id.into(),
                 case_id: Some(case.into()),
             };
-            work.history = vec![
+            work.history.runs = vec![
                 listed("lab-0", "follow-lead"),
                 listed("run-1", "lane-double"),
                 listed("run-2", "시험 이름이 목록보다 긴 기록"),

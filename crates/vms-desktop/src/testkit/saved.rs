@@ -253,7 +253,13 @@ fn sessions_and_runs_of_earlier_versions_open() {
             fs::remove_file(new).unwrap();
         }
         let mut app = App::with_files(&["VMS-Desktop"], dir);
-        let runs: Vec<_> = app.work.history.iter().map(|run| run.id.clone()).collect();
+        let runs: Vec<_> = app
+            .work
+            .history
+            .runs
+            .iter()
+            .map(|run| run.id.clone())
+            .collect();
         assert_eq!(runs.len(), 2);
         for id in runs {
             app.restart(&["VMS-Desktop", "--run-id", &id]);

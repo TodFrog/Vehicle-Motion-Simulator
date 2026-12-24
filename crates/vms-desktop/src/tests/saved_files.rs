@@ -47,8 +47,8 @@ fn profile_files_and_history_keep_the_requested_vehicle() {
     t.work.start(&t.window.ctx, Request::Persist);
     t.finish();
     let id = t.work.run.run_id.clone().unwrap();
-    assert_eq!(t.work.history[0].id, id);
-    assert_eq!(t.work.history[0].case_id, Some(case.case_id.clone()));
+    assert_eq!(t.work.history.runs[0].id, id);
+    assert_eq!(t.work.history.runs[0].case_id, Some(case.case_id.clone()));
     t.work.set_draft(&t.window.ctx, preset(0), Some(0));
     t.finish();
     t.work.start(&t.window.ctx, Request::Load(id));

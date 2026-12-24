@@ -5,17 +5,16 @@ use crate::{
     results::Tab,
     scene::{Scene, View},
     ui::{icons::*, names, theme::*, widgets::*},
-    work::{self, Job, Output, Request, Run, Search, SweepConfig, dialogs},
+    work::{self, History, Job, Output, Request, Run, Search, SweepConfig, dialogs},
     workspace::{messages, preferences::Choices, scenario_edits},
 };
 use eframe::egui::*;
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, atomic::Ordering, mpsc::Receiver},
     time::{Duration, Instant},
 };
-use vms_lab::session::Listed;
 use vms_runner::full::scenarios;
 pub use vms_runner::full::scenarios::ALL as PRESETS;
 use vms_runner::{self as runner, full::Case};
@@ -65,7 +64,9 @@ pub struct Workbench {
     pub error: Option<String>,
     pub log: VecDeque<String>,
     pub job: Option<Job>,
-    pub history: Vec<Listed>,
+    pub history: History,
+    /// The list after a click on its button, as soon as it is read.
+    renewed_history: Option<Receiver<History>>,
     pub adapter: String,
     pub selected_preset: Option<usize>,
     pub load_files: bool,
@@ -124,6 +125,7 @@ impl Workbench {
         let dt = self.last_frame.elapsed().as_secs_f64();
         self.last_frame = Instant::now();
         self.poll_job(ctx, dt);
+        self.poll_history();
         self.follow_edits(ctx);
         self.first_frame = false;
         self.shortcuts(ctx);
