@@ -8,17 +8,7 @@ const STEP: u32 = 1000;
 
 fn cars() -> Vec<Params> {
     let mut cars = vec![Params::default()];
-    cars.extend(
-        [
-            VehicleKind::Sedan,
-            VehicleKind::Suv,
-            VehicleKind::Hatchback,
-            VehicleKind::Sport,
-            VehicleKind::Minivan,
-            VehicleKind::Pickup,
-        ]
-        .map(|kind| Design::standard(kind).params()),
-    );
+    cars.extend(VehicleKind::ALL.map(|kind| Design::standard(kind).params()));
     cars.push(Design::ioniq5().params());
     cars
 }

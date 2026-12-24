@@ -26,6 +26,7 @@ MEX_NAME = "vms_vehicle_sfun.mexw64"
 MEX_MEMBER = "simulink/bin/" + MEX_NAME
 MODEL_MEMBER = "simulink/VMSFullCar14.slx"
 WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+CLASSES = {"sedan", "suv", "hatchback", "sport", "coupe", "minivan", "pickup"}
 GPU_LICENSE_PACKAGES = {"gpu-alloc", "gpu-alloc-types", "gpu-descriptor", "gpu-descriptor-types"}
 DOCS = ("README.md", "LICENSE", "docs/pilot.md", "docs/workbench.md", "docs/compute.md",
         "docs/interop.md", "docs/validation.md", "crates/vms-vehicle/MODEL.md",
@@ -104,8 +105,8 @@ def check_aero_benchmark(data, cli_sha256):
     require(report["version"] == VERSION and report["exe_sha256"] == cli_sha256,
             f"CLI version or hash differs from {AERO_BENCHMARK}")
     rows = report["results"]
-    require(report["status"] == "passed" and not report["failures"] and len(rows) == 6
-            and {r["case"] for r in rows} == {"sedan", "suv", "hatchback", "sport", "minivan", "pickup"},
+    require(report["status"] == "passed" and not report["failures"] and len(rows) == len(CLASSES)
+            and {r["case"] for r in rows} == CLASSES,
             "Missing aerodynamic test vehicles")
     for row in rows:
         check, coast = row["comparison"], row["coast"]
@@ -142,7 +143,7 @@ def check_driving_benchmark(data, catalog, *, reference=False):
     expected = {(name, design) for name in tests for design in designs}
     require(summary["version"] == VERSION and summary["model"] == model
             and summary["catalog"] == catalog["catalog"] and summary["passed_within_scope"]
-            and len(tests) == 50 and len(fleet) == len(designs) == (1 if reference else 7)
+            and len(tests) == 50 and len(fleet) == len(designs) == (1 if reference else len(CLASSES) + 1)
             and designs == {key(d) for d in fleet} and len(report["comparisons"]) == len(expected)
             and summary["errors"] == summary["warning_rows"] == summary["gpu_prefix"] == 0
             and summary["reference"] == "CPU f64" and summary["candidate"] == "GPU f32"
@@ -285,7 +286,7 @@ def main():
     parser.add_argument("--advanced-report", type=Path, default=ROOT / ADVANCED_BENCHMARK,
                         help="GPU/CPU benchmark for this build")
     parser.add_argument("--aero-report", type=Path, default=ROOT / AERO_BENCHMARK,
-                        help="Drag coasting and six-car CPU/GPU comparison for this build")
+                        help="Drag coasting and CPU/GPU comparison for this build")
     parser.add_argument("--simulink-report", type=Path, default=ROOT / SIMULINK_BENCHMARK,
                         help="Simulink replay for this CLI, MEX and model")
     parser.add_argument("--driving-report", type=Path, default=ROOT / DRIVING_BENCHMARK,

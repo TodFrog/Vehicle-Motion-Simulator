@@ -19,6 +19,7 @@ fn save_sizes() {
         ("tall", VehicleKind::Hatchback, [2.5, 1.5, 1.9]),
         ("truck", VehicleKind::Pickup, [12.0, 2.5, 3.0]),
         ("suv", VehicleKind::Suv, [4.8, 1.9, 1.7]),
+        ("coupe", VehicleKind::Coupe, [5.0, 2.0, 1.25]),
     ] {
         let mut actor = lead(&case, sample, kind, 0.0, 5.0);
         actor.size_m = size_m;
@@ -99,15 +100,25 @@ fn save_pictures() {
     for t in [1.5, 1.9, 2.4] {
         shoot(&format!("change-{t}"), &scene, &case, t);
     }
-    for (k, kind) in VehicleKind::ALL.into_iter().enumerate() {
+    // New classes at the end, so that the pictures of the others stay the same.
+    let kinds = [
+        VehicleKind::Sedan,
+        VehicleKind::Suv,
+        VehicleKind::Hatchback,
+        VehicleKind::Sport,
+        VehicleKind::Minivan,
+        VehicleKind::Pickup,
+        VehicleKind::Coupe,
+    ];
+    assert_eq!(kinds.len(), VehicleKind::ALL.len());
+    for (k, kind) in kinds.into_iter().enumerate() {
         let case = scenario("slippery-brake", kind);
         let (mut scene, samples) = ready(&case);
         scene.set_view(View::Chase);
         let at = &samples[samples.partition_point(|s| s.time_s < 2.0)];
-        let next = VehicleKind::ALL[(k + 1) % VehicleKind::ALL.len()];
         scene.set_actors(&[
-            lead(&case, at, next, 16.0, 0.0),
-            lead(&case, at, VehicleKind::ALL[(k + 2) % 6], 30.0, 4.4),
+            lead(&case, at, kinds[(k + 1) % 6], 16.0, 0.0),
+            lead(&case, at, kinds[(k + 2) % 6], 30.0, 4.4),
         ]);
         scene.set_sensor((k % 2 == 0).then_some(Sensor {
             origin_m: [2.0, 0.0, 0.6],

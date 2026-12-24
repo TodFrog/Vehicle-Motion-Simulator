@@ -576,10 +576,25 @@ fn vehicle_runs() -> Vec<Run> {
     runs
 }
 
+/// The classes of the first references. Later ones come after them and in records of their own,
+/// so that a new class changes no earlier record.
+const FIRST: [VehicleKind; 6] = [
+    VehicleKind::Sedan,
+    VehicleKind::Suv,
+    VehicleKind::Hatchback,
+    VehicleKind::Sport,
+    VehicleKind::Minivan,
+    VehicleKind::Pickup,
+];
+fn later() -> Vec<VehicleKind> {
+    let all = VehicleKind::ALL.into_iter();
+    all.filter(|kind| !FIRST.contains(kind)).collect()
+}
+
 /// Every class, power and drive once, with varied equipment and pedal work.
 fn catalog_runs() -> Vec<Run> {
     let mut designs = vec![Design::ioniq5()];
-    for kind in VehicleKind::ALL {
+    for kind in FIRST.into_iter().chain(later()) {
         for power in Power::ALL {
             for driven in Driven::ALL {
                 let i = designs.len();
@@ -694,8 +709,8 @@ fn random_records() -> Vec<Record> {
 
 /// Derived data of every design a user can choose, as one hash per row. The
 /// debug text of an `f64` is exact.
-fn catalog_record() -> Record {
-    let mut out = Record::new("catalog/designs", 1);
+fn catalog_record(name: &str, references: &[Design], classes: &[VehicleKind]) -> Record {
+    let mut out = Record::new(name, 1);
     let mut add = |design: Design| {
         let text = format!(
             "{:?} {:?} {:?} {:?}",
@@ -706,8 +721,8 @@ fn catalog_record() -> Record {
         );
         out.row([&[f64::from_bits(hash(text.as_bytes()))][..]]);
     };
-    add(Design::ioniq5());
-    for kind in VehicleKind::ALL {
+    references.iter().copied().for_each(&mut add);
+    for &kind in classes {
         for front in Linkage::ALL.into_iter().filter(|l| l.steerable()) {
             for rear in Linkage::ALL {
                 for ride in Ride::ALL {
@@ -787,7 +802,10 @@ fn batches() -> Vec<(&'static str, Batch)> {
             .flat_map(|(_, p)| maneuvers().into_iter().map(move |(_, u)| (p, u)))
             .collect()
     };
-    let catalog = catalog_runs().into_iter().map(|r| (r.params, r.input));
+    let (catalog, later): (Vec<_>, Vec<_>) = catalog_runs()
+        .into_iter()
+        .map(|r| (r.params, r.input))
+        .partition(|(p, _)| FIRST.contains(&p.vehicle_kind()));
     let slow = full()
         .into_iter()
         .map(|(p, u)| {
@@ -805,10 +823,11 @@ fn batches() -> Vec<(&'static str, Batch)> {
     failing[3].1.controls.ramp_s = 0.01;
     [
         ("full", Cases::Full(full())),
-        ("catalog", Cases::Full(catalog.collect())),
+        ("catalog", Cases::Full(catalog)),
         ("profiled", Cases::Profiled(slow, roads()[0].1.clone())),
         ("failing", Cases::Full(failing)),
         ("quarter", Cases::Quarter(quarter_cases())),
+        ("later", Cases::Full(later)),
     ]
     .map(|(name, cases)| {
         let batch = Batch {
@@ -873,9 +892,14 @@ fn records(gpu: bool) -> Vec<Record> {
     runs.extend(catalog_runs());
     let mut out: Vec<Record> = runs.par_iter().flat_map_iter(Run::records).collect();
     out.extend(random_records());
-    out.push(catalog_record());
+    out.push(catalog_record(
+        "catalog/designs",
+        &[Design::ioniq5()],
+        &FIRST,
+    ));
     out.extend([1000, 250].map(quarter_record));
     out.extend(batch_records(Backend::Cpu, "batch"));
+    out.push(catalog_record("catalog/later", &[], &later()));
     out
 }
 

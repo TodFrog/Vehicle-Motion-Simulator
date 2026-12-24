@@ -41,8 +41,9 @@ impl Workbench {
             }
         });
         ui.add_space(5.);
-        let w = (ui.available_width() - 24.) / 3.;
-        let rows = VehicleKind::ALL.chunks(3);
+        let (columns, gap) = (4, 12.);
+        let w = (ui.available_width() + gap) / columns as f32 - gap;
+        let rows = VehicleKind::ALL.chunks(columns);
         let h = ((ui.ctx().screen_rect().height() - 253.) / rows.len() as f32).clamp(154., 200.);
         let mut selected = None;
         for row in rows {
@@ -51,7 +52,7 @@ impl Workbench {
                 let design = Design::standard(kind);
                 let chosen = old.is_some_and(|d| d.kind == kind && d.variant.is_none());
                 let params = design.params();
-                let card = rect(r.left() + i as f32 * (w + 12.), r.top(), w, h);
+                let card = rect(r.left() + i as f32 * (w + gap), r.top(), w, h);
                 let hit = card_button(ui, ("kind", kind.id()), card, names::body(kind), chosen);
                 let p = ui.painter_at(card);
                 label(

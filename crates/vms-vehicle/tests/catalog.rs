@@ -182,7 +182,7 @@ fn every_buildable_choice_is_valid_and_consistent() {
         assert!(t.fade_end_rad_s > t.fade_start_rad_s);
         assert!(t.total_power_w > 0.0 && t.torque_nm.iter().sum::<f64>() > 0.0);
     }
-    assert_eq!(built, 6 * 3 * 5 * 3 * 4 * 3);
+    assert_eq!(built, 7 * 3 * 5 * 3 * 4 * 3);
     assert_eq!(Params::default().vehicle_kind(), VehicleKind::Sedan);
 }
 
@@ -270,11 +270,41 @@ fn ride_choice_orders_harshness_travel_and_roll() {
 #[test]
 fn steady_roll_meets_its_target() {
     // A bar can only add stiffness, so the target is met unless it is zero.
-    let targets = [5.5, 6.5, 5.5, 3.8, 6.5, 7.0];
+    let targets: [f64; VehicleKind::ALL.len()] = [5.5, 6.5, 5.5, 3.8, 4.6, 6.5, 7.0];
     for (kind, target) in VehicleKind::ALL.into_iter().zip(targets) {
         let p = Design::standard(kind).params();
         let [_, ay, roll] = turn(&p, 1.0);
         close(kind.id(), roll / ay / target, 1.0, 0.06);
+    }
+}
+
+/// The two sporty classes are different cars, not two names for one.
+#[test]
+fn the_coupe_sits_between_the_sedan_and_the_sports_car() {
+    let [sedan, coupe, sport] = [VehicleKind::Sedan, VehicleKind::Coupe, VehicleKind::Sport]
+        .map(|kind| (kind.size(), Design::standard(kind)));
+    let height = |x: &(Size, _)| x.0.height_m;
+    assert!(sport.0.length_m < sedan.0.length_m && sedan.0.length_m < coupe.0.length_m);
+    assert!(height(&sport) < height(&coupe) && height(&coupe) < height(&sedan));
+    assert_eq!(
+        (coupe.1.driven, coupe.1.power),
+        (Driven::Rear, Power::Gasoline)
+    );
+    let measure = |d: Design| {
+        let p = d.params();
+        let mass = p.sprung_mass_kg + 4.0 * p.unsprung_mass_kg;
+        let [_, ay, roll] = turn(&p, 1.0);
+        [
+            -roll / ay,
+            d.powertrain().total_power_w / mass,
+            over_bump(&p)[0],
+        ]
+    };
+    let [sedan, coupe, sport] = [sedan.1, coupe.1, sport.1].map(measure);
+    println!("sedan {sedan:.2?}, coupe {coupe:.2?}, sport {sport:.2?}");
+    // Less roll, more power for its mass and a firmer ride than the sedan, all short of the sports car.
+    for i in 0..3 {
+        assert!(sedan[i] < coupe[i] && coupe[i] < sport[i], "{i}");
     }
 }
 
@@ -652,5 +682,5 @@ fn every_choice_accepts_full_pedal() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 3_240);
+    assert_eq!(checked, 3_780);
 }

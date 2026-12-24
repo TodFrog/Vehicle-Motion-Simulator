@@ -43,12 +43,13 @@ fn the_catalog_has_a_new_version_when_its_numbers_change() {
         format!("{id} {}", &digest(numbers.as_bytes())[..12])
     });
     let numbers: Vec<_> = numbers.collect();
-    assert_eq!(catalog::VERSION, "vms-catalog@1");
+    assert_eq!(catalog::VERSION, "vms-catalog@2");
     let expected = [
         "sedan dcf38ec72fdf",
         "suv b3969a1d79a5",
         "hatchback 11f68bfc8665",
         "sport b5471073693c",
+        "coupe 45ee8c22a59b",
         "minivan 61a48a3c125c",
         "pickup bbfbc2ac742a",
         "ioniq5-kr-lr-rwd-19-v1 eaa0374fb79a",

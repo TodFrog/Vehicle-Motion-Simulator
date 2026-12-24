@@ -43,7 +43,10 @@ fn cases() -> Vec<(Params, Input)> {
         },
     ];
     let mut cases = vec![(Params::default(), Input::default())];
-    for (i, steer) in waves.into_iter().enumerate() {
+    // Exercise constant torque, power-limited and top-speed fade regions.
+    const SPEEDS: [f64; VehicleKind::ALL.len()] = [30., 85., 168., 190., 120., 100., 70.];
+    for (i, kind) in VehicleKind::ALL.into_iter().enumerate() {
+        let steer = waves[i % waves.len()];
         let mut input = Input::default();
         input.road.height_m = 0.;
         input.speed_kmh = 65.;
@@ -72,15 +75,16 @@ fn cases() -> Vec<(Params, Input)> {
             }),
             ..Controls::default()
         };
-        cases.push((Params::default(), input));
-        let mut d = Design::standard(VehicleKind::ALL[i]);
+        if i < waves.len() {
+            cases.push((Params::default(), input));
+        }
+        let mut d = Design::standard(kind);
         d.power = Power::ALL[i % Power::ALL.len()];
         d.driven = Driven::ALL[i % Driven::ALL.len()];
         input.controls.front_drive_nm = 0.;
         input.controls.rear_drive_nm = 0.;
         input.controls.program.as_mut().unwrap().pedal = 0.4;
-        // Exercise constant torque, power-limited and top-speed fade regions.
-        input.speed_kmh = [30., 85., 168., 190., 100., 70.][i];
+        input.speed_kmh = SPEEDS[i];
         cases.push((d.params(), input));
     }
     cases

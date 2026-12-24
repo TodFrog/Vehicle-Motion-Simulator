@@ -18,7 +18,7 @@ import re
 FORMAT = "vms-traffic@1"
 FRAME = "world_x_forward_y_left_z_up"
 REFERENCE = "box_bottom_center"
-KINDS = ("sedan", "suv", "hatchback", "sport", "minivan", "pickup")
+KINDS = ("sedan", "suv", "hatchback", "sport", "coupe", "minivan", "pickup")
 ACTOR_LIMIT, DURATION_LIMIT_US, STEP_RANGE_US = 16, 40_000_000, (10_000, 1_000_000)
 CSV_LIMIT, META_LIMIT = 32 * 1024 * 1024, 1024 * 1024
 META_KEYS = {"schema_version", "kind", "format", "csv", "csv_sha256", "rows", "step_us", "samples",

@@ -376,7 +376,7 @@ fn real_vehicle_picker_and_compare_solver_bind_to_the_displayed_run() {
     t.frame(vec![]);
     t.frame(vec![]);
     assert_eq!(t.work.choices.panel, Some(crate::pickers::Panel::Vehicles));
-    t.click((746., 350.));
+    t.click_text("SUV");
     t.finish();
     assert_eq!(
         t.work.draft.params.vehicle_kind(),

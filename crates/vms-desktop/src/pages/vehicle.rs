@@ -432,7 +432,7 @@ mod tests {
     fn the_card_names_what_it_offers() {
         assert_eq!(
             super::choices(),
-            "차량 그림을 누르면 기본 6개 차종과 아이오닉 5 중에서 고를 수 있습니다."
+            "차량 그림을 누르면 기본 7개 차종과 아이오닉 5 중에서 고를 수 있습니다."
         );
     }
 }

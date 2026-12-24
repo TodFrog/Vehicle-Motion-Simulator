@@ -6,6 +6,7 @@
 //! [`Vehicle::of`] or [`Vehicle::reference`]. Nothing compiles before they are complete, and the
 //! pickers and `--vehicle` list it. By hand: the garage recommends one car, see `garage.rs`.
 mod body;
+mod coupe;
 mod hatchback;
 mod ioniq5;
 mod look;
@@ -45,6 +46,7 @@ impl Vehicle {
             VehicleKind::Suv => &suv::SUV,
             VehicleKind::Hatchback => &hatchback::HATCHBACK,
             VehicleKind::Sport => &sport::SPORT,
+            VehicleKind::Coupe => &coupe::COUPE,
             VehicleKind::Minivan => &minivan::MINIVAN,
             VehicleKind::Pickup => &pickup::PICKUP,
         }
@@ -75,5 +77,21 @@ impl Vehicle {
         let kinds = VehicleKind::ALL.map(|k| (k.id(), Self::of(k)));
         let references = Variant::ALL.map(|v| ("reference", Self::reference(v)));
         kinds.into_iter().chain(references)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two classes with one name could not be told apart in the garage or in traffic.
+    #[test]
+    fn every_vehicle_has_a_name_of_its_own() {
+        let mut names: Vec<_> = Vehicle::all().map(|(_, v)| v.name).collect();
+        assert!(names.contains(&"스포츠카") && names.contains(&"스포츠 쿠페"));
+        let count = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), count);
     }
 }

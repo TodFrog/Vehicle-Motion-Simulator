@@ -22,7 +22,7 @@ const MOST_IN_ALL: usize = MOST * VehicleKind::ALL.len();
 /// Readers of a full folder. Few enough to leave the processor to a running test.
 const READERS: usize = 4;
 
-/// Tells two versions of a file apart without keeping the bytes of 144 photos.
+/// Tells two versions of a file apart without keeping the bytes of 168 photos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Mark(usize, u64);
 

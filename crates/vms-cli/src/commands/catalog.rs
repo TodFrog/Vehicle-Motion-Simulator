@@ -25,6 +25,7 @@ fn vehicle_text(kind: VehicleKind) -> [&'static str; 2] {
         VehicleKind::Suv => ["SUV", "무게중심과 최저지상고가 높은 승용차"],
         VehicleKind::Hatchback => ["해치백", "짧고 가벼운 소형 승용차"],
         VehicleKind::Sport => ["스포츠카", "낮고 단단하며 출력이 큰 승용차"],
+        VehicleKind::Coupe => ["스포츠 쿠페", "길고 낮은 앞 엔진 뒷바퀴 구동 2+2 승용차"],
         VehicleKind::Minivan => ["미니밴", "길고 무거운 다인승 승용차"],
         VehicleKind::Pickup => ["픽업", "축간거리가 길고 무거운 적재함 차량"],
     }

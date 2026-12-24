@@ -14,6 +14,7 @@ choices! {
         Suv = "suv" => SUV,
         Hatchback = "hatchback" => HATCHBACK,
         Sport = "sport" => SPORT,
+        Coupe = "coupe" => COUPE,
         Minivan = "minivan" => MINIVAN,
         Pickup = "pickup" => PICKUP,
     }
@@ -224,6 +225,36 @@ const SPORT: Class = Class {
     roll_front: 0.57,
     power_w: 220e3,
     torque_nm: 3900.0,
+};
+
+/// Two doors, two small rear seats, engine in front and driven rear wheels:
+/// longer and heavier than [`SPORT`], softer and with less power.
+const COUPE: Class = Class {
+    size: Size {
+        length_m: 4.82,
+        width_m: 1.90,
+        height_m: 1.35,
+        wheelbase_m: 2.86,
+        track_m: 1.62,
+        front_overhang_m: 0.86,
+        ground_clearance_m: 0.13,
+        wheel_radius_m: 0.345,
+        wheel_width_m: 0.245,
+    },
+    aero: drag(0.27, 2.10),
+    linkage: [Linkage::MacPherson, Linkage::MultiLink],
+    power: Power::Gasoline,
+    driven: Driven::Rear,
+    curb_kg: 1640.0,
+    front: 0.56,
+    cg_height_m: 0.51,
+    unsprung_kg: 45.0,
+    tire_n_per_m: 235e3,
+    ride_hz: 1.48,
+    roll_deg_per_g: 4.6,
+    roll_front: 0.57,
+    power_w: 180e3,
+    torque_nm: 3500.0,
 };
 
 const MINIVAN: Class = Class {

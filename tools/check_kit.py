@@ -659,7 +659,7 @@ def smoke(root, use_gpu, use_desktop, use_fit=False, all_scenarios=False):
 
         if all_scenarios:
             # Independent selection paths: no case file is passed to the desktop.
-            # Rotate the six cars and two viewport sizes over the catalog.
+            # Rotate the cars and two viewport sizes over the catalog.
             library = invoke("catalog")
             cars = [v["id"] for v in library["vehicles"]]
             # Regenerate the precise model, controls, seed and profile that
@@ -717,7 +717,7 @@ def main():
     parser.add_argument("--gpu", action="store_true", help="exercise explicit GPU sweep and CPU rechecks")
     parser.add_argument("--desktop", action="store_true", help="exercise native replay and viewport capture")
     parser.add_argument("--all-scenarios", action="store_true",
-                        help="also compare every desktop scenario with CLI create and run, rotating all six cars")
+                        help="also compare every desktop scenario with CLI create and run, rotating all cars")
     parser.add_argument("--fit", action="store_true", help="exercise optional tire and damper fits (NumPy, SciPy)")
     args = parser.parse_args()
     try:

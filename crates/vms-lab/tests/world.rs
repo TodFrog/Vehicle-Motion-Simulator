@@ -526,6 +526,10 @@ fn examples_are_safe_for_a_sport_car() {
     examples_are_safe(garage(vms_vehicle::VehicleKind::Sport));
 }
 #[test]
+fn examples_are_safe_for_a_coupe() {
+    examples_are_safe(garage(vms_vehicle::VehicleKind::Coupe));
+}
+#[test]
 fn examples_are_safe_for_a_pickup() {
     examples_are_safe(garage(vms_vehicle::VehicleKind::Pickup));
 }
