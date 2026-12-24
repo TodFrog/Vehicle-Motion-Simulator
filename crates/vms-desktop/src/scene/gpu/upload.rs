@@ -96,10 +96,9 @@ impl Renderer {
         self.car = Some(Vehicle::new(device, body, paint));
     }
 
-    /// Builds the bodies of the other vehicles and drops the ones no longer used.
+    /// Builds the bodies of the other vehicles. There are only as many as kinds, and each takes
+    /// longer than half a frame, so they stay for the moment the kind comes back into the picture.
     pub fn set_others(&mut self, device: &wgpu::Device, kinds: &[VehicleKind], paint: [f32; 3]) {
-        let used = |b: &Vehicle| kinds.iter().any(|&k| std::ptr::eq(b.body, Body::of(k)));
-        self.bodies.retain(used);
         for &kind in kinds {
             if self.body(kind).is_none() {
                 self.bodies
