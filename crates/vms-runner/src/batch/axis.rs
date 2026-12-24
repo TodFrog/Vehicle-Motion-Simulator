@@ -72,25 +72,26 @@ pub(super) fn position(axes: &[Axis], index: usize) -> Vec<f64> {
     coords.reverse();
     coords
 }
-pub(super) fn materialize(input: &Value, axes: &[Axis], index: usize) -> Value {
-    let mut next = input.clone();
+
+/// Writes the values of a case into `row`, a copy of `input` that may still
+/// hold those of another case.
+pub(super) fn place(row: &mut Value, input: &Value, axes: &[Axis], index: usize) {
     for (axis, x) in axes.iter().zip(position(axes, index)) {
         if axis.path == DAMPING_SCALE {
-            for axle in next["vehicle"]["suspension"]
-                .as_array_mut()
-                .expect("validated suspension")
-            {
+            for axle in 0..2 {
                 for field in DAMPERS {
-                    axle[field] = json!(axle[field].as_f64().expect("expanded damper") * x);
+                    let damper = &input["vehicle"]["suspension"][axle][field];
+                    let damper = damper.as_f64().expect("expanded damper");
+                    row["vehicle"]["suspension"][axle][field] = json!(damper * x);
                 }
             }
             continue;
         }
         // Axis existence and numeric type were checked once during expansion.
-        *next.pointer_mut(&axis.path).expect("validated axis") = json!(x);
+        *row.pointer_mut(&axis.path).expect("validated axis") = json!(x);
     }
-    next
 }
+
 pub(super) fn dimension(input: &Value, axes: &[Axis], max_cases: usize) -> Result<usize> {
     if !(1..=MAX_CASES).contains(&max_cases) || axes.is_empty() || axes.len() > 8 {
         return Err(Error::invalid(

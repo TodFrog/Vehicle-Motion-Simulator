@@ -96,6 +96,21 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Case> {
 
 pub fn plan(bytes: &[u8], import: Option<&Import>) -> Result<Plan> {
     let case = parse(bytes)?;
+    let (trace, source) = resolve(&case, import)?;
+    let encoded = serde_json::to_vec(&(APP_VERSION, MODEL, &case, &source)).map_err(Error::io)?;
+    Ok(Plan {
+        case,
+        trace,
+        source,
+        plan_hash: digest(&encoded),
+    })
+}
+
+/// Checks a case. A sampled road also gives its samples and their description.
+pub(crate) fn resolve(
+    case: &Case,
+    import: Option<&Import>,
+) -> Result<(Option<Trace>, Option<Value>)> {
     request::check_format(&case.schema_version)?;
     request::check_case_id(&case.case_id)?;
     case.model.check(&[MODEL])?;
@@ -135,7 +150,7 @@ pub fn plan(bytes: &[u8], import: Option<&Import>) -> Result<Plan> {
             "expected 1..200000 integer steps",
         ));
     }
-    let (trace, source) = match &case.road {
+    match &case.road {
         Road::RaisedCosine {
             speed_kmh,
             front_distance_m,
@@ -176,7 +191,7 @@ pub fn plan(bytes: &[u8], import: Option<&Import>) -> Result<Plan> {
                     "use at least four steps per bump length",
                 ));
             }
-            (None, None)
+            Ok((None, None))
         }
         Road::Sampled { interpolation } => {
             if !matches!(interpolation.as_str(), "linear" | "hold") {
@@ -207,14 +222,7 @@ pub fn plan(bytes: &[u8], import: Option<&Import>) -> Result<Plan> {
                 ));
             }
             let s = describe_trace(data, &t);
-            (Some(t), Some(s))
+            Ok((Some(t), Some(s)))
         }
-    };
-    let encoded = serde_json::to_vec(&(APP_VERSION, MODEL, &case, &source)).map_err(Error::io)?;
-    Ok(Plan {
-        case,
-        trace,
-        source,
-        plan_hash: digest(&encoded),
-    })
+    }
 }

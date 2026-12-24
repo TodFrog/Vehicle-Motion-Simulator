@@ -1,8 +1,8 @@
 //! The CLI and the desktop share axis expansion, input validation and ranking.
 //! Only independent, open-loop trajectories enter the GPU path.
 use crate::{APP_VERSION, Error, Result, contract, digest, full, is_full, plan};
-use axis::{dimension, materialize};
-use serde::Serialize;
+use axis::{dimension, place};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vms_compute::{Batch, Cases, Decision, Progress, quarter};
 use vms_vehicle::{Method, tire::Model as TireModel};
@@ -49,7 +49,9 @@ impl Grid {
         if index >= self.batch.count() {
             return Err(Error::invalid("/index", "case index outside grid"));
         }
-        Ok(materialize(&self.input, &self.axes, index))
+        let mut input = self.input.clone();
+        place(&mut input, &self.input, &self.axes, index);
+        Ok(input)
     }
 }
 
@@ -67,14 +69,14 @@ fn full_cars(base: full::Case, axes: Vec<Axis>, max_cases: usize, notify: Notify
     } else {
         remove(&mut row["road"], "kind");
     }
-    let cases = expand(&row, &axes, count, notify, |mut json| {
+    let cases = expand(&row, &axes, count, notify, |json| {
         let invalid = |e: serde_json::Error| Error::invalid("/axis", &e.to_string());
         let mut case = base.clone();
-        case.params = serde_json::from_value(json["vehicle"].take()).map_err(invalid)?;
-        case.input.controls = serde_json::from_value(json["controls"].take()).map_err(invalid)?;
-        case.input.speed_kmh = serde_json::from_value(json["speed_kmh"].take()).map_err(invalid)?;
+        case.params = Deserialize::deserialize(&json["vehicle"]).map_err(invalid)?;
+        case.input.controls = Deserialize::deserialize(&json["controls"]).map_err(invalid)?;
+        case.input.speed_kmh = Deserialize::deserialize(&json["speed_kmh"]).map_err(invalid)?;
         if case.terrain.is_none() {
-            case.input.road = serde_json::from_value(json["road"].take()).map_err(invalid)?;
+            case.input.road = Deserialize::deserialize(&json["road"]).map_err(invalid)?;
         }
         case.validate()?;
         Ok((case.params, case.input))
@@ -153,7 +155,9 @@ fn quarter_cars(bytes: &[u8], axes: Vec<Axis>, max_cases: usize, notify: Notify)
     let (input, steps) = (base.describe()["input"].take(), base.ticks() as u32);
     let count = count(&input, &axes, max_cases, steps)?;
     let cases = expand(&input, &axes, count, notify, |json| {
-        let case = plan(&serde_json::to_vec(&json).map_err(Error::io)?, None)?.case;
+        let invalid = |e: serde_json::Error| Error::invalid("/axis", &e.to_string());
+        let case = contract::Case::deserialize(json).map_err(invalid)?;
+        contract::resolve(&case, None)?;
         let contract::Road::RaisedCosine {
             speed_kmh,
             front_distance_m,
@@ -203,9 +207,11 @@ fn expand<T>(
     axes: &[Axis],
     count: usize,
     notify: Notify,
-    read: impl Fn(Value) -> Result<T>,
+    read: impl Fn(&Value) -> Result<T>,
 ) -> Result<Vec<T>> {
     let mut cases = Vec::with_capacity(count);
+    // One document for all cases. Copies of it took most of the time.
+    let mut row = input.clone();
     for i in 0..count {
         let progress = Progress {
             phase: "grid",
@@ -216,7 +222,8 @@ fn expand<T>(
             let message = "stopped during grid validation";
             return Err(Error::new(3, "CANCELLED", "plan", message));
         }
-        cases.push(read(materialize(input, axes, i)).map_err(|mut e| {
+        place(&mut row, input, axes, i);
+        cases.push(read(&row).map_err(|mut e| {
             e.message = format!("case {i}: {}", e.message);
             e
         })?);
