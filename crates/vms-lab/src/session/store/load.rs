@@ -73,17 +73,6 @@ pub fn case_id(dir: &Path) -> Option<String> {
     values.next()?.ok()
 }
 
-/// The recorded signals.csv of a run after a check of all its files.
-pub fn read_signals(dir: &Path) -> Result<Vec<u8>, String> {
-    let (_, replay) = Session::load_for_replay(dir)?;
-    // The file may have changed since it was checked in pieces.
-    let data = SIGNALS.read(dir)?;
-    if digest(&data) != replay.manifest.signals_sha256 {
-        return Err(format!("{} checksum mismatch", SIGNALS.name));
-    }
-    Ok(data)
-}
-
 /// Verify all fixed-name artifacts and return the input for an explicit rerun.
 pub fn load_run(dir: &Path) -> Result<Session, String> {
     Session::load_for_replay(dir).map(|(session, _)| session)

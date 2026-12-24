@@ -7,7 +7,7 @@ use vms_runner::full::{self, Case};
 mod driver;
 mod store;
 pub use driver::{read_driver, write_driver};
-pub use store::{case_id, check_runs_folder, finished, load_run, read_signals, save_run};
+pub use store::{case_id, check_runs_folder, finished, load_run, save_run};
 
 pub const SESSION_LIMIT: u64 = 80 * 1024 * 1024;
 pub const DRIVER_LIMIT: u64 = 8 * 1024 * 1024;

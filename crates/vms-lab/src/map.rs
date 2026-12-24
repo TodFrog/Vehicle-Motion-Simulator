@@ -21,7 +21,7 @@ pub const MAX_POINTS: usize = 50_000;
 pub const MAX_OBSTACLES: usize = 128;
 pub const MAX_COORD_M: f64 = 20_000.;
 /// Neighbouring points of a road that are closer give no direction.
-pub const MIN_SEGMENT_M: f64 = 0.01;
+const MIN_SEGMENT_M: f64 = 0.01;
 /// Characters in the name of a road.
 const MAX_NAME: usize = 512;
 pub const OSM_ATTRIBUTION: &str =

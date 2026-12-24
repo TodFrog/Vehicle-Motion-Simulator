@@ -17,9 +17,6 @@ use setup::Setup;
 
 pub use list::ALL;
 
-/// Number of leading entries that reproduce the original presets.
-pub const BASIC: usize = 5;
-
 #[derive(Clone, Copy, Debug)]
 pub struct Scenario {
     /// Also the case name of the result.

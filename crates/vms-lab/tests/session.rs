@@ -187,10 +187,10 @@ fn a_list_of_runs_needs_neither_the_session_nor_the_signals() {
     assert!(!session::finished(&run, &manifest[1..]));
     assert_eq!(session::case_id(&run), Some(input.case.case_id));
     let signals = fs::read(run.join("signals.csv")).unwrap();
-    assert_eq!(session::read_signals(&run).unwrap(), signals);
+    session::load_run(&run).unwrap();
 
     fs::write(run.join("signals.csv"), &signals[1..]).unwrap();
-    assert!(session::read_signals(&run).is_err());
+    assert!(session::load_run(&run).is_err());
     fs::write(run.join("session.json"), "{}").unwrap();
     assert_eq!(session::case_id(&run), None);
     fs::remove_file(run.join("manifest.sha256")).unwrap();

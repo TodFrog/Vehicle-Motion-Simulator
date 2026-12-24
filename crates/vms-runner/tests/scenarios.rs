@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use vms_runner::full::{
     Case, Sample, parse, preview_with_warning,
-    scenarios::{ALL, BASIC, Scenario, apply, find},
+    scenarios::{ALL, Scenario, apply, find},
 };
 use vms_vehicle::{VehicleKind, catalog::Design, idx};
 
@@ -109,7 +109,7 @@ fn list_is_complete_and_distinct() {
 
 #[test]
 fn first_five_reproduce_the_original_presets() {
-    let files: [&[u8]; BASIC] = [
+    let files: [&[u8]; 5] = [
         include_bytes!("../../../examples/full/bump.json"),
         include_bytes!("../../../examples/full/left.json"),
         include_bytes!("../../../examples/full/right.json"),
