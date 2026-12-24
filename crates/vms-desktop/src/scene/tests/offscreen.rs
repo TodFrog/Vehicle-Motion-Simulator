@@ -13,9 +13,13 @@ pub fn wait<T>(work: impl Future<Output = T>) -> T {
     }
 }
 
+/// One instance for the life of the process, for the reason given in `adapter.rs` of `vms-gpu`: the
+/// NVIDIA driver can crash when the last one goes away.
+static INSTANCE: std::sync::LazyLock<wgpu::Instance> =
+    std::sync::LazyLock::new(wgpu::Instance::default);
+
 pub fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::default();
-    let adapter = wait(instance.request_adapter(&wgpu::RequestAdapterOptions {
+    let adapter = wait(INSTANCE.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
         ..Default::default()
     }))?;
