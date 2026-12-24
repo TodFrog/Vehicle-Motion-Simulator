@@ -18,7 +18,7 @@ pub use edits::{edited_fields, rebase};
 pub use vehicles::{Size, Variant, VehicleKind};
 
 /// Changes whenever [`Design::params`] or [`Design::powertrain`] would give
-/// different numbers for the same choice.
+/// different numbers for the same choice. A test of vms-runner notices them.
 pub const VERSION: &str = "vms-catalog@1";
 
 /// Occupants and luggage included in the sprung mass, kg.

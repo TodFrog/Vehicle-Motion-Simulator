@@ -107,7 +107,8 @@ def grids(exe, aero):
         for name, step, count, axes in GRIDS:
             yield (*source_case(name, step), name, count, axes)
         return
-    for kind in ("sedan", "suv", "hatchback", "sport", "minivan", "pickup"):
+    for vehicle in cli(exe, "catalog")[0]["vehicles"]:
+        kind = vehicle["id"]
         case, _ = cli(exe, "create", "--scenario", "cruise-flat", "--vehicle", kind,
                       "--aero", "on", "--speed-kmh", "108", "--step-us", "1000", "--duration-s", "5")
         yield (case, sha256(json.dumps(case, allow_nan=False).encode()).hexdigest(),

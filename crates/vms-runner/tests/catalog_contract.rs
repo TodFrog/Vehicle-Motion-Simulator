@@ -4,7 +4,7 @@ use vms_runner::{
     digest,
     full::{self, Case, parse},
 };
-use vms_vehicle::catalog::{Design, VehicleKind};
+use vms_vehicle::catalog::{self, Design, Driven, Linkage, Power, Ride, Variant, VehicleKind};
 
 const EXAMPLE: &[u8] = include_bytes!("../../../examples/full/driving.json");
 const ROUGH: &[u8] = include_bytes!("../../../examples/full/rough.json");
@@ -21,6 +21,54 @@ fn example_completes_one_steering_cycle() {
     assert!(samples[700].obs.steer_rad[0] > 0.);
     assert!(samples[1700].obs.steer_rad[0] < 0.);
     assert_eq!(samples[2400].obs.steer_rad[0], 0.);
+}
+
+/// Whoever changes a number of the catalog has to change `catalog::VERSION` in
+/// the same commit. A new choice only needs its own line here.
+#[test]
+fn the_catalog_has_a_new_version_when_its_numbers_change() {
+    let sedan = Design::standard(VehicleKind::Sedan);
+    let mut designs = Vec::new();
+    designs.extend(VehicleKind::ALL.map(|x| (x.id(), Design::standard(x))));
+    designs.extend(Variant::ALL.map(|x| (x.id(), Design::reference(x))));
+    designs.extend(Linkage::ALL.map(|x| {
+        let linkage = [sedan.linkage[0], x];
+        (x.id(), Design { linkage, ..sedan })
+    }));
+    designs.extend(Ride::ALL.map(|x| (x.id(), Design { ride: x, ..sedan })));
+    designs.extend(Power::ALL.map(|x| (x.id(), Design { power: x, ..sedan })));
+    designs.extend(Driven::ALL.map(|x| (x.id(), Design { driven: x, ..sedan })));
+    let numbers = designs.into_iter().map(|(id, design)| {
+        let numbers = json!([design.params(), design.powertrain()]).to_string();
+        format!("{id} {}", &digest(numbers.as_bytes())[..12])
+    });
+    let numbers: Vec<_> = numbers.collect();
+    assert_eq!(catalog::VERSION, "vms-catalog@1");
+    let expected = [
+        "sedan dcf38ec72fdf",
+        "suv b3969a1d79a5",
+        "hatchback 11f68bfc8665",
+        "sport b5471073693c",
+        "minivan 61a48a3c125c",
+        "pickup bbfbc2ac742a",
+        "ioniq5-kr-lr-rwd-19-v1 eaa0374fb79a",
+        "mac_pherson 6141aaab78c6",
+        "double_wishbone 1c802f3151e9",
+        "multi_link dcf38ec72fdf",
+        "torsion_beam fe90071965fa",
+        "leaf_axle 448b4658f299",
+        "soft 13b22f1441d2",
+        "balanced dcf38ec72fdf",
+        "firm 4c8f00986844",
+        "gasoline dcf38ec72fdf",
+        "diesel d02060cf7904",
+        "electric 37db2a7c68ed",
+        "hybrid 49ec5b92d220",
+        "front dcf38ec72fdf",
+        "rear 8b3aba774573",
+        "all b2f95ab39f9a",
+    ];
+    assert_eq!(numbers, expected);
 }
 
 #[test]

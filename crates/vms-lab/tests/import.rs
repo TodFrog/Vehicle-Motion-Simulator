@@ -1,7 +1,10 @@
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{f64::consts::PI, fs, path::Path};
-use vms_lab::{import::load_traffic, world::Motion};
+use vms_lab::{
+    import::load_traffic,
+    world::{MAX_TRAFFIC, Motion},
+};
 use vms_vehicle::VehicleKind;
 
 const HEADER: &str = "time_s,actor_id,kind,x_m,y_m,z_m,yaw_rad,world_vx_mps,world_vy_mps,length_m,width_m,height_m\n";
@@ -32,6 +35,20 @@ fn package(dir: &Path, data: &[u8], change: impl FnOnce(&mut Value)) {
     change(&mut meta);
     fs::write(dir.join("lead.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
     fs::write(dir.join("lead.csv"), data).unwrap();
+}
+
+/// The Python package works without this program, so it has its own lists.
+#[test]
+fn the_python_package_writes_what_can_be_read() {
+    let script = include_str!("../../../tools/python/vmslink/traffic.py");
+    let line = |start: &str| {
+        let found = script.lines().find_map(|line| line.strip_prefix(start));
+        found.unwrap()
+    };
+    let kinds = VehicleKind::ALL.map(|kind| format!("{:?}", kind.id()));
+    assert_eq!(line("KINDS = "), format!("({})", kinds.join(", ")));
+    let limits = line("ACTOR_LIMIT, DURATION_LIMIT_US, STEP_RANGE_US = ");
+    assert!(limits.starts_with(&format!("{MAX_TRAFFIC}, ")), "{limits}");
 }
 
 #[test]
