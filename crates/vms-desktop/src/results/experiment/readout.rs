@@ -257,12 +257,7 @@ impl Now<'_> {
         let (setting, out) = (&sensors[i], &self.frame.sensors[i]);
         note(
             ui,
-            &format!(
-                "{}번 {}: {}",
-                i + 1,
-                names::sensor(setting.kind),
-                setting.id
-            ),
+            &format!("{}번 {}: {}", i + 1, setting.kind.name(), setting.id),
             SOFT,
         );
         row(ui, "설정 지연", ms(setting.delay_us.into()), WHITE);

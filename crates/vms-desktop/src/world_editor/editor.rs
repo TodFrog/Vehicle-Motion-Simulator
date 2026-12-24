@@ -139,7 +139,7 @@ impl Panel {
         let room = world.sensors.len() < MAX_SENSORS;
         let adding = self.editor.as_ref().and_then(|e| e.adding);
         // The plus sign tells them from the buttons that change the chosen sensor.
-        let kinds = names::SENSORS.map(|kind| (kind, format!("+ {}", names::sensor(kind))));
+        let kinds = SensorKind::ALL.map(|kind| (kind, format!("+ {}", kind.name())));
         let kinds = kinds.each_ref().map(|(kind, name)| (*kind, name.as_str()));
         let picked = ui
             .add_enabled_ui(room, |ui| segments(ui, "add", &kinds, adding, 4))

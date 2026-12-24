@@ -240,7 +240,7 @@ pub fn sensor(ui: &mut Ui, s: &mut Sensor, step_us: u32, used: bool) {
         n.range_ratio = percent / 100.;
     }
     field(ui, "각도", &mut n.angle_deg, 0.0..=10., 0.01, "도", 3);
-    if s.kind == SensorKind::Radar {
+    if s.kind.measures().range_rate {
         field(
             ui,
             "상대 속도",
@@ -267,7 +267,7 @@ pub(super) fn acc_sensor(ui: &mut Ui, acc: &mut Acc, sensors: &[Sensor], step_us
         sensors.iter().position(|s| s.id == acc.sensor),
         |i| kind_color(sensors[i].kind),
         |i| layouts::suits_acc(&sensors[i]),
-        |i| names::sensor(sensors[i].kind).into(),
+        |i| sensors[i].kind.name().into(),
     ) {
         acc.sensor = sensors[i].id.clone();
         align_acc(acc, sensors, step_us);

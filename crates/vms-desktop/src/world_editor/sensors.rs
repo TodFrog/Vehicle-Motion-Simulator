@@ -137,9 +137,9 @@ impl Panel {
                 MINT,
             );
         }
-        let kinds = names::named(names::SENSORS, names::sensor);
-        let kinds = if used { &kinds[..3] } else { &kinds[..] };
-        if let Some(kind) = segments(ui, "kind", kinds, Some(s.kind), 4)
+        let mut kinds = names::named(SensorKind::ALL, SensorKind::name).to_vec();
+        kinds.retain(|(kind, _)| !used || kind.acc_rank().is_some());
+        if let Some(kind) = segments(ui, "kind", &kinds, Some(s.kind), 4)
             && kind != s.kind
         {
             *s = layouts::with_kind(s, kind, case.step_us);
@@ -250,7 +250,7 @@ pub(super) fn place(s: &Sensor, car: &Outline) -> String {
     } else {
         ""
     };
-    format!("{along}{side} {}", names::sensor(s.kind))
+    format!("{along}{side} {}", s.kind.name())
 }
 
 pub(super) fn heading_name(yaw_deg: f64) -> String {
@@ -264,7 +264,7 @@ pub(super) fn heading_name(yaw_deg: f64) -> String {
 
 pub(super) fn legend(ui: &mut Ui, sensors: &[Sensor]) {
     ui.horizontal_wrapped(|ui| {
-        for (kind, name) in names::named(names::SENSORS, names::sensor) {
+        for (kind, name) in names::named(SensorKind::ALL, SensorKind::name) {
             let n = sensors.iter().filter(|s| s.kind == kind).count();
             if n > 0 {
                 ui.label(

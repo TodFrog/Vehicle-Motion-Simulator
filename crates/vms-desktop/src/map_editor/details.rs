@@ -2,11 +2,11 @@ use super::*;
 
 fn kinds(ui: &mut Ui, k: &mut ObstacleKind) {
     ComboBox::from_id_salt("category")
-        .selected_text(names::obstacle(*k))
+        .selected_text(k.name())
         .width(106.)
         .show_ui(ui, |ui| {
             for v in ObstacleKind::ALL {
-                ui.selectable_value(k, v, names::obstacle(v));
+                ui.selectable_value(k, v, v.name());
             }
         });
 }
@@ -246,7 +246,7 @@ impl Editor {
                         if ui
                             .selectable_label(
                                 self.selection == Item::Object(i),
-                                format!("{}  {}", names::obstacle(o.kind), o.id),
+                                format!("{}  {}", o.kind.name(), o.id),
                             )
                             .clicked()
                         {

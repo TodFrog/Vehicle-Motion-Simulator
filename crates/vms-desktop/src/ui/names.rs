@@ -1,12 +1,12 @@
-//! Names of methods, sensors and other things that more than one place shows. A new kind gets its
-//! names here and nowhere else. Vehicles have theirs in their files in `vehicle/`.
+//! Names of methods, tracks and other things that more than one place shows. A new kind gets its
+//! names here and nowhere else. Vehicles have theirs in their files in `vehicle/`, sensors and
+//! obstacles in the tables of `vms_lab`.
 //!
 //! "Open question" marks two names for one thing. Both texts stay as they are until the user has
 //! chosen one. Pages, result tabs and signals carry their names in their own tables. One more pair
 //! is in running text only: "차량 컴퓨터" in the settings is "ECU" in the results.
 use crate::vehicle::Vehicle;
 use vms_compute::Backend;
-use vms_lab::{map::ObstacleKind, world::SensorKind};
 use vms_vehicle::{
     Method, Track, VehicleKind,
     catalog::{Driven, Linkage, Power, Ride},
@@ -164,31 +164,6 @@ pub const DIP_IN_PICTURE: &str = "오목한 노면";
 pub const WHEELS: [&str; 4] = ["왼쪽 앞", "오른쪽 앞", "왼쪽 뒤", "오른쪽 뒤"];
 /// Open question: `WHEELS` everywhere else.
 pub const WHEELS_IN_TABLE: [&str; 4] = ["앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"];
-
-pub const SENSORS: [SensorKind; 4] = [
-    SensorKind::Radar,
-    SensorKind::Camera,
-    SensorKind::Lidar,
-    SensorKind::Ultrasonic,
-];
-pub fn sensor(kind: SensorKind) -> &'static str {
-    match kind {
-        SensorKind::Radar => "레이더",
-        SensorKind::Camera => "카메라",
-        SensorKind::Lidar => "라이다",
-        SensorKind::Ultrasonic => "초음파",
-    }
-}
-
-pub fn obstacle(kind: ObstacleKind) -> &'static str {
-    match kind {
-        ObstacleKind::Box => "상자",
-        ObstacleKind::Car => "정차 차량",
-        ObstacleKind::Barrier => "방호벽",
-        ObstacleKind::Cone => "안전 콘",
-        ObstacleKind::Pedestrian => "보행자",
-    }
-}
 
 /// The licence of the map data asks for this credit wherever such a map is drawn.
 pub const OSM: &str = "© OpenStreetMap contributors (ODbL)";
