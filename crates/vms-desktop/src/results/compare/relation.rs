@@ -23,10 +23,7 @@ fn method(c: &Case) -> &'static str {
 fn vehicle(p: &Params) -> &'static str {
     match p.design {
         None => names::NO_BODY_IN_COMPARISON,
-        Some(Design {
-            variant: Some(car), ..
-        }) => Vehicle::reference(car).name,
-        Some(d) => names::body_in_comparison(d.kind),
+        Some(_) => Vehicle::for_params(p).name,
     }
 }
 

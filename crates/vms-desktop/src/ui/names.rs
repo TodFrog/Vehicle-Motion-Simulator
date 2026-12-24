@@ -30,20 +30,6 @@ pub fn reference_in_hint(variant: Variant) -> &'static str {
 pub fn body(kind: VehicleKind) -> &'static str {
     Vehicle::of(kind).name
 }
-/// Open question: `body` says "스포츠 쿠페".
-pub fn body_in_comparison(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sport => "스포츠카",
-        _ => body(kind),
-    }
-}
-/// Open question: `body` says "스포츠 쿠페".
-pub fn body_in_traffic(kind: VehicleKind) -> &'static str {
-    match kind {
-        VehicleKind::Sport => "쿠페",
-        _ => body(kind),
-    }
-}
 pub fn body_trait(kind: VehicleKind) -> &'static str {
     Vehicle::of(kind).note
 }

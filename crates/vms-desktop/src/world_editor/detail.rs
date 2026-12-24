@@ -86,7 +86,7 @@ fn vehicle(ui: &mut Ui, t: &mut Traffic) {
     if let Some(kind) = segments(
         ui,
         "body",
-        &names::named(VehicleKind::ALL, names::body_in_traffic),
+        &names::named(VehicleKind::ALL, names::body),
         Some(t.kind),
         3,
     ) && kind != t.kind

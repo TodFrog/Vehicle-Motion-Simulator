@@ -1,4 +1,4 @@
-//! Sport coupe with a rear wing and without rear seats.
+//! Sports car with a rear wing and without rear seats.
 use super::{
     Vehicle,
     body::Body,
@@ -10,7 +10,7 @@ use glam::vec3;
 use vms_vehicle::VehicleKind;
 
 pub(super) static SPORT: Vehicle = Vehicle {
-    name: "스포츠 쿠페",
+    name: "스포츠카",
     note: "낮은 무게중심",
     size: VehicleKind::Sport.size(),
     color: Color32::from_rgb(208, 48, 58),
