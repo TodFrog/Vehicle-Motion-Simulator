@@ -27,7 +27,7 @@ var<private> dull: f32;
 
 struct Surface { color: vec3<f32>, rough: f32, metal: f32, coat: f32, ao: f32, glow: vec3<f32> }
 
-fn sun() -> vec3<f32> { return vec3(3.7, 3.35, 2.85) * (1.0 - 0.80 * g.weather.x); }
+fn sun() -> vec3<f32> { return vec3(3.7, 3.35, 2.85) * (1.0 - 0.80 * g.weather.overcast); }
 
 fn lobe(n: vec3<f32>, v: vec3<f32>, rough: f32) -> f32 {
     let h = normalize(v + g.sun.xyz);
@@ -68,6 +68,6 @@ fn finish(c: vec3<f32>) -> vec3<f32> {
 fn haze(c: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
     // Haze lies along the ground, so a map stays clear from high above.
     let d = length((p - g.eye.xyz) * vec3(1.0, 1.0, select(1.0, 0.15, g.road.w > 0.5)));
-    let far = mix(420.0, 190.0, max(g.weather.y, g.weather.z));
-    return mix(c, mix(vec3(0.55, 0.66, 0.75), vec3(0.64, 0.68, 0.72), g.weather.x), (1.0 - exp(-max(d - 15.0, 0.0) / far)) * 0.75);
+    let far = mix(420.0, 190.0, max(g.weather.rain, g.weather.snowfall));
+    return mix(c, mix(vec3(0.55, 0.66, 0.75), vec3(0.64, 0.68, 0.72), g.weather.overcast), (1.0 - exp(-max(d - 15.0, 0.0) / far)) * 0.75);
 }

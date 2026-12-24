@@ -27,8 +27,8 @@
     let u = i.local.x;
     let pu = fwidth(u);
     let ps = fwidth(i.local.y);
-    let c = patchy(g.cover[select(1, 0, i.data.z > 0.0)].xyz, q);
-    let age = max(g.weather.w - i.data.w, 0.0);
+    let c = patchy(g.weather.cover[select(1, 0, i.data.z > 0.0)].xyz, q);
+    let age = max(g.weather.time - i.data.w, 0.0);
     // Water runs back, scratches on ice are faint and snow keeps the track.
     let keep = c.x * exp(-age / 2.5) * 0.85 + c.z * 0.40 + c.y;
     let inside = clamp((1.0 - abs(u)) / max(pu, 0.08) + 0.5, 0.0, 1.0);

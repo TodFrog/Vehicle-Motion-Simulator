@@ -1,5 +1,14 @@
 // Water, snow and ice on the ground.
 
+/// As in `weather.rs`.
+struct Weather {
+    overcast: f32,
+    rain: f32,
+    snowfall: f32,
+    time: f32,
+    cover: array<vec4<f32>, 2>,  // left, right: weights of water, snow and ice
+}
+
 /// Slope that the road condition adds to the surface. Only the lighting sees it, never a height.
 var<private> tilt: vec2<f32>;
 
@@ -14,9 +23,9 @@ fn beside(q: vec2<f32>) -> f32 {
 
 /// Weights at a point. A partial weight becomes patches that grow together.
 fn condition(q: vec2<f32>) -> vec3<f32> {
-    var w = g.cover[0].xyz;
+    var w = g.weather.cover[0].xyz;
     if g.divide.z > 0.5 {
-        w = mix(g.cover[1].xyz, w, smoothstep(-0.10, 0.10, beside(q) + (noise(q * 5.0) - 0.5) * 0.10));
+        w = mix(g.weather.cover[1].xyz, w, smoothstep(-0.10, 0.10, beside(q) + (noise(q * 5.0) - 0.5) * 0.10));
     }
     return patchy(w, q);
 }
@@ -33,7 +42,7 @@ fn ripples(q: vec2<f32>) -> vec2<f32> {
     for (var k = 0; k < 2; k++) {
         let u = q * 5.0 + f32(k) * 17.3;
         let cell = floor(u);
-        let t = g.weather.w * 1.7 + hash(cell + 3.0);
+        let t = g.weather.time * 1.7 + hash(cell + 3.0);
         let turn = floor(t);
         let at = fract(u) - 0.5 - (vec2(hash(cell + turn), hash(cell - turn + 41.0)) - 0.5) * 0.5;
         let r = length(at);
@@ -59,7 +68,7 @@ fn covered(base: Surface, q: vec2<f32>, wx: vec2<f32>, c: vec3<f32>, press: f32)
         s.rough = mix(s.rough, mix(0.36, 0.08, pool), film * mix(0.2, 1.0, paved));
         s.coat = max(s.coat, film * mix(0.55, 0.95, pool) * paved);
         tilt += (vec2(noise(q * 45.0), noise(q * 45.0 + 9.0)) - 0.5) * 0.10 * fine * film * (1.0 - pool);
-        if g.weather.y > 0.0 && blur < 0.05 { tilt += ripples(q) * 0.16 * pool * film * g.weather.y * fine; }
+        if g.weather.rain > 0.0 && blur < 0.05 { tilt += ripples(q) * 0.16 * pool * film * g.weather.rain * fine; }
     }
     if c.z > 0.0 {
         dull = max(dull, 0.16 * c.z);
@@ -84,7 +93,7 @@ fn covered(base: Surface, q: vec2<f32>, wx: vec2<f32>, c: vec3<f32>, press: f32)
         let thin = mix(0.86 - 0.24 * smoothstep(0.50, 0.70, drift), 0.52 - 0.22 * smoothstep(0.45, 0.70, drift), g.road.w);
         let deep = c.y * clamp(mix(0.98, thin, paved) - 0.20 * old, 0.0, 1.0);
         let grain = (noise(q * 90.0) - 0.5) * fine;
-        var snow = SNOW * mix(0.80, 1.0, g.weather.x) * (0.90 + 0.16 * drift + 0.10 * grain) * (1.0 - 0.14 * old);
+        var snow = SNOW * mix(0.80, 1.0, g.weather.overcast) * (0.90 + 0.16 * drift + 0.10 * grain) * (1.0 - 0.14 * old);
         snow = mix(snow, vec3(0.40, 0.445, 0.51), press);
         s.color = mix(s.color, snow, deep);
         s.rough = mix(s.rough, mix(0.92, 0.55, press), c.y);

@@ -4,7 +4,7 @@
 use vms_runner::full::Case;
 
 /// Weights of water, snow and ice. The rest is dry.
-pub type Cover = [f32; 3];
+type Cover = [f32; 3];
 
 /// Friction coefficients at which a look is complete. Between two of them both are mixed.
 const DRY: f64 = 0.80;
@@ -17,7 +17,7 @@ fn ramp(from: f64, to: f64, x: f64) -> f32 {
 }
 
 /// Look of one friction coefficient.
-pub fn cover(mu: f64) -> Cover {
+fn cover(mu: f64) -> Cover {
     let ice = ramp(SNOW[0], ICE, mu);
     let snow = ramp(WET[0], SNOW[1], mu) - ice;
     let wet = (ramp(DRY, WET[1], mu) - snow - ice).max(0.0);
@@ -26,7 +26,7 @@ pub fn cover(mu: f64) -> Cover {
 
 /// Looks left and right of the vehicle at a time. A programmed change goes directly from the first
 /// look to the last one, so a dry road that freezes does not pass through snow.
-pub fn covers(case: &Case, time_s: f64) -> [Cover; 2] {
+fn covers(case: &Case, time_s: f64) -> [Cover; 2] {
     let mu = case.params.mu;
     let Some(program) = &case.input.controls.program else {
         return [cover(mu); 2];
@@ -44,7 +44,70 @@ pub fn covers(case: &Case, time_s: f64) -> [Cover; 2] {
     })
 }
 
-pub fn name([wet, snow, ice]: Cover) -> &'static str {
+/// What lies on the road, what falls and how the sky looks at one moment. The same record as
+/// `Weather` in `shader/weather.wgsl`.
+#[derive(Clone, PartialEq, Default)]
+pub struct Weather {
+    /// Clouds, from 0 for a clear sky to 1. They dim the sun too.
+    pub overcast: f32,
+    pub rain: f32,
+    pub snowfall: f32,
+    /// Moves what falls and ages the wheel tracks, s.
+    pub time: f32,
+    /// Left and right of the vehicle.
+    pub cover: [Cover; 2],
+}
+
+impl Weather {
+    pub const LEN: usize = 4 + 2 * 4;
+
+    /// `precipitation` lets rain and snow fall over a wet and a snowy road.
+    pub fn new(case: &Case, time_s: f64, precipitation: bool) -> Self {
+        let cover = covers(case, time_s);
+        // The sky follows the road only when both sides agree; split friction is a test track.
+        let [wet, snow, _] = std::array::from_fn(|k| cover[0][k].min(cover[1][k]));
+        let fall = f32::from(u8::from(precipitation));
+        let mut weather = Self {
+            overcast: (wet + snow).min(1.0),
+            rain: wet * fall,
+            snowfall: snow * fall,
+            time: 0.0,
+            cover,
+        };
+        // A dry road does not depend on time, so a standing picture is not drawn again.
+        if weather.covered() {
+            // Reduced so that long runs keep an even motion.
+            weather.time = time_s.rem_euclid(4096.0) as f32;
+        }
+        weather
+    }
+
+    /// Something lies on the road, so the wheels leave tracks.
+    pub fn covered(&self) -> bool {
+        self.cover != [Cover::default(); 2]
+    }
+
+    pub fn falling(&self) -> bool {
+        self.rain > 0.0 || self.snowfall > 0.0
+    }
+
+    /// In the order of the shader.
+    pub fn floats(&self) -> [f32; Self::LEN] {
+        let [[a, b, c], [d, e, f]] = self.cover;
+        let sky = [self.overcast, self.rain, self.snowfall, self.time];
+        let mut out = [0.0; Self::LEN];
+        out[..4].copy_from_slice(&sky);
+        out[4..].copy_from_slice(&[a, b, c, 0.0, d, e, f, 0.0]);
+        out
+    }
+}
+
+/// Names of the road left and right of the vehicle, by the same rule as the picture.
+pub fn names(case: &Case, time_s: f64) -> [&'static str; 2] {
+    covers(case, time_s).map(name)
+}
+
+fn name([wet, snow, ice]: Cover) -> &'static str {
     let all = [
         (1.0 - wet - snow - ice, "마른 길"),
         (wet, "젖은 길"),
@@ -90,7 +153,7 @@ mod tests {
     #[test]
     fn a_change_follows_the_programmed_friction_on_each_side() {
         let c = case([1.0, 1.0], Some([0.2, 0.6]));
-        let names = |t| covers(&c, t).map(name);
+        let names = |t| names(&c, t);
         assert_eq!(names(0.0), ["마른 길"; 2]);
         assert_eq!(names(0.4), ["빙판", "젖은 길"]);
         let half = covers(&c, 0.3);
@@ -98,6 +161,20 @@ mod tests {
         // Without a program the vehicle's own coefficient decides.
         let mut plain = Case::default();
         plain.params.mu = 0.3;
-        assert_eq!(covers(&plain, 0.0).map(name), ["눈길"; 2]);
+        assert_eq!(super::names(&plain, 0.0), ["눈길"; 2]);
+    }
+
+    #[test]
+    fn the_sky_follows_the_road_when_both_sides_agree() {
+        let dry = Weather::new(&case([1.0, 1.0], None), 0.1, true);
+        assert!(dry == Weather::default() && !dry.covered() && !dry.falling());
+        let wet = case([0.6, 0.6], None);
+        let rain = Weather::new(&wet, 0.1, true);
+        assert!(rain.covered() && rain.falling());
+        assert_eq!([rain.overcast, rain.rain, rain.snowfall], [1.0, 1.0, 0.0]);
+        let after = Weather::new(&wet, 0.1, false);
+        assert!(after.covered() && !after.falling() && after.overcast == 1.0);
+        let split = Weather::new(&case([1.0, 0.3], None), 0.1, true);
+        assert!(split.covered() && !split.falling() && split.overcast == 0.0);
     }
 }

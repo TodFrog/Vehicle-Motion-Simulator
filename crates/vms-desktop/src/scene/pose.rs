@@ -5,6 +5,7 @@ use super::{
     road::{LIP, SKIRT},
     surface::Divide,
     uniforms::{ACTORS, Frame, MODELS, SHADOW_SIZE},
+    weather::Weather,
 };
 use crate::vehicle::Body;
 use glam::{Mat4, Vec2, Vec3, Vec4, vec2, vec3, vec4};
@@ -154,8 +155,7 @@ pub fn frame(pose: &Pose, camera: &Camera, aspect: f32) -> Frame {
         style: pose.body.style(),
         area: Vec4::from(pose.area),
         road: vec4(pose.blend, SKIRT, LIP, 0.0),
-        weather: Vec4::ZERO,
-        cover: [Vec4::ZERO; 2],
+        weather: Weather::default(),
         divide: Vec4::ZERO,
         middle: [0.0; Divide::LEN],
         paint: Vec4::ZERO,

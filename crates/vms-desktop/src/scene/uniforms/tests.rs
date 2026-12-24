@@ -50,8 +50,13 @@ fn numbered() -> Frame {
         style: array::from_fn(|_| four().to_array()),
         area: four(),
         road: four(),
-        weather: four(),
-        cover: array::from_fn(|_| four()),
+        weather: Weather {
+            overcast: next(),
+            rain: next(),
+            snowfall: next(),
+            time: next(),
+            cover: array::from_fn(|_| array::from_fn(|_| next())),
+        },
         divide: four(),
         middle: array::from_fn(|_| next()),
         paint: four(),
@@ -84,7 +89,6 @@ fn fields(frame: &Frame) -> Vec<(&'static str, Vec<f32>)> {
         area,
         road,
         weather,
-        cover,
         divide,
         middle,
         paint,
@@ -115,8 +119,7 @@ fn fields(frame: &Frame) -> Vec<(&'static str, Vec<f32>)> {
         ("style", style.as_flattened().to_vec()),
         ("area", one(area)),
         ("road", one(road)),
-        ("weather", one(weather)),
-        ("cover", many(cover)),
+        ("weather", weather.floats().to_vec()),
         ("divide", one(divide)),
         ("middle", middle.to_vec()),
         ("paint", one(paint)),
@@ -129,19 +132,48 @@ fn fields(frame: &Frame) -> Vec<(&'static str, Vec<f32>)> {
     ]
 }
 
+fn weather_fields(weather: &Weather) -> Vec<(&'static str, Vec<f32>)> {
+    let Weather {
+        overcast,
+        rain,
+        snowfall,
+        time,
+        cover,
+    } = weather;
+    let padded = cover.iter().flat_map(|c| [c[0], c[1], c[2], 0.0]);
+    vec![
+        ("overcast", vec![*overcast]),
+        ("rain", vec![*rain]),
+        ("snowfall", vec![*snowfall]),
+        ("time", vec![*time]),
+        ("cover", padded.collect()),
+    ]
+}
+
 #[test]
 fn every_uniform_lies_where_the_shader_reads_it() {
     let module = shader();
-    let globals = module.types.iter().map(|(_, t)| t);
-    let globals = globals.filter(|t| t.name.as_deref() == Some("Globals"));
-    let Some(TypeInner::Struct { members, span }) = globals.map(|t| &t.inner).next() else {
-        panic!("no struct Globals");
-    };
     let frame = numbered();
     let floats = frame.floats();
     assert_eq!(floats.len(), Frame::LEN);
+    compare(&module, "Globals", &floats, fields(&frame));
+    let weather = &frame.weather;
+    compare(
+        &module,
+        "Weather",
+        &weather.floats(),
+        weather_fields(weather),
+    );
+}
+
+/// The numbers fill this record of the shader, field by field.
+fn compare(module: &Module, record: &str, floats: &[f32], fields: Vec<(&str, Vec<f32>)>) {
+    let mut records = module.types.iter().map(|(_, t)| t);
+    let found = records.find(|t| t.name.as_deref() == Some(record));
+    let Some(TypeInner::Struct { members, span }) = found.map(|t| &t.inner) else {
+        panic!("no struct {record}");
+    };
     assert_eq!(floats.len() * 4, *span as usize);
-    let fields = fields(&frame);
     let names: Vec<_> = members.iter().map(|m| m.name.as_deref().unwrap()).collect();
     assert_eq!(names, fields.iter().map(|f| f.0).collect::<Vec<_>>());
     for (member, (name, values)) in members.iter().zip(fields) {

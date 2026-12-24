@@ -7,7 +7,6 @@ use crate::scene::{
     things,
     uniforms::{CHUNKS, Frame, ROAD_VERTICES, SENSOR_VERTICES},
 };
-use glam::Vec4;
 use std::ops::Range;
 use vms_vehicle::VehicleKind;
 
@@ -127,8 +126,7 @@ impl Renderer {
                 // The glass pass reads the slots again.
                 pass.set_vertex_buffer(1, self.slots.slice(..));
             }
-            if let (Some(ruts), true) = (&self.trail, frame.cover.iter().any(|c| *c != Vec4::ZERO))
-            {
+            if let (Some(ruts), true) = (&self.trail, frame.weather.covered()) {
                 pass.set_pipeline(&self.pipelines.track);
                 pass.set_vertex_buffer(0, ruts.slice(..));
                 pass.set_vertex_buffer(1, ruts.slice((Trail::LEN * 4) as u64..));
@@ -157,7 +155,7 @@ impl Renderer {
                 car.buffers.bind(&mut pass);
                 pass.draw_indexed(car.shell.clone(), 0, 1..2);
             }
-            if frame.weather.y > 0.0 || frame.weather.z > 0.0 {
+            if frame.weather.falling() {
                 pass.set_pipeline(&self.pipelines.fall);
                 pass.draw(0..3, 0..1);
             }

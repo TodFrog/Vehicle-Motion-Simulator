@@ -1,6 +1,6 @@
 //! What the shader reads for every picture, and the numbers that it repeats by hand. The tests
 //! compare both.
-use super::surface::Divide;
+use super::{surface::Divide, weather::Weather};
 use crate::vehicle::Look;
 use glam::{Mat4, Vec3, Vec4};
 use std::ops::Range;
@@ -36,10 +36,7 @@ pub struct Frame {
     pub style: [[f32; 4]; Look::ROWS],
     pub area: Vec4,
     pub road: Vec4,
-    /// Overcast, rain, snowfall, time.
-    pub weather: Vec4,
-    /// Left and right: weights of water, snow and ice.
-    pub cover: [Vec4; 2],
+    pub weather: Weather,
     pub divide: Vec4,
     pub middle: [f32; Divide::LEN],
     pub paint: Vec4,
@@ -54,8 +51,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub const LEN: usize =
-        16 * (3 + MODELS) + 4 * (11 + Look::ROWS) + 4 * (9 + 2 * ACTORS) + Divide::LEN;
+    pub const LEN: usize = 16 * (3 + MODELS)
+        + 4 * (11 + Look::ROWS)
+        + Weather::LEN
+        + 4 * (6 + 2 * ACTORS)
+        + Divide::LEN;
     pub fn floats(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(Self::LEN);
         out.extend(self.view_proj.to_cols_array());
@@ -74,8 +74,8 @@ impl Frame {
         out.extend(self.style.as_flattened());
         out.extend(self.area.to_array());
         out.extend(self.road.to_array());
-        let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));
-        add(&[self.weather, self.cover[0], self.cover[1], self.divide]);
+        out.extend(self.weather.floats());
+        out.extend(self.divide.to_array());
         out.extend(self.middle);
         let mut add = |v: &[Vec4]| v.iter().for_each(|v| out.extend(v.to_array()));
         add(&[self.paint, self.lower, self.upper]);

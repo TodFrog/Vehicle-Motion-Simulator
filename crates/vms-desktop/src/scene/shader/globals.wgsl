@@ -17,8 +17,7 @@ struct Globals {
     style: array<vec4<f32>, 12>,  // S_* below, from body.rs
     area: vec4<f32>,    // uneven road: first x, last x, right edge, left edge
     road: vec4<f32>,    // half width between its sides (0 without one), skirt, lip, 1 with a road map
-    weather: vec4<f32>, // overcast, rain, snowfall, time
-    cover: array<vec4<f32>, 2>,   // left, right: weights of water, snow and ice
+    weather: Weather,
     divide: vec4<f32>,  // first x, step, 0 none / 1 line below / 2 beside the car
     middle: array<vec4<f32>, 64>, // y between the left and right wheels
     paint: vec4<f32>,

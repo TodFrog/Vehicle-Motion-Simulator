@@ -23,6 +23,7 @@ use pose::Pose;
 use uniforms::Frame;
 use vms_runner::full::{Case, Sample};
 use vms_vehicle::{Params, VehicleKind, idx};
+use weather::Weather;
 
 /// Most vehicles drawn besides the simulated one.
 pub const MAX_ACTORS: usize = uniforms::ACTORS;
@@ -55,7 +56,7 @@ pub struct Sensor {
 
 /// Names of the road drawn left and right of the vehicle, by the same rule as the picture.
 pub fn surface_names(case: &Case, time_s: f64) -> [&'static str; 2] {
-    weather::covers(case, time_s).map(weather::name)
+    weather::names(case, time_s)
 }
 
 struct Gpu {
@@ -330,22 +331,9 @@ impl Scene {
     fn moment(&self, case: &Case, sample: &Sample, v: &Pose, aspect: f32) -> Drawn {
         let mut frame = pose::frame(v, &self.camera, aspect);
         frame.road.w = f32::from(u8::from(self.map.is_some()));
-        let covers = weather::covers(case, sample.time_s);
-        // The sky follows the road only when both sides agree; split friction is a test track.
-        let [wet, snow, _] = std::array::from_fn(|k| covers[0][k].min(covers[1][k]));
-        let fall = f32::from(u8::from(self.precipitation));
-        // Reduced so that long runs keep an even motion.
-        let time = sample.time_s.rem_euclid(4096.0) as f32;
-        let covered = covers != [[0.0; 3]; 2];
-        // A dry road does not depend on time, so a standing picture is not drawn again.
-        frame.weather = vec4(
-            (wet + snow).min(1.0),
-            wet * fall,
-            snow * fall,
-            if covered { time } else { 0.0 },
-        );
-        frame.cover = covers.map(|c| Vec3::from(c).extend(0.0));
-        if let (true, Some(d)) = (covers[0] != covers[1], &self.divide) {
+        frame.weather = Weather::new(case, sample.time_s, self.precipitation);
+        let [left, right] = frame.weather.cover;
+        if let (true, Some(d)) = (left != right, &self.divide) {
             frame.divide = vec4(d.start, d.step, if d.exact { 1.0 } else { 2.0 }, 0.0);
             frame.middle = d.y;
         }
@@ -368,7 +356,7 @@ impl Scene {
             .iter()
             .map(|a| (a.kind, other::frame(a, &frame)))
             .collect();
-        let trail = self.trail.as_ref().filter(|_| covered);
+        let trail = self.trail.as_ref().filter(|_| frame.weather.covered());
         Drawn {
             frame,
             trail: trail.map_or([const { 0..0 }; 4], |t| t.parts(sample.time_s)),
