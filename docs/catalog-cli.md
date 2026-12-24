@@ -1,6 +1,6 @@
 # 명령줄에서 차량과 주행 시험 고르기
 
-VMS 0.5.0 | 기본 모델 `full-car-14@1.2.0` | 공기저항 포함 `full-car-14@1.3.0` | [차량 계산식](../crates/vms-vehicle/CATALOG.md) / [입력 파형](../crates/vms-vehicle/WAVES.md)
+VMS 0.6.0 | 기본 모델 `full-car-14@1.2.0` | 공기저항 포함 `full-car-14@1.3.0` | 아이오닉 5 `full-car-14@1.4.0` | [차량 계산식](../crates/vms-vehicle/CATALOG.md) / [입력 파형](../crates/vms-vehicle/WAVES.md)
 
 `vms catalog`로 고를 수 있는 항목을 확인하고, `vms create`로 시험 파일을 만들고, `vms run`으로 실행한다. 데스크톱 앱과 같은 차량 목록, 시나리오와 JSON을 사용한다. 네트워크와 화면은 필요 없다.
 
@@ -26,13 +26,13 @@ VMS 0.5.0 | 기본 모델 `full-car-14@1.2.0` | 공기저항 포함 `full-car-14
 | 옵션 | 값 | 생략하면 |
 |---|---|---|
 | `--scenario` | `catalog`의 `scenarios[].id` | 필수 |
-| `--vehicle` | `sedan`, `suv`, `hatchback`, `sport`, `minivan`, `pickup` | `sedan` |
+| `--vehicle` | `sedan`, `suv`, `hatchback`, `sport`, `minivan`, `pickup`, [`ioniq5`](ioniq5.md) | `sedan` |
 | `--ride` | `soft`, `balanced`, `firm` | 차종 권장값 |
 | `--front-suspension` | `mac_pherson`, `double_wishbone`, `multi_link` | 차종 권장값 |
 | `--rear-suspension` | 위 세 가지와 `torsion_beam`, `leaf_axle` | 차종 권장값 |
 | `--power` | `gasoline`, `diesel`, `electric`, `hybrid` | 차종 권장값 |
 | `--drive` | `front`, `rear`, `all` | 차종 권장값 |
-| `--aero` | `on`, `off` | `off` |
+| `--aero` | `on`, `off` | `off`. `ioniq5`는 `on` |
 | `--cd` | 공기저항 계수 Cᴅ, 0~2 | 차종 권장값 |
 | `--front-area-m2` | 정면 투영 면적 A [m²], 0.1~10 | 차종 권장값 |
 | `--density-kg-m3` | 공기 밀도 ρ [kg/m³], 0.1~2 | 1.225 |
@@ -61,7 +61,7 @@ VMS 0.5.0 | 기본 모델 `full-car-14@1.2.0` | 공기저항 포함 `full-car-14
 무풍 상태에서 차체 종방향 속도 vₓ [m/s]에 따른 힘 Fₓ = −½ρ Cᴅ A vₓ |vₓ| [N]을 차체 무게중심에 적용한다. 위 조건으로 20 m/s에서 전진할 때 Fₓ는 약 −195 N이다. 측풍이나 양력은 계산하지 않는다.
 
 - `catalog --json`의 `vehicles[].aero`에서 각 차종의 수치를, `aero.overrides`에서 허용 범위를 확인한다. 세 수치 중 하나만 바꿀 수도 있다. 시험 파일의 `vehicle.aero`와 저장 응답의 `summary.aero`에는 적용한 세 수치를 모두 기록한다.
-- `--aero`를 생략하거나 `off`를 선택하면 1.2.0 입력을 유지한다. 이때 저항 수치 옵션을 주면 `INVALID_INPUT`으로 거부한다. `--aero on --cd 0`은 1.3.0 형식을 유지하면서 공기저항만 0으로 만드는 비교 조건이다.
+- 여섯 차종에서 `--aero`를 생략하거나 `off`를 선택하면 1.2.0 입력을 유지한다. 이때 저항 수치 옵션을 주면 `INVALID_INPUT`으로 거부한다. `--aero on --cd 0`은 1.3.0 형식을 유지하면서 공기저항만 0으로 만드는 비교 조건이다.
 - JSON을 직접 작성할 때는 [예제](../examples/full/aero.json)처럼 `vehicle.aero`에 `cd`, `front_area_m2`, `density_kg_m3`를 모두 넣는다. `vms schema request --model full-car-14@1.3.0`으로 입력 형식을 확인한다.
 
 ## 파일로 저장했을 때의 응답

@@ -1,6 +1,6 @@
 # 전차량 수치 검증과 CPU, GPU 성능
 
-아래 1~4절은 0.2.0의 기본 차량으로 측정한 기록이다. 현재 0.5.0의 [확장 모델 검증](advanced.md), [확장 모델 1,233조건](benchmarks/advanced-0.5.0.json), [시나리오 50종과 차량 구성 7가지](benchmarks/driving-0.5.0.json), [공기 저항 24조건](benchmarks/aero-0.5.0.json)을 함께 참고한다. 5절은 일반 차량 시험의 장치 선택 규칙이다. [센서, 주변 차량과 제어기를 포함한 실험](lab-cli.md)은 CPU f64에서 실행한다.
+아래 1~4절은 0.2.0의 기본 차량으로 측정한 기록이다. 현재 0.6.0의 [확장 모델 검증](advanced.md), [확장 모델 1,233조건](benchmarks/advanced-0.6.0.json), [시나리오 50종과 차량 구성 7가지](benchmarks/driving-0.6.0.json), [공기 저항 24조건](benchmarks/aero-0.6.0.json)을 함께 참고한다. 5절은 일반 차량 시험의 장치 선택 규칙이다. [센서, 주변 차량과 제어기를 포함한 실험](lab-cli.md)은 CPU f64에서 실행한다.
 
 2026-12-22 | VMS 0.2.0 | Windows x64 | [전차량 수치 원자료](benchmarks/full-car-check.json) / [장치별 측정 원자료](benchmarks/windows-rtx4060.json)
 

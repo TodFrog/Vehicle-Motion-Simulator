@@ -21,7 +21,7 @@
 
 압축량 d = zᵤ − zₛ, 현가장치가 차체에 주는 동적 힘 Fₛ = kₛd + cₛ(vᵤ − vₛ)이다. 정적 하중 F₀ = (mₛ + mᵤ)g = 3,334.261 N이다. 타이어가 도로를 잡아당기지 않도록 F_z = max(0, F₀ + kₜ(zᵣ − zᵤ))로 계산한다. 운동방정식은 mₛaₛ = Fₛ, mᵤaᵤ = F_z − F₀ − Fₛ다.
 
-[엔진의 힘 계산](../crates/vms-engine/src/lib.rs#L177)과 [RK4 단계](../crates/vms-engine/src/lib.rs#L279)는 같은 수식을 사용한다.
+[엔진](../crates/vms-engine/src/lib.rs)의 힘 계산 함수 `evaluate`와 RK4 단계 `step_rk4`는 같은 수식을 사용한다.
 
 ```rust
 let compression = s.wheel_z_m - s.body_z_m;
@@ -34,7 +34,7 @@ let static_load_n = p.static_tire_load_n();
 
 ## 2. 입력과 독립 검증
 
-[노면 수식](../crates/vms-runner/src/simulate.rs#L64)은 속도 v₀ = 30 km/h(8.333… m/s), 초기 거리 5 m, s = v₀t − 5 m에서 0 ≤ s ≤ L일 때 zᵣ = h[1 − cos(2πs/L)]/2를 쓰고 그 밖에서 0을 쓴다. 기본 방지턱은 높이 h = 0.020 m와 길이 L = 1.50 m다. 0.600 s에 진입하고 0.690 s에 정상 20 mm를 지나 0.780 s에 벗어난다. 접촉 손실 시험에서는 h = 0.100 m, L = 0.50 m로 변경한다. 이는 수치적인 접촉 전환 시험이다.
+[노면 수식](../crates/vms-runner/src/simulate.rs)(`z_road`)은 속도 v₀ = 30 km/h(8.333… m/s), 초기 거리 5 m, s = v₀t − 5 m에서 0 ≤ s ≤ L일 때 zᵣ = h[1 − cos(2πs/L)]/2를 쓰고 그 밖에서 0을 쓴다. 기본 방지턱은 높이 h = 0.020 m와 길이 L = 1.50 m다. 0.600 s에 진입하고 0.690 s에 정상 20 mm를 지나 0.780 s에 벗어난다. 접촉 손실 시험에서는 h = 0.100 m, L = 0.50 m로 변경한다. 이는 수치적인 접촉 전환 시험이다.
 
 [독립 검증 코드](../tools/check_dynamics.py)는 같은 물리식을 Python으로 별도 구현하고 SciPy DOP853으로 계산한다. 상대 허용오차 10⁻¹², 절대 허용오차 10⁻¹⁴, 최대 적분 간격 0.25 ms다. 노면 시작과 끝, 접촉 전환에서 구간을 나눴다. 두 구현 모두 2.40 s를 계산한다. 아래 E(y) = maxₖ |y_Rust(k) − y_기준(k)|는 같은 시각에서 가장 큰 절대 차이다.
 

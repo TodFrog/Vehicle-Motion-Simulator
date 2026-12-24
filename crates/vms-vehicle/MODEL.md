@@ -96,7 +96,7 @@ ms v̇z = ΣΔFs      mu z̈w = ΔFz − ΔFs      Iw ω̇ = T − R Fl
 Ẋ = vx cosψ − vy sinψ      Ẏ = vx sinψ + vy cosψ
 ```
 
-롤, 피치에 비례해 바뀌는 관성 항과 φ̇θ̇ 같은 회전 속도의 곱은 작은 각 가정에 따라 뺐다. 토크 반작용 T가 차체에 걸리므로 정상 제동에서 피치 모멘트는 지면 높이에 작용한 힘과 같다. 출력 `body_ax`와 `body_ay`는 v̇x − r vy, v̇y + r vx이고 `body_az`는 v̇z다.
+롤, 피치에 비례해 바뀌는 관성 항과 φ̇θ̇ 같은 회전 속도의 곱은 작은 각 가정에 따라 뺐다. 토크 반작용 T가 차체에 걸리므로 정상 제동에서 피치 모멘트는 지면 높이에 작용한 힘과 같다. 출력 `body_ax_mps2`와 `body_ay_mps2`는 v̇x − r vy, v̇y + r vx이고 `body_az_mps2`는 v̇z다.
 
 ## 적분
 
