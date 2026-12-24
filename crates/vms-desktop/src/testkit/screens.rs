@@ -117,10 +117,10 @@ const SETUPS: [Setup; 13] = [
     Setup {
         name: "driver",
         prepare: |app| {
-            let lab = &mut std::sync::Arc::make_mut(&mut app.work.setup).lab;
-            lab.driver = Some(driver());
-            lab.ecu = Some(Default::default());
-            app.work.lab_changed();
+            app.work.change_lab(|lab| {
+                lab.driver = Some(driver());
+                lab.ecu = Some(Default::default());
+            });
             app.work.equipment.recordings.put_back(driver(), true);
             run(app, Request::Preview);
         },
@@ -163,19 +163,19 @@ const WARNINGS: Setup = Setup {
     session: Some("follow.json"),
     prepare: |app| {
         app.work.draft.duration_us = 300_000;
-        let lab = &mut std::sync::Arc::make_mut(&mut app.work.setup).lab;
-        lab.world.acc = None;
-        for sensor in &mut lab.world.sensors {
-            sensor.delay_us = 400_000;
-        }
-        lab.world.traffic = (0..5)
-            .map(|i| Traffic::leading(&format!("car-{i}"), 20. * f64::from(i) - 3., 60.))
-            .collect();
-        lab.ecu = Some(Ecu {
-            delay_us: 400_000,
-            ..Ecu::default()
+        app.work.change_lab(|lab| {
+            lab.world.acc = None;
+            for sensor in &mut lab.world.sensors {
+                sensor.delay_us = 400_000;
+            }
+            lab.world.traffic = (0..5)
+                .map(|i| Traffic::leading(&format!("car-{i}"), 20. * f64::from(i) - 3., 60.))
+                .collect();
+            lab.ecu = Some(Ecu {
+                delay_us: 400_000,
+                ..Ecu::default()
+            });
         });
-        app.work.lab_changed();
         run(app, Request::Preview);
     },
     ..PLAIN
@@ -288,7 +288,7 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     let prefix = format!("{}/{}x{}", setup.name, size[0], size[1]);
     let mut add = |app: &mut App, name: &str| out.add(format!("{prefix}/{name}"), app.screen());
     for row in &RESULTS {
-        if row.needs == Needs::Map && app.work.setup.lab.map.is_none() {
+        if row.needs == Needs::Map && app.work.setup().lab.map.is_none() {
             continue;
         }
         app.clear();

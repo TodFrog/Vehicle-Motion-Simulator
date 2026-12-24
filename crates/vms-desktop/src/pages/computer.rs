@@ -2,7 +2,6 @@
 use super::Section;
 use crate::{app::Workbench, ui::form::*};
 use eframe::egui::*;
-use std::sync::Arc;
 use vms_lab::experiment::Ecu;
 
 fn aligned(target_us: u32, step: u32) -> u32 {
@@ -16,7 +15,7 @@ impl Workbench {
             return;
         }
         group(ui, "제어 명령을 보내는 방식");
-        let current = self.setup.lab.ecu;
+        let current = self.setup().lab.ecu;
         let mut enabled = current.is_some();
         choice(
             ui,
@@ -95,8 +94,7 @@ impl Workbench {
             "가상 제어기 시험입니다. 실제 AutoBox 연결과 실시간 마감 보장은 지원하지 않습니다.",
         );
         if enabled.then_some(ecu) != current {
-            Arc::make_mut(&mut self.setup).lab.ecu = enabled.then_some(ecu);
-            self.lab_changed();
+            self.change_lab(|lab| lab.ecu = enabled.then_some(ecu));
         }
     }
 }

@@ -132,7 +132,7 @@ fn write(dir: &Path) {
     work.equipment.wheel = crate::wheel::WheelPanel::new(calibration());
 
     setup.vehicle_label = Some("연습용 전기 SUV".into());
-    work.setup = Arc::new(setup.clone());
+    work.replace_setup(Arc::new(setup.clone()));
     work.save_preferences();
     let root = app.dir.path().to_owned();
     let keep = |from: &str, to: &str| {
@@ -144,7 +144,7 @@ fn write(dir: &Path) {
         let name = entry.file_name().into_string().unwrap();
         keep(&format!("user/{name}"), &format!("user/{name}"));
     }
-    work.setup = Arc::default();
+    work.replace_setup(Arc::default());
     work.equipment.suspended = Some(paused.lab);
     work.save_preferences();
     for entry in fs::read_dir(root.join("user")).unwrap().map(|e| e.unwrap()) {
@@ -166,18 +166,17 @@ fn write(dir: &Path) {
     keep("user/wheel", "user/wheel");
 
     // Two short runs with the files of their inputs
-    work.equipment.suspended = None;
-    work.setup = Arc::default();
+    work.replace_setup(Arc::default());
     work.draft.duration_us = 30_000;
-    work::save_input(&work.draft, &work.setup, &dir.join("case.json")).unwrap();
+    work::save_input(&work.draft, work.setup(), &dir.join("case.json")).unwrap();
     app.work.start(&ctx, Request::Persist);
     app.finish();
     let work = &mut app.work;
     for sensor in &mut setup.lab.world.sensors {
         (sensor.period_us, sensor.delay_us) = (10_000, 10_000);
     }
-    work.setup = Arc::new(setup);
-    work::save_input(&work.draft, &work.setup, &dir.join("session.json")).unwrap();
+    work.replace_setup(Arc::new(setup));
+    work::save_input(&work.draft, work.setup(), &dir.join("session.json")).unwrap();
     app.work.start(&ctx, Request::Persist);
     app.finish();
     keep("runs", "runs");
@@ -217,7 +216,7 @@ fn settings_of_earlier_versions_open_and_keep_every_value() {
             assert_eq!(work.selected_preset, Some(3));
             assert_eq!(work.draft.input.speed_kmh, 43.);
             assert_eq!(work.draft.input.controls.front_steer_deg, 1.75);
-            assert_eq!(work.setup.active(), !paused);
+            assert_eq!(work.setup().active(), !paused);
             assert_eq!(work.equipment.suspended.is_some(), paused);
             work.save_preferences();
             let now = json(&user.join("workbench-v3.json"));

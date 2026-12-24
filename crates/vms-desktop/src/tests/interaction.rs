@@ -97,22 +97,18 @@ fn edits_retire_replay_even_if_the_new_map_is_invalid() {
     t.work.start(&t.window.ctx, Request::Load(id.clone()));
     t.finish();
     assert!(t.work.from_history);
-    let lab = &mut std::sync::Arc::make_mut(&mut t.work.setup).lab;
-    lab.map = Some(vms_lab::map::Map::sample());
-    lab.world.sensors = vms_lab::layouts::Layout::HyundaiIoniq5Drive.sensors(&t.work.draft.params);
-    lab.world.sensors[0].range_m = -1.;
-    t.work.lab_changed();
+    let car = t.work.draft.params;
+    t.work.change_lab(|lab| {
+        lab.map = Some(vms_lab::map::Map::sample());
+        lab.world.sensors = vms_lab::layouts::Layout::HyundaiIoniq5Drive.sensors(&car);
+        lab.world.sensors[0].range_m = -1.;
+    });
     t.key(Key::Space);
     assert!(!t.work.from_history && !t.work.has_trace() && !t.work.playing);
     assert!(t.work.pose_pending && t.work.equipment.problem.is_some());
     assert!(t.work.run.experiment.is_none() && t.work.run.run_id.is_none());
     assert!(t.work.root.join(&id).is_dir());
-    std::sync::Arc::make_mut(&mut t.work.setup)
-        .lab
-        .world
-        .sensors[0]
-        .range_m = 100.;
-    t.work.lab_changed();
+    t.work.change_lab(|lab| lab.world.sensors[0].range_m = 100.);
     t.key(Key::F5);
     t.finish();
     assert!(t.work.run.experiment.is_some());
@@ -165,7 +161,7 @@ fn reference_car_keeps_road_and_simulation_conditions() {
     t.work.start(&t.window.ctx, Request::Load(id));
     t.finish();
     assert_eq!(
-        t.work.setup.vehicle_label.as_deref(),
+        t.work.setup().vehicle_label.as_deref(),
         Some("Hyundai IONIQ 5")
     );
     assert_eq!(
@@ -473,13 +469,13 @@ fn movies_and_lab_screens_keep_the_same_trace() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lab/follow.json");
     t.restart(&["VMS-Desktop", "--case", path.to_str().unwrap()]);
-    assert!(t.work.setup.active());
+    assert!(t.work.setup().active());
     assert_eq!(t.work.tab, Tab::Lab);
     assert!(!t.work.has_trace());
     t.key(Key::F5);
     t.finish();
     assert!(t.work.run.experiment.is_some());
-    let before = t.work.setup.clone();
+    let before = t.work.setup().clone();
     let samples = t.work.run.samples.as_ptr();
     for section in [Section::World, Section::Computer, Section::Wheel] {
         t.work.section = section;
@@ -490,7 +486,7 @@ fn movies_and_lab_screens_keep_the_same_trace() {
     assert!(t.work.movie.expanded);
     t.key(Key::Escape);
     assert!(!t.work.movie.expanded);
-    assert_eq!(before, t.work.setup);
+    assert_eq!(&before, t.work.setup());
     assert_eq!(samples, t.work.run.samples.as_ptr());
     assert!(!t.work.busy());
 }

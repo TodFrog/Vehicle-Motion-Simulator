@@ -19,16 +19,15 @@ fn turn_to(app: &mut App, section: Section) {
     app.work.section = section;
     app.settle();
 }
-fn lab(app: &mut App) -> &mut Lab {
-    &mut Arc::make_mut(&mut app.work.setup).lab
-}
 /// With an experiment that is paused for a sweep.
 fn paused() -> (App, Lab) {
     let mut app = app();
-    lab(&mut app).ecu = Some(Ecu {
-        period_us: 20_000,
-        delay_us: 1000,
-        deadline_us: 20_000,
+    app.work.change_lab(|lab| {
+        lab.ecu = Some(Ecu {
+            period_us: 20_000,
+            delay_us: 1000,
+            deadline_us: 20_000,
+        })
     });
     let before = app.work.setup.lab.clone();
     app.work.suspend_lab();
@@ -58,8 +57,7 @@ fn no_map_can_be_made_while_the_experiment_is_paused() {
 #[test]
 fn a_map_beside_a_paused_experiment_can_be_removed() {
     let (mut app, before) = paused();
-    lab(&mut app).map = Some(Map::sample());
-    app.work.lab_changed();
+    app.work.change_lab(|lab| lab.map = Some(Map::sample()));
     let setup = app.work.setup.clone();
     for (section, button) in [
         (Section::World, RESUME),

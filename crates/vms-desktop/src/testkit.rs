@@ -196,7 +196,7 @@ impl App {
 
     /// Puts a job for the present input in place. It ends when its result is sent.
     pub fn hold_job(&mut self, preview: bool) -> mpsc::Sender<Result<work::Output, String>> {
-        let (job, end) = work::Job::held(preview, &self.work.draft, &self.work.setup);
+        let (job, end) = work::Job::held(preview, &self.work.draft, self.work.setup());
         self.work.job = Some(job);
         end
     }

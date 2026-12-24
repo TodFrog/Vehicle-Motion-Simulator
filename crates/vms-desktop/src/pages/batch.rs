@@ -7,7 +7,7 @@ use vms_vehicle::Method;
 
 impl Workbench {
     pub(super) fn search(&mut self, ui: &mut Ui) {
-        if self.setup.active() {
+        if self.setup().active() {
             group(ui, "단일 시험 사용 중");
             message(
                 ui,

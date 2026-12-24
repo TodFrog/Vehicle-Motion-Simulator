@@ -22,7 +22,7 @@ impl Workbench {
         if action(ui, "personal-garage", "내 차량 보관함", !self.busy()) {
             self.open_garage();
         }
-        if self.setup.vehicle_label.is_some() {
+        if self.setup().vehicle_label.is_some() {
             note(
                 ui,
                 "사진은 카드에만 표시합니다. 3D는 선택한 차종의 기본 외형입니다.",
@@ -187,12 +187,8 @@ impl Workbench {
         let response = card_button(ui, "vehicle-card", r, "차량 바꾸기", false);
         let p = ui.painter_at(r);
         let width = (r.width() * 0.56).min(175.);
-        if let Some(id) = self
-            .setup
-            .vehicle_label
-            .as_deref()
-            .and_then(|n| self.garage.photo(ui.ctx(), params, n))
-        {
+        let name = self.setup().vehicle_label.clone();
+        if let Some(id) = name.and_then(|n| self.garage.photo(ui.ctx(), params, &n)) {
             let w = (width - 9.).min(2. * (r.height() - 12.));
             p.image(
                 id,
@@ -244,7 +240,7 @@ impl Workbench {
         if response.on_hover_text(choices()).clicked() {
             self.studio.panel = Some(Panel::Vehicles);
         }
-        if let Some(name) = self.setup.vehicle_label.as_deref().or_else(|| {
+        if let Some(name) = self.setup().vehicle_label.as_deref().or_else(|| {
             let variant = params.design.and_then(|d| d.variant)?;
             Some(Vehicle::reference(variant).name)
         }) {

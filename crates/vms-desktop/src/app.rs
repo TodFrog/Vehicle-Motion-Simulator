@@ -46,7 +46,8 @@ pub struct Workbench {
     pub movie: crate::movie::Movie,
     pub(crate) replay_map: crate::map_editor::Replay,
     pub draft: Case,
-    pub setup: Arc<work::Setup>,
+    /// See `setup()` and `change_lab`.
+    setup: Arc<work::Setup>,
     pub initial: Case,
     pub run: Run,
     pub pinned: Option<Box<Run>>,

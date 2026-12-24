@@ -158,11 +158,11 @@ impl Workbench {
             serde_json::from_slice::<Map>(text).map_err(|e| e.to_string())?
         };
         map.validate()?;
-        let lab = &mut Arc::make_mut(&mut self.setup).lab;
-        lab.map = Some(map);
-        lab.follow_route = None;
+        self.change_lab(|lab| {
+            lab.map = Some(map);
+            lab.follow_route = None;
+        });
         self.map_editor.reset();
-        self.lab_changed();
         Ok(())
     }
 

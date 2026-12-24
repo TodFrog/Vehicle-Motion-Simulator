@@ -1,7 +1,13 @@
 //! Every change of the input as a whole: another test, vehicle, file or experiment. The pages edit
-//! single values of the draft and the setup and then call `edited` or `lab_changed`.
+//! single values of the draft, which the inspector notices by itself. The setup is private to
+//! `app`: outside of it only `change_lab` and the two editors change it.
 use super::*;
-use crate::workspace::messages::{issue, lab_issue};
+use crate::{
+    map_editor,
+    workspace::messages::{issue, lab_issue},
+    world_editor,
+};
+use vms_lab::experiment::Lab;
 use vms_runner::full::scenarios::Scenario;
 use vms_vehicle::{
     Controls, Input, Params, Road,
@@ -138,7 +144,7 @@ impl Workbench {
 
     /// The one way to exchange the whole experiment, for a file, a record or a reset. The page of
     /// resets returns to it later.
-    pub(super) fn replace_setup(&mut self, setup: Arc<work::Setup>) {
+    pub(crate) fn replace_setup(&mut self, setup: Arc<work::Setup>) {
         self.return_recordings();
         self.setup = setup;
         self.equipment.original = Arc::clone(&self.setup);
@@ -218,10 +224,52 @@ impl Workbench {
         }
     }
 
+    pub fn setup(&self) -> &Arc<work::Setup> {
+        &self.setup
+    }
+
+    /// Edits the experiment. The result, the check of the input and the preview follow.
+    pub(crate) fn change_lab<T>(&mut self, change: impl FnOnce(&mut Lab) -> T) -> T {
+        self.change_setup(|setup| change(&mut setup.lab))
+    }
+
+    fn change_setup<T>(&mut self, change: impl FnOnce(&mut work::Setup) -> T) -> T {
+        let out = change(Arc::make_mut(&mut self.setup));
+        self.setup_changed();
+        out
+    }
+
     /// Compare large trajectories once per edit, never per drawing frame.
-    pub fn lab_changed(&mut self) {
+    fn setup_changed(&mut self) {
         self.equipment.dirty = !self.run.matches_setup(&self.setup);
         self.edited();
+    }
+
+    /// The map page. Its editor changes the experiment while it is drawn.
+    pub(crate) fn show_map_editor(&mut self, ui: &mut Ui) -> Option<map_editor::Action> {
+        let lab = &mut Arc::make_mut(&mut self.setup).lab;
+        let action = self
+            .map_editor
+            .show(ui, &mut lab.map, &mut lab.follow_route);
+        if self.map_editor.changed {
+            self.setup_changed();
+        }
+        action
+    }
+
+    /// The page of traffic, ACC and sensors, like `show_map_editor`.
+    pub(crate) fn show_world_editor(&mut self, ui: &mut Ui) -> Option<world_editor::Action> {
+        let panel = &mut self.equipment.world_editor;
+        let action = panel.show(
+            ui,
+            &self.draft,
+            &mut Arc::make_mut(&mut self.setup).lab.world,
+            self.studio.open[Section::World],
+        );
+        if panel.changed {
+            self.setup_changed();
+        }
+        action
     }
 
     pub(super) fn refresh_validation(&mut self) {
@@ -290,15 +338,13 @@ impl Workbench {
         }
         self.studio.panel = None;
         self.draft = next;
-        Arc::make_mut(&mut self.setup).vehicle_label = Some(name);
         self.rebuild();
-        self.lab_changed();
+        self.change_setup(|setup| setup.vehicle_label = Some(name));
     }
 
     fn clear_vehicle_name(&mut self) {
         if self.setup.vehicle_label.is_some() {
-            Arc::make_mut(&mut self.setup).vehicle_label = None;
-            self.lab_changed();
+            self.change_setup(|setup| setup.vehicle_label = None);
         }
     }
 
@@ -314,10 +360,8 @@ impl Workbench {
         if self.equipment.suspended.is_some() {
             self.fail(MAP_BESIDE_PAUSED);
         } else {
-            self.equipment.suspended =
-                Some(std::mem::take(&mut Arc::make_mut(&mut self.setup).lab));
+            self.equipment.suspended = Some(self.change_lab(std::mem::take));
             self.map_editor.reset();
-            self.lab_changed();
             self.note("배치용으로 주행 환경, 차량 컴퓨터와 운전 기록을 잠시 껐습니다.");
         }
     }
@@ -329,9 +373,8 @@ impl Workbench {
         if self.setup.active() {
             self.fail(MAP_BESIDE_PAUSED);
         } else if let Some(lab) = self.equipment.suspended.take() {
-            Arc::make_mut(&mut self.setup).lab = lab;
+            self.change_lab(|present| *present = lab);
             self.map_editor.reset();
-            self.lab_changed();
             self.note("기존 단일 시험 설정을 복원했습니다.");
         }
     }

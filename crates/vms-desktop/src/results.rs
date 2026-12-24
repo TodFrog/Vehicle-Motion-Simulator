@@ -7,6 +7,7 @@ use crate::{
     work::Setup,
 };
 use eframe::egui::*;
+use std::sync::Arc;
 
 mod batch_table;
 mod compare;
@@ -165,7 +166,7 @@ pub fn first_tab(name: &str, setup: &Setup) -> Result<Tab, &'static str> {
 
 impl Workbench {
     pub fn analysis(&mut self, ui: &mut Ui, r: Rect) {
-        let has_map = self.setup.lab.map.is_some();
+        let has_map = self.setup().lab.map.is_some();
         if self.tab == Tab::Map && !has_map {
             self.tab = Tab::Lab;
         }
@@ -274,8 +275,8 @@ impl Workbench {
     fn map_result(&mut self, ui: &mut Ui, r: Rect) {
         let tick = self.tick();
         let recorded = self.run.experiment.as_ref();
-        let lab = recorded.map_or(&self.setup.lab, |e| &e.setup.lab);
-        if let Some(at) = self.replay_map.show(ui, r, &self.run, lab, tick) {
+        let setup = Arc::clone(recorded.map_or(self.setup(), |e| &e.setup));
+        if let Some(at) = self.replay_map.show(ui, r, &self.run, &setup.lab, tick) {
             self.playing = false;
             self.time = self.run.samples[at].time_s;
         }

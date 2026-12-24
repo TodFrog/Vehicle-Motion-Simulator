@@ -115,15 +115,15 @@ fn cancellation_and_invalid_edits_keep_last_trace() {
 #[test]
 fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     let mut t = preview();
-    let lab = &mut std::sync::Arc::make_mut(&mut t.work.setup).lab;
-    lab.driver = Some(driver());
-    lab.ecu = Some(Default::default());
-    let original = lab.clone();
-    t.work.lab_changed();
+    t.work.change_lab(|lab| {
+        lab.driver = Some(driver());
+        lab.ecu = Some(Default::default());
+    });
+    let original = t.work.setup().lab.clone();
     assert!(
         t.work
             .equipment
-            .snapshot(&t.work.setup, [false; 3])
+            .snapshot(t.work.setup(), [false; 3])
             .setup
             .lab
             .driver
@@ -133,7 +133,7 @@ fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     let saved = t
         .work
         .equipment
-        .snapshot(&t.work.setup, [false; 3])
+        .snapshot(t.work.setup(), [false; 3])
         .suspended
         .unwrap();
     assert!(saved.driver.is_none() && saved.ecu.is_some());
@@ -149,6 +149,6 @@ fn opening_a_batch_row_and_restoring_it_preserves_paused_equipment() {
     t.work.restore_search(&t.window.ctx);
     t.finish();
     t.work.resume_lab();
-    assert_eq!(t.work.setup.lab, original);
+    assert_eq!(t.work.setup().lab, original);
     assert!(t.work.selected_preset.is_some());
 }

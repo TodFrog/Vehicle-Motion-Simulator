@@ -48,7 +48,7 @@ impl Workbench {
         // Without a result the start of the present setup is shown. The result of a test without an
         // experiment has no surroundings.
         let visible = trace.is_some() || !self.has_trace();
-        let world = &trace.map_or(&self.setup, |t| &t.setup).lab.world;
+        let world = &trace.map_or(self.setup(), |t| &t.setup).lab.world;
         let mut actors = Vec::new();
         if visible && self.movie.show_traffic {
             let frame = trace.map(|t| &t.frames[self.tick()]);
@@ -72,7 +72,6 @@ impl Workbench {
 mod tests {
     use super::*;
     use crate::{testkit::App, work::Request};
-    use std::sync::Arc;
     use vms_lab::world::{Example, Traffic};
 
     #[test]
@@ -83,8 +82,7 @@ mod tests {
         world.traffic = (0..6)
             .map(|i| Traffic::leading(&format!("car-{i}"), 20. * f64::from(i + 1), 60.))
             .collect();
-        Arc::make_mut(&mut app.work.setup).lab.world = world.clone();
-        app.work.lab_changed();
+        app.work.change_lab(|lab| lab.world = world.clone());
         app.pass_edit_delay();
         let x = |app: &App| -> Vec<f64> {
             let (actors, _) = app.work.surroundings();

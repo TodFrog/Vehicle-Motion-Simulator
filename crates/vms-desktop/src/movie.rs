@@ -188,7 +188,7 @@ impl Workbench {
         let world = if self.has_trace() {
             self.run.experiment.as_ref().map(|e| &e.setup.lab.world)
         } else {
-            Some(&self.setup.lab.world)
+            Some(&self.setup().lab.world)
         };
         let has_sensor = world.is_some_and(|w| !w.sensors.is_empty());
         let has_traffic = world.is_some_and(|w| !w.traffic.is_empty());

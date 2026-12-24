@@ -99,7 +99,7 @@ fn new_files_and_history_return_the_previous_driver_and_protect_unsaved_recordin
     t.work.equipment.recordings.put_back(driver(), true);
     let mut changed = driver();
     changed.steer_scale_deg = 30.;
-    std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
+    t.work.change_lab(|lab| lab.driver = Some(changed.clone()));
     t.work.suspend_lab();
     t.work.start(&t.window.ctx, Request::Load(id));
     t.finish();
@@ -109,7 +109,7 @@ fn new_files_and_history_return_the_previous_driver_and_protect_unsaved_recordin
     );
     assert!(t.work.equipment.suspended.is_none());
     changed.max_brake_nm = 765.;
-    std::sync::Arc::make_mut(&mut t.work.setup).lab.driver = Some(changed.clone());
+    t.work.change_lab(|lab| lab.driver = Some(changed.clone()));
     t.work
         .apply_input(&t.window.ctx, preset(0), None, Default::default());
     t.finish();

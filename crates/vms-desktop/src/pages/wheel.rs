@@ -2,7 +2,6 @@
 use super::Section;
 use crate::{app::Workbench, results::Tab, ui::form::*, work::dialogs};
 use eframe::egui::*;
-use std::sync::Arc;
 use vms_lab::{experiment::Driver, session};
 
 fn recording_limit(driver: &Driver, step: u32) -> u32 {
@@ -27,7 +26,7 @@ impl Workbench {
             ui,
             "핸들과 페달을 보정한 뒤 운전을 기록하세요. 기록한 입력으로 같은 시험을 반복할 수 있습니다.",
         );
-        if self.setup.lab.driver.is_some() {
+        if self.setup().lab.driver.is_some() {
             self.driver_controls(ui);
         }
         let equipment = &mut self.equipment;
@@ -72,9 +71,10 @@ impl Workbench {
 
     fn driver_controls(&mut self, ui: &mut Ui) {
         group(ui, "시험에 적용 중인 운전 기록");
-        let d = self.setup.lab.driver.as_ref().unwrap();
+        let d = self.setup().lab.driver.as_ref().unwrap();
         let end = recording_limit(d, self.draft.step_us);
         let duration = d.samples.last().map_or(0., |s| s.time_s);
+        let old = (d.steer_scale_deg, d.max_brake_nm, d.rear_brake_ratio);
         pair(ui, "기록 길이", &format!("{duration:.3} s"));
         message(
             ui,
@@ -92,17 +92,19 @@ impl Workbench {
             self.draft.duration_us = end;
         }
         if self.studio.open[Section::Wheel] {
-            let d = Arc::make_mut(&mut self.setup).lab.driver.as_mut().unwrap();
-            let before = (d.steer_scale_deg, d.max_brake_nm, d.rear_brake_ratio);
-            field(ui, "최대 앞바퀴 각", &mut d.steer_scale_deg, 0.2, "°", 2);
-            field(ui, "최대 제동", &mut d.max_brake_nm, 10., "N m", 0);
-            field(ui, "뒤/앞 제동비", &mut d.rear_brake_ratio, 0.01, "", 2);
+            let (mut steer, mut brake, mut ratio) = old;
+            field(ui, "최대 앞바퀴 각", &mut steer, 0.2, "°", 2);
+            field(ui, "최대 제동", &mut brake, 10., "N m", 0);
+            field(ui, "뒤/앞 제동비", &mut ratio, 0.01, "", 2);
             note(
                 ui,
                 "바퀴당 제동 토크입니다. 세부 배율은 시험 JSON에 저장합니다.",
             );
-            if before != (d.steer_scale_deg, d.max_brake_nm, d.rear_brake_ratio) {
-                self.lab_changed();
+            if old != (steer, brake, ratio) {
+                self.change_lab(|lab| {
+                    let d = lab.driver.as_mut().expect("shown above");
+                    (d.steer_scale_deg, d.max_brake_nm, d.rear_brake_ratio) = (steer, brake, ratio);
+                });
             }
         }
         if action(
@@ -111,16 +113,15 @@ impl Workbench {
             "적용한 입력을 새 CSV로 저장",
             self.load_files,
         ) && let Some(path) = dialogs::save_driver()
-            && let Some(d) = &self.setup.lab.driver
+            && let Some(d) = &self.setup().lab.driver
         {
             let result = session::write_driver(&path, d);
             self.report_export(result);
         }
         if action(ui, "clear-driver", "운전 기록 적용 해제", true) {
-            if let Some(d) = Arc::make_mut(&mut self.setup).lab.driver.take() {
+            if let Some(d) = self.change_lab(|lab| lab.driver.take()) {
                 self.equipment.recordings.put_back(d, true);
             }
-            self.lab_changed();
             self.note("적용을 해제했습니다. 목록에서 다시 적용할 수 있습니다.");
         }
     }
@@ -128,14 +129,14 @@ impl Workbench {
     fn record_controls(&mut self, ui: &mut Ui, d: &Driver) {
         let end = recording_limit(d, self.draft.step_us);
         let valid =
-            self.draft.params.design.is_some() && self.setup.lab.world.acc.is_none() && end > 0;
+            self.draft.params.design.is_some() && self.setup().lab.world.acc.is_none() && end > 0;
         let limit = end.min(self.draft.duration_us);
-        let applied = self.setup.lab.driver.as_ref() == Some(d);
+        let applied = self.setup().lab.driver.as_ref() == Some(d);
         if applied {
             message(ui, "이 기록을 시험에 적용했습니다.");
         } else if end == 0 {
             message(ui, "계산 간격보다 긴 기록이 필요합니다.");
-        } else if self.setup.lab.world.acc.is_some() {
+        } else if self.setup().lab.world.acc.is_some() {
             message(ui, "주행 환경에서 ACC를 끈 뒤에 적용할 수 있습니다.");
         } else if self.draft.params.design.is_none() {
             message(ui, "차량 그림을 눌러 동력원이 있는 차종을 고르세요.");
@@ -156,11 +157,9 @@ impl Workbench {
             )
         {
             self.draft.duration_us = limit;
-            let old = Arc::make_mut(&mut self.setup).lab.driver.replace(d.clone());
-            if let Some(old) = old {
+            if let Some(old) = self.change_lab(|lab| lab.driver.replace(d.clone())) {
                 self.equipment.recordings.put_back(old, false);
             }
-            self.lab_changed();
             self.tab = Tab::Lab;
         }
         if action(ui, "export-driver", "새 CSV로 내보내기", self.load_files)

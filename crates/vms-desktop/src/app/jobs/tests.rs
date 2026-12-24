@@ -6,10 +6,7 @@ use crate::{
     work::{Output, Run},
 };
 use eframe::egui::Key;
-use std::{
-    sync::{Arc, mpsc::Sender},
-    time::Duration,
-};
+use std::{sync::mpsc::Sender, time::Duration};
 use vms_lab::map::Map;
 use vms_vehicle::Method;
 
@@ -87,8 +84,7 @@ fn a_finished_preview_keeps_what_was_changed_meanwhile() {
 
     let old = app.work.run.clone();
     let sender = app.hold_job(true);
-    Arc::make_mut(&mut app.work.setup).lab.map = Some(Map::sample());
-    app.work.lab_changed();
+    app.work.change_lab(|lab| lab.map = Some(Map::sample()));
     end(&mut app, sender, old);
     assert_eq!(app.work.setup.lab.map, Some(Map::sample()));
     assert!(app.work.calculated());
