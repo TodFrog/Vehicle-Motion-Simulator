@@ -134,6 +134,39 @@
     },
     {
       "case": {
+        "case_hash": "d30f0ada190f23b9192cb07b446fbbbb6a6567ff422eaf22389a36d2804a404d",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 3000000,
+        "scenario": "bump-both",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 9.272549093032794e-7,
+        "final_tire_deformation_m": 8.133357728360834e-10,
+        "final_yaw_rate_radps": 4.510653189935404e-13,
+        "max_compression_m": 2.8362852899643798e-9,
+        "max_scaled_error": 0.00009272549093032794,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 7.145493752247489e-7,
+        "peak_heave_m": 3.7720939045915447e-10,
+        "peak_pitch_rad": 1.9435580905086125e-9,
+        "peak_roll_rad": 1.7644710345599002e-11
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "22dca19222fa58735af65c64457acc471a707fbee5b3f2274dcb6397a9c1c38d",
         "design": {
           "driven": "front",
@@ -360,6 +393,39 @@
         "peak_heave_m": 1.031882418921215e-9,
         "peak_pitch_rad": 1.2169598141709148e-9,
         "peak_roll_rad": 2.6787903111002986e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "a5e0474bf5b4ea465490f2ea9b48288bafe9a97e9e27134bc51ca0e7a8c73707",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 3000000,
+        "scenario": "bump-left",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.8480939503386681e-6,
+        "final_tire_deformation_m": 6.0844641155109475e-9,
+        "final_yaw_rate_radps": 4.0446858238518555e-9,
+        "max_compression_m": 1.7144707799288117e-8,
+        "max_scaled_error": 0.0005697861055418493,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 1.0591322503472611e-6,
+        "peak_heave_m": 1.3752926679433397e-9,
+        "peak_pitch_rad": 2.562588926648124e-9,
+        "peak_roll_rad": 4.797639502687745e-9
       },
       "prefix": false
     },
@@ -596,6 +662,39 @@
     },
     {
       "case": {
+        "case_hash": "50433e25ea49c998bc693d7bb58698ebf85d843a53d244bdac485e48fa6c6e44",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 3000000,
+        "scenario": "bump-right",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.853400485457084e-6,
+        "final_tire_deformation_m": 7.1700524193862424e-9,
+        "final_yaw_rate_radps": 2.8068635581422087e-9,
+        "max_compression_m": 2.832057869467386e-8,
+        "max_scaled_error": 0.0006661218754973716,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 1.2975508290047344e-6,
+        "peak_heave_m": 1.3752926679433397e-9,
+        "peak_pitch_rad": 3.0282502130885014e-9,
+        "peak_roll_rad": 3.8663169280722665e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "e43cc14630622ed9a133768de3a2ceeb496dae4add44ff31480291f68413614f",
         "design": {
           "driven": "front",
@@ -822,6 +921,39 @@
         "peak_heave_m": 7.476299500818427e-10,
         "peak_pitch_rad": 1.0042114433842647e-9,
         "peak_roll_rad": 1.4538223038623732e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "fffa388fb0ff895ce9f4e7b7b5e1132af211eaf908786a55b0498d99f636096f",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 4000000,
+        "scenario": "steer-four-wheel",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 9.87880937371191e-6,
+        "final_tire_deformation_m": 1.5378575445208764e-8,
+        "final_yaw_rate_radps": 9.162482744740075e-9,
+        "max_compression_m": 7.213726612581572e-10,
+        "max_scaled_error": 0.0009878809373711909,
+        "min_fz_n": 0.00021619522931359825,
+        "peak_az_mps2": 1.0895312600039952e-8,
+        "peak_heave_m": 1.163428343031389e-9,
+        "peak_pitch_rad": 1.5517766741718342e-9,
+        "peak_roll_rad": 1.8621670715840422e-9
       },
       "prefix": false
     },
@@ -1058,6 +1190,39 @@
     },
     {
       "case": {
+        "case_hash": "7231974a683b9680416488d61e1e61ce9d35363fb6a8213115efaa6e89eb801f",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 4000000,
+        "scenario": "brake-straight",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 6.0292328856930944e-6,
+        "final_tire_deformation_m": 1.196001345703246e-9,
+        "final_yaw_rate_radps": 4.177358459145353e-11,
+        "max_compression_m": 1.1774734555436428e-9,
+        "max_scaled_error": 0.0006029232885693094,
+        "min_fz_n": 0.00036977482977818,
+        "peak_az_mps2": 7.405903537649472e-8,
+        "peak_heave_m": 8.12372558979535e-10,
+        "peak_pitch_rad": 1.6729550418592698e-9,
+        "peak_roll_rad": 3.3218830464143423e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "93c1c040136e9ee770a43c005ef493e3fdba3154a264810cfc9a7723cce66b02",
         "design": {
           "driven": "front",
@@ -1284,6 +1449,39 @@
         "peak_heave_m": 1.0896861146636352e-9,
         "peak_pitch_rad": 5.577028565416191e-9,
         "peak_roll_rad": 4.09983071797404e-12
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "9fcfde30628460c38a3c167f6af3488bc6cb27c7ce092814095b75c91c8b6978",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "cruise-flat",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000021986621447924393,
+        "final_tire_deformation_m": 1.965502001853212e-8,
+        "final_yaw_rate_radps": 2.801436816898817e-12,
+        "max_compression_m": 4.6654785948463135e-9,
+        "max_scaled_error": 0.0021986621447924394,
+        "min_fz_n": 0.0005986298056086525,
+        "peak_az_mps2": 4.0063695411337794e-8,
+        "peak_heave_m": 9.238156191632499e-10,
+        "peak_pitch_rad": 3.49144640220231e-9,
+        "peak_roll_rad": 4.071010889505899e-12
       },
       "prefix": false
     },
@@ -1520,6 +1718,39 @@
     },
     {
       "case": {
+        "case_hash": "76db1ad493e9bcbbc4e0b05c0fb537878dae5bd802a6fa3149847a9da6833840",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 3000000,
+        "scenario": "pothole-left",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.4751144010393274e-6,
+        "final_tire_deformation_m": 9.457660331459042e-9,
+        "final_yaw_rate_radps": 1.539790983547373e-8,
+        "max_compression_m": 1.6725179234622356e-8,
+        "max_scaled_error": 0.0008855313450141311,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 5.295772127489329e-7,
+        "peak_heave_m": 7.490270070853455e-9,
+        "peak_pitch_rad": 7.659396073986247e-9,
+        "peak_roll_rad": 1.1111106219124922e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "251057fcb7c19884ceb8ee47d71b7943b2f689412ddf8707143868b7984e914f",
         "design": {
           "driven": "front",
@@ -1746,6 +1977,39 @@
         "peak_heave_m": 5.92125626308615e-9,
         "peak_pitch_rad": 1.3377505863471084e-8,
         "peak_roll_rad": 8.61868976187452e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "376c3c8dafde4a2e13cadb80e470728bc460dec009ade600bb0bd90df4fbf183",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 4000000,
+        "scenario": "step-up",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 5.915975869579663e-7,
+        "final_tire_deformation_m": 5.74014649286597e-9,
+        "final_yaw_rate_radps": 2.9810826029930126e-10,
+        "max_compression_m": 1.3479092647594726e-8,
+        "max_scaled_error": 0.0005375407217900727,
+        "min_fz_n": 0.005008413518226007,
+        "peak_az_mps2": 2.3550004568662075e-6,
+        "peak_heave_m": 1.0714870248007546e-8,
+        "peak_pitch_rad": 2.441646187317792e-9,
+        "peak_roll_rad": 2.651807662346073e-9
       },
       "prefix": false
     },
@@ -1982,6 +2246,39 @@
     },
     {
       "case": {
+        "case_hash": "0b04fe996d35de4fcee50d81ee20bba1333d605e855b2243289d432b6eaf4641",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "speed-hump",
+        "seed": 42,
+        "speed_kmh": 25.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 3.6792706268334063e-6,
+        "final_tire_deformation_m": 1.8351544873031027e-9,
+        "final_yaw_rate_radps": 6.773768611995079e-12,
+        "max_compression_m": 2.5091592609216562e-8,
+        "max_scaled_error": 0.000456347953323253,
+        "min_fz_n": 0.004382758029350953,
+        "peak_az_mps2": 1.1813015587947007e-6,
+        "peak_heave_m": 4.473794390502661e-9,
+        "peak_pitch_rad": 1.3995665237853672e-8,
+        "peak_roll_rad": 1.4930104375032727e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "f32bfbd621ad690384173107be251bc80ba41fe207cfcae492ecf35151c7fc22",
         "design": {
           "driven": "front",
@@ -2208,6 +2505,39 @@
         "peak_heave_m": 1.4914768847046345e-9,
         "peak_pitch_rad": 1.7796335672476404e-9,
         "peak_roll_rad": 1.5292755506379763e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "9a7b8bc55f0f7575f610e483b333ab7159758f0cbbab2561686ab6daeee90294",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "bump-series",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.4892875245632474e-6,
+        "final_tire_deformation_m": 8.333319098224315e-9,
+        "final_yaw_rate_radps": 1.843936461853879e-12,
+        "max_compression_m": 1.532171933771309e-8,
+        "max_scaled_error": 0.0017386289551562365,
+        "min_fz_n": 0.013093460644086008,
+        "peak_az_mps2": 4.238178052951014e-7,
+        "peak_heave_m": 1.607024788415068e-9,
+        "peak_pitch_rad": 2.209930204111199e-9,
+        "peak_roll_rad": 8.328854966821453e-11
       },
       "prefix": false
     },
@@ -2444,6 +2774,39 @@
     },
     {
       "case": {
+        "case_hash": "3e5ed07156586ab724a75e081cc344cbfc844eb126f47ca5f8cf9ea4e2383a68",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "washboard",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000012340960890131318,
+        "final_tire_deformation_m": 3.1148371052586166e-9,
+        "final_yaw_rate_radps": 4.769792200098877e-12,
+        "max_compression_m": 5.771936539833433e-10,
+        "max_scaled_error": 0.012084116294294572,
+        "min_fz_n": 0.001761715156135324,
+        "peak_az_mps2": 1.3969017427228891e-6,
+        "peak_heave_m": 9.770139645232101e-11,
+        "peak_pitch_rad": 1.3294818035098493e-9,
+        "peak_roll_rad": 1.013209960376571e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "4c3776aab0c8c24d864387ac55fdecde91eb15894fbe9ed235b50869bb7e8d89",
         "design": {
           "driven": "front",
@@ -2675,6 +3038,39 @@
     },
     {
       "case": {
+        "case_hash": "207f513da36982cb582a63773d0d14457f3ed1516d779aca6e292be6edd86397",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 8000000,
+        "scenario": "wave-long",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.121211805279347e-6,
+        "final_tire_deformation_m": 4.170941370063019e-9,
+        "final_yaw_rate_radps": 1.6060493379654872e-8,
+        "max_compression_m": 3.3892458888018506e-8,
+        "max_scaled_error": 0.0016299986532963193,
+        "min_fz_n": 0.00044476039920482435,
+        "peak_az_mps2": 2.6753731336981446e-6,
+        "peak_heave_m": 1.3470054960329492e-8,
+        "peak_pitch_rad": 1.1059425347736962e-8,
+        "peak_roll_rad": 5.9470742996836634e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "49e4d31956b784df9c7ed1476fa1dfda704be0afedacdbe252c1f5b50bbe3434",
         "design": {
           "driven": "front",
@@ -2901,6 +3297,39 @@
         "peak_heave_m": 2.406911290501329e-9,
         "peak_pitch_rad": 1.2534572124819551e-9,
         "peak_roll_rad": 9.555779025699485e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "c943de56e997c9213d108a69bfc69173cbd1f0315fd5bc34e269a181d5effffc",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 8000000,
+        "scenario": "wave-roll",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.5185455367400056e-6,
+        "final_tire_deformation_m": 6.4188972839253344e-9,
+        "final_yaw_rate_radps": 1.9277142192415664e-8,
+        "max_compression_m": 3.320804048412285e-11,
+        "max_scaled_error": 0.0008327369082966019,
+        "min_fz_n": 0.0018402164482722583,
+        "peak_az_mps2": 9.525045363556472e-8,
+        "peak_heave_m": 9.722621251932045e-10,
+        "peak_pitch_rad": 1.9562071611016474e-9,
+        "peak_roll_rad": 5.493183737048657e-8
       },
       "prefix": false
     },
@@ -3170,6 +3599,39 @@
     },
     {
       "case": {
+        "case_hash": "df38b28017a00291e8727968cdfd5d3ac894aebc49bff8b8ec2db84568103d22",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 7000000,
+        "scenario": "wave-pitch",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 3.587725553271515e-8,
+        "final_tire_deformation_m": 3.73253210652659e-9,
+        "final_yaw_rate_radps": 5.845177120100686e-11,
+        "max_compression_m": 1.2535792428408632e-8,
+        "max_scaled_error": 0.00034015396903595824,
+        "min_fz_n": 0.0007053891335999651,
+        "peak_az_mps2": 3.451112221553032e-7,
+        "peak_heave_m": 5.990752904166952e-9,
+        "peak_pitch_rad": 7.717477344681978e-9,
+        "peak_roll_rad": 1.6989829543234691e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "0c5937dd77a289cb49d33c9a4a8b9b47df37a45f8df0aa9061a2e572cdbf4142",
         "design": {
           "driven": "front",
@@ -3363,6 +3825,39 @@
         "peak_heave_m": 3.869490552629862e-9,
         "peak_pitch_rad": 2.4212981350815732e-9,
         "peak_roll_rad": 2.2936272880969e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "e83c024e82ddb1fbaec205068bf47b45daeecca957740da5bf2bf345e1dbcc32",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 9000000,
+        "scenario": "road-sweep",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000024245561723439226,
+        "final_tire_deformation_m": 2.6375734962108023e-8,
+        "final_yaw_rate_radps": 6.740057123533205e-11,
+        "max_compression_m": 2.3989723253042827e-8,
+        "max_scaled_error": 0.004188279712152813,
+        "min_fz_n": 0.04463385484768878,
+        "peak_az_mps2": 0.000021582388745056136,
+        "peak_heave_m": 2.7644884124065905e-8,
+        "peak_pitch_rad": 3.395630435686081e-9,
+        "peak_roll_rad": 2.2550507239316175e-8
       },
       "prefix": false
     },
@@ -3599,6 +4094,39 @@
     },
     {
       "case": {
+        "case_hash": "0a06b8172bae5c618411e72147b57870c16065c2c8cbb6ee57aff79a86a0bb7c",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 8000000,
+        "scenario": "rough-paved",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000016880185704180384,
+        "final_tire_deformation_m": 1.1800598184437492e-8,
+        "final_yaw_rate_radps": 4.8216573793509465e-9,
+        "max_compression_m": 2.669427779516953e-9,
+        "max_scaled_error": 0.0016880185704180384,
+        "min_fz_n": 0.00888010256949201,
+        "peak_az_mps2": 2.8701074119563685e-6,
+        "peak_heave_m": 2.66347403264644e-8,
+        "peak_pitch_rad": 4.795938967142033e-9,
+        "peak_roll_rad": 4.094963783861372e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "d8d47d9f1a0ffcc8ad3fe873c02914562a4a7fd91c0b06a5b7b8433ba660850e",
         "design": {
           "driven": "front",
@@ -3825,6 +4353,39 @@
         "peak_heave_m": 2.127705665128099e-8,
         "peak_pitch_rad": 2.42614758144688e-10,
         "peak_roll_rad": 4.501602916817671e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "4e4a8a4f475562a49448bc2e08867f2744f1f2dfff3765eeaf551bb1ff0ddca2",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 8000000,
+        "scenario": "rough-broken",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000017024753809673985,
+        "final_tire_deformation_m": 2.4111170606518767e-8,
+        "final_yaw_rate_radps": 1.0490632776534448e-9,
+        "max_compression_m": 2.2976454142065172e-9,
+        "max_scaled_error": 0.014211212108102746,
+        "min_fz_n": 0.01816379810361468,
+        "peak_az_mps2": 0.000015489478120578326,
+        "peak_heave_m": 3.123232941021348e-8,
+        "peak_pitch_rad": 3.304914716895091e-9,
+        "peak_roll_rad": 8.439821133632286e-10
       },
       "prefix": false
     },
@@ -4094,6 +4655,39 @@
     },
     {
       "case": {
+        "case_hash": "bb70b649fbe465f0b5291a1420d89d632d2bb80d238c91d8338e937983c1f84a",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 4000000,
+        "scenario": "bump-oblique",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 2.81248832423248e-6,
+        "final_tire_deformation_m": 7.945783126811967e-9,
+        "final_yaw_rate_radps": 1.1553307181191305e-9,
+        "max_compression_m": 1.4473752273092e-8,
+        "max_scaled_error": 0.0007381820378928144,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 9.326514565088928e-7,
+        "peak_heave_m": 6.699079028484045e-9,
+        "peak_pitch_rad": 2.4417822191286076e-9,
+        "peak_roll_rad": 1.29580489220682e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "ae95b388b96d1ee0ba3127fd39d8d5614819601391b5feb3f58bb3806c987b7a",
         "design": {
           "driven": "front",
@@ -4287,6 +4881,39 @@
         "peak_heave_m": 4.701292611502053e-10,
         "peak_pitch_rad": 5.972511936294493e-9,
         "peak_roll_rad": 1.9929857764111603e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "8e8e69fbc99b03af72a3874c2d589f1e308c7d9e62dbd685501412d48b770c32",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "bridge-joints",
+        "seed": 42,
+        "speed_kmh": 100.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000026360036370567038,
+        "final_tire_deformation_m": 3.916898869404115e-9,
+        "final_yaw_rate_radps": 3.7311956302410465e-10,
+        "max_compression_m": 1.2679814247185117e-8,
+        "max_scaled_error": 0.002636003637056704,
+        "min_fz_n": 0.0012637602303584572,
+        "peak_az_mps2": 3.27426155077859e-7,
+        "peak_heave_m": 3.589775488584829e-10,
+        "peak_pitch_rad": 1.0560500398638928e-8,
+        "peak_roll_rad": 8.844903476301624e-9
       },
       "prefix": false
     },
@@ -4523,6 +5150,39 @@
     },
     {
       "case": {
+        "case_hash": "84807b5c42d8bec42673d629777baafbe7278ad0f142d34c1da561c275734131",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "launch",
+        "seed": 42,
+        "speed_kmh": 0.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 7.27190813253941e-6,
+        "final_tire_deformation_m": 2.0120091998726553e-9,
+        "final_yaw_rate_radps": 3.856424624082422e-10,
+        "max_compression_m": 3.1768060577974655e-10,
+        "max_scaled_error": 0.000727190813253941,
+        "min_fz_n": 0.0003985249122706591,
+        "peak_az_mps2": 4.43832715579795e-8,
+        "peak_heave_m": 3.671493998581854e-10,
+        "peak_pitch_rad": 1.8584100439089646e-9,
+        "peak_roll_rad": 5.156446380993884e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "1e730d9afdf0ae30d07c7ce31a8c4eed572d45e51b05c0e6e49bf48c32344bfb",
         "design": {
           "driven": "front",
@@ -4749,6 +5409,39 @@
         "peak_heave_m": 2.6536754998279788e-11,
         "peak_pitch_rad": 4.653103805041248e-9,
         "peak_roll_rad": 7.375818711352622e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "c4320cb6acc2581be0734c52a1c474ec26b04174ac80315b3e37faa61526e6f5",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 8000000,
+        "scenario": "accel-full",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000010254021038744372,
+        "final_tire_deformation_m": 2.6737034284978704e-8,
+        "final_yaw_rate_radps": 5.487440363216578e-12,
+        "max_compression_m": 2.6474924821884294e-9,
+        "max_scaled_error": 0.002363036659235515,
+        "min_fz_n": 0.0004478800633478386,
+        "peak_az_mps2": 4.888276824988047e-8,
+        "peak_heave_m": 1.3449802903353625e-10,
+        "peak_pitch_rad": 1.9385271651795044e-9,
+        "peak_roll_rad": 2.988570058093387e-9
       },
       "prefix": false
     },
@@ -4985,6 +5678,39 @@
     },
     {
       "case": {
+        "case_hash": "c93a840aed475bd6ae19f899402da01441625162ba7b941286cd3a68c0b0b8cf",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "pedal-tip",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 6.511107288191301e-6,
+        "final_tire_deformation_m": 9.269657863834272e-9,
+        "final_yaw_rate_radps": 7.043390664544097e-14,
+        "max_compression_m": 5.519634124762085e-10,
+        "max_scaled_error": 0.0008629671142920148,
+        "min_fz_n": 0.0003679848496176419,
+        "peak_az_mps2": 3.086418554065773e-8,
+        "peak_heave_m": 3.1877367954492863e-10,
+        "peak_pitch_rad": 3.6489812647172437e-10,
+        "peak_roll_rad": 1.3889132899347345e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "69506aad8e82f119bf6a900b4747c3dd945d983bcbbc2f459c69dcb4fbe5f202",
         "design": {
           "driven": "front",
@@ -5211,6 +5937,39 @@
         "peak_heave_m": 2.6948590928221883e-11,
         "peak_pitch_rad": 5.806185976453548e-9,
         "peak_roll_rad": 3.68092972768963e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "d81a2ba23c15c837c3d8c036b51dea6046e8a3cb7b75c8605c6c152c42b42206",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "brake-hard",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 9.298062892342474e-6,
+        "final_tire_deformation_m": 3.450925821389675e-11,
+        "final_yaw_rate_radps": 1.407841898615203e-11,
+        "max_compression_m": 4.845804646436136e-9,
+        "max_scaled_error": 0.0009298062892342474,
+        "min_fz_n": 0.00014803984868194675,
+        "peak_az_mps2": 2.5950168403010565e-7,
+        "peak_heave_m": 6.858808602669408e-9,
+        "peak_pitch_rad": 1.1385164755406407e-9,
+        "peak_roll_rad": 4.78371342538253e-10
       },
       "prefix": false
     },
@@ -5447,6 +6206,39 @@
     },
     {
       "case": {
+        "case_hash": "29f4996a2b2660bc946669e57b10c9d2d538def454b2cb0edc08feca7fd1936d",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "brake-release",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000012383553660845894,
+        "final_tire_deformation_m": 4.799870036641899e-9,
+        "final_yaw_rate_radps": 2.09018978340747e-12,
+        "max_compression_m": 9.81814546330284e-10,
+        "max_scaled_error": 0.0012383553660845893,
+        "min_fz_n": 0.0003546365578586119,
+        "peak_az_mps2": 2.8822013423135395e-7,
+        "peak_heave_m": 2.0150215359129864e-9,
+        "peak_pitch_rad": 1.4839545217637529e-10,
+        "peak_roll_rad": 8.816998242622276e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "e491465da381be21b193031bed690f0d1d12becd0c39d678a7157e35dc954d60",
         "design": {
           "driven": "front",
@@ -5673,6 +6465,39 @@
         "peak_heave_m": 2.2428765398749273e-10,
         "peak_pitch_rad": 5.517400564203356e-10,
         "peak_roll_rad": 1.8892781783463874e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "0e79cdc5b6af4ac3694db831ea1f796baca817d769785813af66dcc8f2de6bcd",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 7000000,
+        "scenario": "accel-brake",
+        "seed": 42,
+        "speed_kmh": 30.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.920200388581634e-6,
+        "final_tire_deformation_m": 1.869412995984896e-10,
+        "final_yaw_rate_radps": 6.111424560861778e-11,
+        "max_compression_m": 7.114572819766352e-10,
+        "max_scaled_error": 0.00019202003885816337,
+        "min_fz_n": 0.00023908881394163473,
+        "peak_az_mps2": 1.8608094456973312e-7,
+        "peak_heave_m": 5.168388338833152e-10,
+        "peak_pitch_rad": 4.9702168561371884e-9,
+        "peak_roll_rad": 6.330782009733582e-10
       },
       "prefix": false
     },
@@ -5909,6 +6734,39 @@
     },
     {
       "case": {
+        "case_hash": "e642903b07814993baed1774b84d1c4de4f54f732d86c0af89ab401a06656ac8",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "lane-single",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00006566248919640427,
+        "final_tire_deformation_m": 1.8138060065209976e-8,
+        "final_yaw_rate_radps": 9.876777703833856e-10,
+        "max_compression_m": 6.739302994135388e-8,
+        "max_scaled_error": 0.006566248919640427,
+        "min_fz_n": 0.0023367567587229132,
+        "peak_az_mps2": 8.391358049739117e-8,
+        "peak_heave_m": 7.1420892200574695e-9,
+        "peak_pitch_rad": 3.408780079657437e-9,
+        "peak_roll_rad": 9.121438053136255e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "6bb4f92c0f462f5f45e9505c5b43e06b49983dec1ff6322374de9499e0af8785",
         "design": {
           "driven": "front",
@@ -6135,6 +6993,39 @@
         "peak_heave_m": 4.07709999463747e-9,
         "peak_pitch_rad": 3.4285534689093566e-9,
         "peak_roll_rad": 1.2542607482485257e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "be290ba124e7fc6aefca569f752042bd77ef304527a93267352ae803f61bbe16",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 9000000,
+        "scenario": "lane-double",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.0000915995733347453,
+        "final_tire_deformation_m": 2.207530128329636e-8,
+        "final_yaw_rate_radps": 1.3447269583160291e-8,
+        "max_compression_m": 6.739302994135388e-8,
+        "max_scaled_error": 0.009159957333474529,
+        "min_fz_n": 0.0023367567587229132,
+        "peak_az_mps2": 8.391358049739117e-8,
+        "peak_heave_m": 7.1420892200574695e-9,
+        "peak_pitch_rad": 2.1371791872576255e-9,
+        "peak_roll_rad": 9.121438053136255e-8
       },
       "prefix": false
     },
@@ -6371,6 +7262,39 @@
     },
     {
       "case": {
+        "case_hash": "3d5f167de021b6b03289e29713c6f02c44d226b6fe5fee50ac93aa1fdbfc43f4",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "sine-dwell",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.0000667220615441051,
+        "final_tire_deformation_m": 1.7328879942102304e-8,
+        "final_yaw_rate_radps": 7.701340408911802e-9,
+        "max_compression_m": 1.4535317911096302e-8,
+        "max_scaled_error": 0.00667220615441051,
+        "min_fz_n": 0.001114618817155133,
+        "peak_az_mps2": 2.71730079381971e-7,
+        "peak_heave_m": 4.362035141945719e-9,
+        "peak_pitch_rad": 7.070612797512033e-10,
+        "peak_roll_rad": 2.4583296835689605e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "ff68c94e07a42fe536edd8c440ce7f2ab8f6902b9071ed999004c2e0220e911e",
         "design": {
           "driven": "front",
@@ -6597,6 +7521,39 @@
         "peak_heave_m": 2.6535051987717356e-9,
         "peak_pitch_rad": 7.198721055563274e-10,
         "peak_roll_rad": 7.81422172801971e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "b033e92ceaae733c49f1536c45639065a7cc8709a0f8daaece15c2a0ba9d98e4",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 10000000,
+        "scenario": "slalom",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000022213967688346465,
+        "final_tire_deformation_m": 1.5323278533898883e-8,
+        "final_yaw_rate_radps": 9.000413380322233e-8,
+        "max_compression_m": 6.070851017031531e-8,
+        "max_scaled_error": 0.0022213967688346466,
+        "min_fz_n": 0.002306206656157883,
+        "peak_az_mps2": 2.829856309456702e-7,
+        "peak_heave_m": 1.444309189390855e-10,
+        "peak_pitch_rad": 6.473997854190665e-10,
+        "peak_roll_rad": 8.880632964072821e-8
       },
       "prefix": false
     },
@@ -6833,6 +7790,39 @@
     },
     {
       "case": {
+        "case_hash": "fa4c3e999ca032fa658e227689b369699395fecc4159b6a4b9b37357d1a44cf2",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "steer-step",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00010917917015058144,
+        "final_tire_deformation_m": 1.9987695702272223e-8,
+        "final_yaw_rate_radps": 4.3182832420995965e-7,
+        "max_compression_m": 6.007357877119146e-8,
+        "max_scaled_error": 0.010917917015058143,
+        "min_fz_n": 0.0023836161753933993,
+        "peak_az_mps2": 9.583662768236634e-8,
+        "peak_heave_m": 7.441643195757464e-10,
+        "peak_pitch_rad": 2.6976033508764943e-9,
+        "peak_roll_rad": 9.292150135453703e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "8b383d6bfd99bb66a6868fbc63d4a33469ae7ce31b703e46bd31e6f11de8c7b0",
         "design": {
           "driven": "front",
@@ -7059,6 +8049,39 @@
         "peak_heave_m": 5.016154882740362e-9,
         "peak_pitch_rad": 5.345789087112841e-9,
         "peak_roll_rad": 1.2704826191263507e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "d9144ee25e6cdef9d228e115fa58e4f5be3e5d6c37f3238387025d69e1bf2fbb",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "steer-pulse",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00008233279640348141,
+        "final_tire_deformation_m": 1.916775524491766e-8,
+        "final_yaw_rate_radps": 2.1704550098934856e-11,
+        "max_compression_m": 7.685542578739213e-8,
+        "max_scaled_error": 0.00823327964034814,
+        "min_fz_n": 0.0022917197202332318,
+        "peak_az_mps2": 4.906781522762138e-8,
+        "peak_heave_m": 5.912124943253938e-10,
+        "peak_pitch_rad": 5.720214451036213e-9,
+        "peak_roll_rad": 9.460085107632077e-8
       },
       "prefix": false
     },
@@ -7295,6 +8318,39 @@
     },
     {
       "case": {
+        "case_hash": "207120f416da24d5a88764ad627038ae13c29fd32f65e3fa0219fc676d9b26d2",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 13000000,
+        "scenario": "steer-sweep",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00017857918951358405,
+        "final_tire_deformation_m": 1.8729101707135216e-8,
+        "final_yaw_rate_radps": 2.6272232647991567e-8,
+        "max_compression_m": 9.300375246323878e-8,
+        "max_scaled_error": 0.017857918951358406,
+        "min_fz_n": 0.004298531210679357,
+        "peak_az_mps2": 4.44010456429611e-7,
+        "peak_heave_m": 7.105381215149163e-9,
+        "peak_pitch_rad": 1.1719226490386654e-9,
+        "peak_roll_rad": 1.4201522736956296e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "eb2c77534c9275e2b00ffac6bdb5a1f7d6c5d79f2e93f2c13aa2f4545f8e8eb8",
         "design": {
           "driven": "front",
@@ -7521,6 +8577,39 @@
         "peak_heave_m": 2.602234791581129e-9,
         "peak_pitch_rad": 1.0812805078662825e-9,
         "peak_roll_rad": 5.1701143265886484e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "5526dd55fc3ea12e676dc5770285bf7ddcda0d88f2f76efb1e50de03980ea69e",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "steer-rear",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000029065089772922966,
+        "final_tire_deformation_m": 1.148413922204966e-8,
+        "final_yaw_rate_radps": 1.078253153430353e-7,
+        "max_compression_m": 2.8429090512260835e-8,
+        "max_scaled_error": 0.0029065089772922965,
+        "min_fz_n": 0.0015325572703659418,
+        "peak_az_mps2": 2.8222813973355354e-7,
+        "peak_heave_m": 8.957330244283718e-10,
+        "peak_pitch_rad": 3.7085521317010896e-9,
+        "peak_roll_rad": 4.1665202246687905e-8
       },
       "prefix": false
     },
@@ -7757,6 +8846,39 @@
     },
     {
       "case": {
+        "case_hash": "a473d0baca633719a329ea0f3054f09387533f8d9417d287d02087e9d9546e72",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 10000000,
+        "scenario": "circle-steady",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000021828603026867503,
+        "final_tire_deformation_m": 2.89009685809985e-8,
+        "final_yaw_rate_radps": 3.533222608931297e-7,
+        "max_compression_m": 2.589179965220567e-8,
+        "max_scaled_error": 0.0021828603026867502,
+        "min_fz_n": 0.00038027521441108547,
+        "peak_az_mps2": 4.1354572188727345e-7,
+        "peak_heave_m": 2.145332500080692e-9,
+        "peak_pitch_rad": 1.0248102981459326e-9,
+        "peak_roll_rad": 4.253458999597948e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "e16facf7b25dd96b9af99fcf6f973407e3a1aae118621bf41869ca48f5a7c4ed",
         "design": {
           "driven": "front",
@@ -7983,6 +9105,39 @@
         "peak_heave_m": 3.936322040713823e-9,
         "peak_pitch_rad": 1.6042971060772557e-9,
         "peak_roll_rad": 2.028394757297436e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "d982791e7db472c4de8b9c80eb350d382a9d021f4fe20e23241c0d359ab5ef31",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 9000000,
+        "scenario": "circle-tighten",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.0002236614091125145,
+        "final_tire_deformation_m": 4.504628683260625e-8,
+        "final_yaw_rate_radps": 4.260185680893258e-7,
+        "max_compression_m": 1.3707971324022905e-7,
+        "max_scaled_error": 0.02236614091125145,
+        "min_fz_n": 0.00609215690064957,
+        "peak_az_mps2": 6.53839536226327e-8,
+        "peak_heave_m": 4.240648287737051e-9,
+        "peak_pitch_rad": 3.584789074633811e-9,
+        "peak_roll_rad": 2.052669874769153e-7
       },
       "prefix": false
     },
@@ -8219,6 +9374,39 @@
     },
     {
       "case": {
+        "case_hash": "dbb3f18539c957b6981a53578ec490f247567042d6c5c620889a2b03717de7ad",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 8000000,
+        "scenario": "turn-corner",
+        "seed": 42,
+        "speed_kmh": 20.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000011960824965205102,
+        "final_tire_deformation_m": 3.69707384270581e-9,
+        "final_yaw_rate_radps": 1.267314134146416e-9,
+        "max_compression_m": 8.575318443185265e-9,
+        "max_scaled_error": 0.0011960824965205103,
+        "min_fz_n": 0.000017639265934121795,
+        "peak_az_mps2": 3.468134103165599e-8,
+        "peak_heave_m": 4.744734403549361e-10,
+        "peak_pitch_rad": 5.750338373869401e-10,
+        "peak_roll_rad": 1.5957674202871086e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "4d2a37996b55f735b27c778c577453714a03a497db9492adca1e0ca6afe206dc",
         "design": {
           "driven": "front",
@@ -8445,6 +9633,39 @@
         "peak_heave_m": 8.281549071726194e-10,
         "peak_pitch_rad": 4.189994875743782e-9,
         "peak_roll_rad": 8.318703267201633e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "dde7132db5789c95b1baa229fba5da1641e4ee3b56229bbc740abc1db3d35e32",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "lane-in-phase",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00005855035748036654,
+        "final_tire_deformation_m": 2.4239748988753732e-8,
+        "final_yaw_rate_radps": 1.7009876946090186e-8,
+        "max_compression_m": 4.0025836894885813e-8,
+        "max_scaled_error": 0.005855035748036653,
+        "min_fz_n": 0.002548195620875049,
+        "peak_az_mps2": 3.723713997011435e-7,
+        "peak_heave_m": 1.093833862896021e-9,
+        "peak_pitch_rad": 4.3710193218821775e-9,
+        "peak_roll_rad": 8.643702379546037e-8
       },
       "prefix": false
     },
@@ -8681,6 +9902,39 @@
     },
     {
       "case": {
+        "case_hash": "f1963baa3c0aac469df6bbadbf1efd12c325faea6e93e8d818af6f4f36d22ef8",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 9000000,
+        "scenario": "turn-counter-phase",
+        "seed": 42,
+        "speed_kmh": 15.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000014713247943173322,
+        "final_tire_deformation_m": 5.3382041822081644e-8,
+        "final_yaw_rate_radps": 1.1703612358138216e-6,
+        "max_compression_m": 5.262720943061128e-9,
+        "max_scaled_error": 0.0023188157572029667,
+        "min_fz_n": 0.00041461118144070497,
+        "peak_az_mps2": 1.0719017534167874e-7,
+        "peak_heave_m": 5.774252964337902e-10,
+        "peak_pitch_rad": 1.511641402329733e-10,
+        "peak_roll_rad": 7.056488912290937e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "e8a1a5a3d17f6d2692c5b24305a6e7fd9803639637dd902f60f29fb300d6bf21",
         "design": {
           "driven": "front",
@@ -8907,6 +10161,39 @@
         "peak_heave_m": 7.409991279426487e-10,
         "peak_pitch_rad": 5.933654435852365e-9,
         "peak_roll_rad": 1.2881114883067646e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "1a45d29440c72b4111a5b69888dd256e51035beef047a94e9111a1ca54db7210",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "brake-in-turn",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00007493460741405292,
+        "final_tire_deformation_m": 1.1947386515005765e-8,
+        "final_yaw_rate_radps": 1.4517588996232345e-7,
+        "max_compression_m": 4.8749964308425486e-8,
+        "max_scaled_error": 0.007493460741405292,
+        "min_fz_n": 0.00196995659644017,
+        "peak_az_mps2": 1.3681305624513307e-7,
+        "peak_heave_m": 1.6235674809780831e-9,
+        "peak_pitch_rad": 6.382905419488605e-10,
+        "peak_roll_rad": 6.855012039952424e-8
       },
       "prefix": false
     },
@@ -9143,6 +10430,39 @@
     },
     {
       "case": {
+        "case_hash": "6e7e3cd9ed541dfa360b83229f0b8b5704729617d550a58f587c5215bf2e30f2",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "turn-in-braking",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00004775057272997727,
+        "final_tire_deformation_m": 1.6674578822740982e-8,
+        "final_yaw_rate_radps": 3.4411761029584653e-7,
+        "max_compression_m": 7.689470173100066e-8,
+        "max_scaled_error": 0.004775057272997727,
+        "min_fz_n": 0.003280469608398562,
+        "peak_az_mps2": 1.897528475458543e-7,
+        "peak_heave_m": 8.357790050317337e-10,
+        "peak_pitch_rad": 4.749535183548592e-9,
+        "peak_roll_rad": 1.2565844582923535e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "717c559f7fa69871186718f95b98f2483c38a65c398b3fd625a63c5962420ca7",
         "design": {
           "driven": "front",
@@ -9369,6 +10689,39 @@
         "peak_heave_m": 2.673084351523941e-10,
         "peak_pitch_rad": 1.6415869358299418e-9,
         "peak_roll_rad": 4.126359173101113e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "19e8a9db80d029223d2a3b15e8fb923aaba0e71bed0dd5c1b69a79bc9042bcec",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 7000000,
+        "scenario": "power-in-turn",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00009636077167637833,
+        "final_tire_deformation_m": 1.6830948953994174e-8,
+        "final_yaw_rate_radps": 2.8235726617920065e-7,
+        "max_compression_m": 1.7831763989006877e-8,
+        "max_scaled_error": 0.009636077167637834,
+        "min_fz_n": 0.000013449798188958084,
+        "peak_az_mps2": 1.8038345783732979e-7,
+        "peak_heave_m": 1.6781435225807217e-10,
+        "peak_pitch_rad": 6.800263997741585e-10,
+        "peak_roll_rad": 2.194937789856688e-8
       },
       "prefix": false
     },
@@ -9605,6 +10958,39 @@
     },
     {
       "case": {
+        "case_hash": "7ebb48f7789cfe1b991df7eb794a09e97834d57d15882a862240b236f90f1f7e",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 7000000,
+        "scenario": "lift-in-turn",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00023210256525810018,
+        "final_tire_deformation_m": 8.996760802668091e-8,
+        "final_yaw_rate_radps": 8.498433026749019e-7,
+        "max_compression_m": 9.804955767092616e-8,
+        "max_scaled_error": 0.02321025652581002,
+        "min_fz_n": 0.00328438299084155,
+        "peak_az_mps2": 1.0617231489817858e-8,
+        "peak_heave_m": 7.552564346494095e-10,
+        "peak_pitch_rad": 3.985681632824589e-10,
+        "peak_roll_rad": 1.4801112415557816e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "76f65c59967644a60965fbd08a819cdc51c5a04188ba53816bc4568c98bc877c",
         "design": {
           "driven": "front",
@@ -9831,6 +11217,39 @@
         "peak_heave_m": 7.890188277043242e-10,
         "peak_pitch_rad": 1.9473411563830645e-9,
         "peak_roll_rad": 8.361940306844673e-11
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "ab7db2824792c6f49b161d06dc581f65ffe0cd05845152b8fb0eda57b0d7c327",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 4000000,
+        "scenario": "brake-over-bump",
+        "seed": 42,
+        "speed_kmh": 40.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 5.56726276827247e-6,
+        "final_tire_deformation_m": 8.796206714400956e-10,
+        "final_yaw_rate_radps": 1.342168737261673e-10,
+        "max_compression_m": 1.832517844413406e-8,
+        "max_scaled_error": 0.000556726276827247,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 2.412014924679795e-6,
+        "peak_heave_m": 3.400873992143172e-9,
+        "peak_pitch_rad": 2.989144782389319e-9,
+        "peak_roll_rad": 2.3459717501950195e-10
       },
       "prefix": false
     },
@@ -10067,6 +11486,39 @@
     },
     {
       "case": {
+        "case_hash": "34d2f02ac2e54811d817e42d6143f8c0a9d97402a7c5f86f72e8c0faf56d81a0",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "turn-over-pothole",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 7.5685289117752156e-6,
+        "final_tire_deformation_m": 1.0334287321045075e-8,
+        "final_yaw_rate_radps": 2.3716879460344842e-8,
+        "max_compression_m": 2.6461756889861743e-8,
+        "max_scaled_error": 0.000959483550097227,
+        "min_fz_n": 0.0,
+        "peak_az_mps2": 1.1079917205947254e-7,
+        "peak_heave_m": 4.441549589923044e-9,
+        "peak_pitch_rad": 8.920520285990441e-9,
+        "peak_roll_rad": 2.904601867706469e-8
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "8b65e427b5fc63fe01f5d79e98b323fed30daa00c41d0c772cdf192c6ab22f35",
         "design": {
           "driven": "front",
@@ -10293,6 +11745,39 @@
         "peak_heave_m": 1.955180665372952e-9,
         "peak_pitch_rad": 1.0829566953265979e-8,
         "peak_roll_rad": 3.260180458930506e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "91a5a68c5af0b15aca13e2ec9ae2c69082ec9ccfb411606093afcb3fa3604c98",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "slippery-brake",
+        "seed": 42,
+        "speed_kmh": 50.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000011424621027675517,
+        "final_tire_deformation_m": 2.2143505648899997e-10,
+        "final_yaw_rate_radps": 1.012790268317687e-10,
+        "max_compression_m": 7.735736336222931e-9,
+        "max_scaled_error": 0.0011424621027675518,
+        "min_fz_n": 7.054431534925243e-6,
+        "peak_az_mps2": 6.954908551848327e-8,
+        "peak_heave_m": 3.20011267962092e-9,
+        "peak_pitch_rad": 3.5754704041240926e-9,
+        "peak_roll_rad": 5.021622562217942e-10
       },
       "prefix": false
     },
@@ -10529,6 +12014,39 @@
     },
     {
       "case": {
+        "case_hash": "6ed3a16e8b584f1a4515dee49bfb040f18177d53bd2c56b0dfa8e00c3ba6538c",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "slippery-launch",
+        "seed": 42,
+        "speed_kmh": 5.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 1.020450656806984e-6,
+        "final_tire_deformation_m": 8.39751842363198e-10,
+        "final_yaw_rate_radps": 3.159397188312596e-10,
+        "max_compression_m": 3.6235445720345094e-9,
+        "max_scaled_error": 0.00010204506568069839,
+        "min_fz_n": 0.00037539393906627083,
+        "peak_az_mps2": 1.0621359652907003e-8,
+        "peak_heave_m": 2.3773906801527467e-10,
+        "peak_pitch_rad": 2.0925907872823557e-9,
+        "peak_roll_rad": 1.173861119418973e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "6bf4025cf092412db913f8831ed7243176aa3422295c58ad2770269e9c23eb0d",
         "design": {
           "driven": "front",
@@ -10755,6 +12273,39 @@
         "peak_heave_m": 3.017114631699222e-9,
         "peak_pitch_rad": 3.876635971950112e-9,
         "peak_roll_rad": 1.123749277937014e-7
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "ff50399e7bdcb528ce8788b4906ccbbab2260e70885a2d2a60c5968d0ec07476",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "slippery-lane",
+        "seed": 42,
+        "speed_kmh": 80.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.00005907851594192644,
+        "final_tire_deformation_m": 2.607096457297943e-8,
+        "final_yaw_rate_radps": 3.012287550593426e-8,
+        "max_compression_m": 5.8401110215183794e-8,
+        "max_scaled_error": 0.005907851594192644,
+        "min_fz_n": 0.002227971636784787,
+        "peak_az_mps2": 2.1603661206140434e-7,
+        "peak_heave_m": 5.8351927447949925e-9,
+        "peak_pitch_rad": 4.351833381122886e-9,
+        "peak_roll_rad": 7.794855647752508e-8
       },
       "prefix": false
     },
@@ -10991,6 +12542,39 @@
     },
     {
       "case": {
+        "case_hash": "d7d65054f71f7db5a0692df4fa171a749b1fd6e8422b31e4fa736b026b8ddefd",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "split-brake",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 5.949250785331323e-6,
+        "final_tire_deformation_m": 6.111483272577822e-9,
+        "final_yaw_rate_radps": 6.932613247356834e-9,
+        "max_compression_m": 2.80204925581784e-9,
+        "max_scaled_error": 0.0005949250785331323,
+        "min_fz_n": 0.0006399323247023858,
+        "peak_az_mps2": 1.1799173121884721e-7,
+        "peak_heave_m": 1.2033890290502613e-9,
+        "peak_pitch_rad": 2.8872305865568215e-9,
+        "peak_roll_rad": 3.325688991556719e-9
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "ea62fd92fd1d7cd45e47337afff1c614b14a2d52d0b481c27a0e32e17976bdb3",
         "design": {
           "driven": "front",
@@ -11217,6 +12801,39 @@
         "peak_heave_m": 2.187364122295532e-10,
         "peak_pitch_rad": 3.976986830134255e-9,
         "peak_roll_rad": 5.2498559536054423e-11
+      },
+      "prefix": false
+    },
+    {
+      "case": {
+        "case_hash": "c9fb5076b10f6f2519ea822db31d70f790984b1e96154705ce190251fb9099b5",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 5000000,
+        "scenario": "split-launch",
+        "seed": 42,
+        "speed_kmh": 5.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 4.681219861399258e-7,
+        "final_tire_deformation_m": 3.794936232230303e-9,
+        "final_yaw_rate_radps": 1.0618651027048676e-8,
+        "max_compression_m": 6.235290931147497e-9,
+        "max_scaled_error": 0.0003914950414308444,
+        "min_fz_n": 0.00012364543727017008,
+        "peak_az_mps2": 6.462337953649921e-8,
+        "peak_heave_m": 1.812879939482731e-10,
+        "peak_pitch_rad": 3.7026760945496617e-9,
+        "peak_roll_rad": 2.94588312077515e-11
       },
       "prefix": false
     },
@@ -11453,6 +13070,39 @@
     },
     {
       "case": {
+        "case_hash": "3918d30530c38b2658997b514f176229f0c92e1c8b69ad88bc2f5bf30831a51f",
+        "design": {
+          "driven": "rear",
+          "kind": "coupe",
+          "linkage": [
+            "mac_pherson",
+            "multi_link"
+          ],
+          "power": "gasoline",
+          "ride": "balanced"
+        },
+        "duration_us": 6000000,
+        "scenario": "brake-to-ice",
+        "seed": 42,
+        "speed_kmh": 60.0,
+        "step_us": 1000
+      },
+      "delta": {
+        "final_position_m": 0.000010631919361497618,
+        "final_tire_deformation_m": 1.0674817640075884e-9,
+        "final_yaw_rate_radps": 6.706477734264027e-11,
+        "max_compression_m": 4.177969071400556e-9,
+        "max_scaled_error": 0.0010631919361497619,
+        "min_fz_n": 0.0002505244910935289,
+        "peak_az_mps2": 1.9776042298191854e-7,
+        "peak_heave_m": 1.2158842249004875e-10,
+        "peak_pitch_rad": 6.445962586615339e-9,
+        "peak_roll_rad": 1.848781266966526e-10
+      },
+      "prefix": false
+    },
+    {
+      "case": {
         "case_hash": "c806738a7510218fb369ce58e17b765e6bfd2c427f91c240f12df72ddbfbe995",
         "design": {
           "driven": "front",
@@ -11595,6 +13245,16 @@
       "ride": "balanced"
     },
     {
+      "driven": "rear",
+      "kind": "coupe",
+      "linkage": [
+        "mac_pherson",
+        "multi_link"
+      ],
+      "power": "gasoline",
+      "ride": "balanced"
+    },
+    {
       "driven": "front",
       "kind": "minivan",
       "linkage": [
@@ -11632,12 +13292,12 @@
     "arch": "x86_64",
     "budget": "background",
     "candidate": "GPU f32",
-    "catalog": "vms-catalog@1",
-    "cpu_full": 350,
-    "designs": 7,
-    "elapsed_s": 19.9627858,
+    "catalog": "vms-catalog@2",
+    "cpu_full": 400,
+    "designs": 8,
+    "elapsed_s": 18.3767063,
     "errors": 0,
-    "gpu_full": 350,
+    "gpu_full": 400,
     "gpu_full_excluded": 0,
     "gpu_prefix": 0,
     "max_errors": {
@@ -11647,7 +13307,7 @@
       "max_compression_m": 3.0345062019404567e-7,
       "max_scaled_error": 0.03393706631573483,
       "min_fz_n": 0.05127089512234306,
-      "peak_az_mps2": 0.000016117906638246637,
+      "peak_az_mps2": 0.000021582388745056136,
       "peak_heave_m": 6.737844405330096e-8,
       "peak_pitch_rad": 5.661771240728086e-8,
       "peak_roll_rad": 4.118347362719321e-7
@@ -11656,13 +13316,13 @@
     "os": "windows",
     "passed_within_scope": true,
     "reference": "CPU f64",
-    "requested": 350,
+    "requested": 400,
     "scaled_limit": 1.0,
     "scenarios": 50,
     "scope": "synthetic open-loop numerical comparison, not real-vehicle validation",
-    "standard_designs": 6,
-    "started_unix_s": 1798015351,
-    "vehicle_kinds": 6,
+    "standard_designs": 7,
+    "started_unix_s": 1798102785,
+    "vehicle_kinds": 7,
     "version": "0.6.0",
     "warning_rows": 0,
     "worst": {
