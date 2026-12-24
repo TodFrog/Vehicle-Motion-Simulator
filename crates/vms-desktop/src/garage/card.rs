@@ -32,6 +32,10 @@ pub(super) fn size_text(params: &Params) -> String {
 
 /// Photo in its 2:1 area, or the drawing of the vehicle.
 pub(super) fn picture(ui: &Ui, r: Rect, texture: Option<TextureId>, params: &Params) {
+    // Most cards of a full garage are scrolled away, and the drawing is the costly part of one.
+    if !ui.is_rect_visible(r) {
+        return;
+    }
     let p = ui.painter_at(r);
     p.rect_filled(r, 5., BG);
     match texture {
