@@ -4,11 +4,11 @@ A native Rust workbench for vehicle dynamics and control experiments on **Window
 
 [Run an experiment](#run-an-experiment) · [Build from source](#build-from-source) · [Simulation models](#simulation-models) · [MIT license](LICENSE)
 
-[![Vehicle Motion Simulator showing a driving experiment, the vehicle and the recorded response](docs/preview/workbench05.png)](docs/preview/workbench05.png)
+[![Vehicle Motion Simulator with the IONIQ 5 example on a road map, its path and the vehicle settings](docs/preview/workbench06.png)](docs/preview/workbench06.png)
 
 ## Run an experiment
 
-1. Open `VMS-Desktop.exe` in the extracted Windows kit. The interface is in Korean. Select a scenario in **전체 시나리오** and click the vehicle picture to choose a body style. **Ctrl+G** opens the [garage](docs/garage.md) from the main toolbar. Each of the six categories holds 24 user vehicles.
+1. Open `VMS-Desktop.exe` in the extracted Windows kit. The interface is in Korean. Select a scenario in **전체 시나리오** and click the vehicle picture to choose a body style. **Ctrl+G** opens the [garage](docs/garage.md) from the main toolbar. Each of the seven classes holds 24 user vehicles.
 2. Set speed, duration and ride comfort. The default setup view shows the starting pose and prescribed inputs. **F5** starts a new calculation from the initial state and saves the result. With automatic preview enabled, edits also trigger an unsaved calculation. F5 still runs the solver again.
 3. Press **Space** to play, **F11** to enlarge the view and **Esc** to return. Pin a result under **비교**, change one condition and run again. Use **Ctrl+S** to save the input or **Ctrl+O** to reopen it.
 4. Try [a lead vehicle](examples/lab/follow.json). Under **주행 환경과 센서**, add a sensor and drag its marker to set the mounting position. Open **지도와 장애물** to draw roads, move obstacles or import local OpenStreetMap XML and Overpass JSON.
@@ -68,13 +68,13 @@ Project code is provided under the [MIT license](LICENSE). Dependencies, fonts, 
 <details>
 <summary>한국어 사용 안내</summary>
 
-**Rust 차량 동역학 시뮬레이터 0.6.0** | Windows x64 | [주행 환경과 장치](docs/studio05.md) / [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
+**Rust 차량 동역학 시뮬레이터 0.6.0** | Windows x64 | [0.6에서 달라진 내용](docs/studio06.md) / [주행 환경과 장치](docs/studio05.md) / [확장 모델과 검증](docs/advanced.md) / [Simulink](simulink/README.md) / [데스크톱](docs/workbench.md) / [1/4 차량](docs/pilot.md) / [파일과 FMU](docs/interop.md)
 
 차량 그림에서 차종을 고르고 주행 조건을 바꿔 가며 14자유도 전차량의 움직임을 확인하는 Windows 앱이다. 차량 선택, 시나리오, 물리 계산과 기록 형식을 CLI와 공유한다. 브라우저, 서버, 상용 솔버 없이 동작한다.
 
 0.6에서는 [아이오닉 5](docs/ioniq5.md)를 골라 [센서를 직접 배치](docs/sensor-layouts.md)하고 [지도와 장애물](docs/map-editor.md)을 그리거나 OSM 파일에서 도로를 가져올 수 있다. 눈길과 젖은 도로를 구분하고, 앞차와 센서를 배치하고, 차량 컴퓨터의 명령 주기와 지연을 바꿔 결과를 비교할 수 있다. [7차종](docs/preview/vehicles.png)과 [주행 시험 50종](docs/scenarios.md)에 [공기 저항](examples/full/aero.json)을 선택할 수 있다. 0.2.0~0.5.0 전차량 실행 기록도 계속 열 수 있다.
 
-[![양쪽 방지턱 시험을 재생하는 Windows 앱](docs/preview/workbench05.png)](docs/preview/workbench05.png)
+[![아이오닉 5로 지도 위 도로를 달린 시험을 재생하는 Windows 앱](docs/preview/workbench06.png)](docs/preview/workbench06.png)
 
 ## 바로 사용하기
 

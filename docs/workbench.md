@@ -1,6 +1,6 @@
 # Windows에서 첫 주행부터 두 결과 비교까지
 
-VMS 0.6.0 | [주행 환경과 센서, 영상 확대](studio05.md) / [실행과 설치](../README.md) / [시나리오 50종](scenarios.md) / [차량 구성](../crates/vms-vehicle/CATALOG.md) / [CLI와 AI](catalog-cli.md)
+VMS 0.6.0 | [지도와 센서 배치](studio06.md) / [주행 환경과 센서, 영상 확대](studio05.md) / [실행과 설치](../README.md) / [시나리오 50종](scenarios.md) / [차량 구성](../crates/vms-vehicle/CATALOG.md) / [CLI와 AI](catalog-cli.md)
 
 ## 1. 같은 방지턱에서 승차감 바꿔 보기
 
