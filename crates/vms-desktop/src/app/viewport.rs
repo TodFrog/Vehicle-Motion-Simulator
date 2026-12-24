@@ -1,7 +1,11 @@
 //! The picture of the car on its road, with the camera buttons and the values at this time.
 use super::*;
 use crate::scene::VIEWS;
+use vms_runner::full::Sample;
 use vms_vehicle::idx;
+
+/// Behind text that stands on the picture.
+const DARK: Color32 = Color32::from_black_alpha(166);
 
 impl Workbench {
     pub(crate) fn viewport(&mut self, ui: &mut Ui, r: Rect) {
@@ -26,26 +30,7 @@ impl Workbench {
         let profile = self.run.case.profile().is_some();
         let can_draw = self.scene.can_show_profile();
         if self.has_trace() && profile && (self.choices.profile_plot || !can_draw) {
-            self.road_graphs(ui, r);
-            if self.calculated() {
-                let area = rect(r.right() - 170., r.top() + 5., 150., 28.);
-                if can_draw {
-                    if button(ui, "back-to-road", area, "3D 주행 보기", false, true).clicked() {
-                        self.choices.profile_plot = false;
-                    }
-                } else {
-                    label(
-                        ui.painter(),
-                        area.center(),
-                        Align2::CENTER_CENTER,
-                        "좌우 노면 그래프 전용",
-                        bold(12.5),
-                        SOFT,
-                    );
-                    ui.interact(area, Id::new("profile-explanation"), Sense::hover())
-                        .on_hover_text("네 바퀴가 밟은 높이를 한 표면으로 그리기 어려워 바퀴별 높이를 표시합니다.");
-                }
-            }
+            self.road_plot(ui, r, can_draw);
             return;
         }
         let s = self.run.samples[self.tick()];
@@ -54,25 +39,67 @@ impl Workbench {
         if self.scene.show(&mut child, r, &self.run.case, &s) && !self.busy() {
             self.choices.panel = Some(Panel::Vehicles);
         }
+        self.camera_buttons(ui, r, profile);
+        let osm_visible = self.map_in_picture().is_some_and(|map| map.osm.is_some());
+        let credit_height = if osm_visible { 19. } else { 0. };
         let p = ui.painter_at(r);
-        let dark = Color32::from_black_alpha(166);
-        let map = if self.has_trace() {
-            self.run
-                .experiment
-                .as_ref()
-                .and_then(|e| e.setup.lab.map.as_ref())
-        } else {
-            self.setup.lab.map.as_ref()
-        };
-        let copyright_height = if map.is_some_and(|m| m.osm.is_some()) {
-            19.
-        } else {
-            0.
-        };
-        let osm_visible = copyright_height > 0.;
+        let strip = rect(
+            r.left(),
+            r.bottom() - 80. - credit_height,
+            r.width(),
+            80. + credit_height,
+        );
+        let mut mesh = Mesh::default();
+        for (pos, c) in [
+            (strip.left_top(), Color32::TRANSPARENT),
+            (strip.right_top(), Color32::TRANSPARENT),
+            (strip.left_bottom(), Color32::from_black_alpha(176)),
+            (strip.right_bottom(), Color32::from_black_alpha(176)),
+        ] {
+            mesh.colored_vertex(pos, c);
+        }
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 2, 3);
+        p.add(Shape::mesh(mesh));
+        if osm_visible {
+            map_credit(ui, r);
+        }
+        self.drive_values(&p, r, &s, credit_height);
+        self.scene_status(&p, r, credit_height);
+        self.notices(&p, r);
+    }
+
+    /// Height of the road under each wheel over time, instead of the picture.
+    fn road_plot(&mut self, ui: &mut Ui, r: Rect, can_draw: bool) {
+        self.road_graphs(ui, r);
+        if self.calculated() {
+            let area = rect(r.right() - 170., r.top() + 5., 150., 28.);
+            if can_draw {
+                if button(ui, "back-to-road", area, "3D 주행 보기", false, true).clicked() {
+                    self.choices.profile_plot = false;
+                }
+            } else {
+                label(
+                    ui.painter(),
+                    area.center(),
+                    Align2::CENTER_CENTER,
+                    "좌우 노면 그래프 전용",
+                    bold(12.5),
+                    SOFT,
+                );
+                ui.interact(area, Id::new("profile-explanation"), Sense::hover())
+                    .on_hover_text(
+                        "네 바퀴가 밟은 높이를 한 표면으로 그리기 어려워 바퀴별 높이를 표시합니다.",
+                    );
+            }
+        }
+    }
+
+    fn camera_buttons(&mut self, ui: &mut Ui, r: Rect, profile: bool) {
+        let p = ui.painter_at(r);
         let width = VIEWS.len() as f32 * 50. + 4.;
         let strip = rect(r.left() + 15., r.top() + 14., width, 31.);
-        p.rect_filled(strip, 5., dark);
+        p.rect_filled(strip, 5., DARK);
         for (i, view) in VIEWS.iter().enumerate() {
             let hit = rect(
                 strip.left() + 3. + i as f32 * 50.,
@@ -100,7 +127,7 @@ impl Workbench {
             }
         }
         let a = rect(r.right() - 46., r.top() + 14., 31., 31.);
-        p.rect_filled(a, 5., dark);
+        p.rect_filled(a, 5., DARK);
         if icon_button(ui, "camera-reset", a, Icon::Reset, "카메라 초기화", false).clicked() {
             self.scene.set_view(self.view);
         }
@@ -125,45 +152,18 @@ impl Workbench {
         {
             self.choices.profile_plot = true;
         }
-        let strip = rect(
-            r.left(),
-            r.bottom() - 80. - copyright_height,
-            r.width(),
-            80. + copyright_height,
-        );
-        let mut mesh = Mesh::default();
-        for (pos, c) in [
-            (strip.left_top(), Color32::TRANSPARENT),
-            (strip.right_top(), Color32::TRANSPARENT),
-            (strip.left_bottom(), Color32::from_black_alpha(176)),
-            (strip.right_bottom(), Color32::from_black_alpha(176)),
-        ] {
-            mesh.colored_vertex(pos, c);
+    }
+
+    fn map_in_picture(&self) -> Option<&vms_lab::map::Map> {
+        if self.has_trace() {
+            self.run.experiment.as_ref()?.setup.lab.map.as_ref()
+        } else {
+            self.setup.lab.map.as_ref()
         }
-        mesh.add_triangle(0, 1, 2);
-        mesh.add_triangle(1, 2, 3);
-        p.add(Shape::mesh(mesh));
-        if osm_visible {
-            let by = rect(r.right() - 202., r.bottom() - 21., 192., 18.);
-            p.rect_filled(by, 3., dark);
-            label(
-                &p,
-                by.center(),
-                Align2::CENTER_CENTER,
-                names::OSM_IN_PICTURE,
-                font(11.5),
-                WHITE,
-            );
-            if ui
-                .interact(by, Id::new("osm-copyright"), Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand)
-                .on_hover_text(vms_lab::map::OSM_ATTRIBUTION)
-                .clicked()
-            {
-                ui.ctx()
-                    .open_url(OpenUrl::new_tab("https://www.openstreetmap.org/copyright"));
-            }
-        }
+    }
+
+    /// Speed and road at the time in the picture.
+    fn drive_values(&self, p: &Painter, r: Rect, s: &Sample, credit_height: f32) {
         let speed = s.state[idx::VX].hypot(s.state[idx::VY]) * 3.6;
         let txt = p.text(
             r.left_bottom() + vec2(21., -28.),
@@ -173,7 +173,7 @@ impl Workbench {
             WHITE,
         );
         label(
-            &p,
+            p,
             pos2(txt.right() + 7., txt.center().y + 6.),
             Align2::LEFT_CENTER,
             "km/h",
@@ -186,7 +186,7 @@ impl Workbench {
         } else {
             names::track(road.track)
         };
-        let detail = if profile {
+        let detail = if self.run.case.profile().is_some() {
             format!(
                 "앞바퀴 노면    왼쪽 {:.1}    오른쪽 {:.1} mm",
                 s.obs.road_m[0] * 1000.,
@@ -211,19 +211,22 @@ impl Workbench {
             )
         };
         label(
-            &p,
-            r.right_bottom() - vec2(21., 24. + copyright_height),
+            p,
+            r.right_bottom() - vec2(21., 24. + credit_height),
             Align2::RIGHT_CENTER,
             detail,
             bold(14.),
             WHITE,
         );
-        self.scene_status(&p, r, copyright_height);
+    }
+
+    /// What is only schematic or out of date in the picture.
+    fn notices(&self, p: &Painter, r: Rect) {
         if self.scene.schematic_road || self.scene.schematic_grip {
             let a = rect(r.left() + 16., r.top() + 86., 235., 26.);
-            p.rect_filled(a, 4., dark);
+            p.rect_filled(a, 4., DARK);
             label(
-                &p,
+                p,
                 a.center(),
                 Align2::CENTER_CENTER,
                 "바퀴 궤적이 겹쳐 경계는 참고용",
@@ -233,9 +236,9 @@ impl Workbench {
         }
         if !self.calculated() {
             let a = rect(r.left() + 16., r.top() + 54., 178., 26.);
-            p.rect_filled(a, 4., dark);
+            p.rect_filled(a, 4., DARK);
             label(
-                &p,
+                p,
                 a.center(),
                 Align2::CENTER_CENTER,
                 if self.has_trace() {
@@ -247,5 +250,29 @@ impl Workbench {
                 WHITE,
             );
         }
+    }
+}
+
+/// The credit that OpenStreetMap asks for, as a link.
+fn map_credit(ui: &Ui, r: Rect) {
+    let p = ui.painter_at(r);
+    let by = rect(r.right() - 202., r.bottom() - 21., 192., 18.);
+    p.rect_filled(by, 3., DARK);
+    label(
+        &p,
+        by.center(),
+        Align2::CENTER_CENTER,
+        names::OSM_IN_PICTURE,
+        font(11.5),
+        WHITE,
+    );
+    if ui
+        .interact(by, Id::new("osm-copyright"), Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(vms_lab::map::OSM_ATTRIBUTION)
+        .clicked()
+    {
+        ui.ctx()
+            .open_url(OpenUrl::new_tab("https://www.openstreetmap.org/copyright"));
     }
 }
