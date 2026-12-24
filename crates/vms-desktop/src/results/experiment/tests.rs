@@ -306,6 +306,54 @@ fn a_vehicle_can_be_chosen_and_the_recorded_driver_is_shown() {
 }
 
 #[test]
+fn the_choice_of_a_vehicle_ends_with_its_run() {
+    let queue = || {
+        let car = |i: i32| Traffic::leading(&format!("car {i}"), 20. + 10. * f64::from(i), 50.);
+        let world = World {
+            traffic: (0..4).map(car).collect(),
+            ..World::default()
+        };
+        let lab = Lab {
+            world,
+            ..Lab::default()
+        };
+        run(lab, 50., 1)
+    };
+    let (first, second, mut third) = (queue(), queue(), queue());
+    let mut rig = Rig::new(LARGE);
+    rig.click_text(&first, "3번");
+    rig.frame(&first, vec![]);
+    assert!(rig.sees("car 2") && !rig.sees("car 0"));
+    // The curves of the first run are given up here.
+    rig.frame(&second, vec![]);
+    assert!(rig.sees("car 0") && !rig.sees("car 2"));
+
+    // The third run takes the address of the first one if that is free again. Then it is one of
+    // the next few.
+    let address = Arc::as_ptr(first.experiment.as_ref().unwrap());
+    drop(first);
+    let trace = Arc::into_inner(third.experiment.take().unwrap()).unwrap();
+    let mut places = Vec::new();
+    while places.len() < 1000 {
+        places.push(Arc::new(ExperimentTrace {
+            setup: Arc::clone(&trace.setup),
+            frames: Vec::new(),
+            stats: Default::default(),
+            warnings: Vec::new(),
+            timing: Default::default(),
+        }));
+        if Arc::as_ptr(places.last().unwrap()) == address {
+            break;
+        }
+    }
+    let mut place = places.pop().unwrap();
+    *Arc::get_mut(&mut place).unwrap() = trace;
+    third.experiment = Some(place);
+    rig.frame(&third, vec![]);
+    assert!(rig.sees("car 0") && !rig.sees("car 2"));
+}
+
+#[test]
 fn text_stays_inside_at_every_size_and_frames_are_cheap() {
     let mut lab = braking(true, 12);
     lab.world.traffic.push(Traffic::leading("second", 80., 60.));

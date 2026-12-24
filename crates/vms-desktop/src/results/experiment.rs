@@ -5,7 +5,7 @@ use crate::{
     work::{ExperimentTrace, Run},
 };
 use eframe::egui::*;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use vms_lab::experiment::Frame;
 use vms_vehicle::idx;
 
@@ -52,12 +52,12 @@ pub(super) fn show(
             .position(|s| Some(s.id.as_str()) == used);
         followed.or((!world.sensors.is_empty()).then_some(0))
     });
-    // The choice of a vehicle belongs to one run.
+    // The choice of a vehicle belongs to one run. A weak pointer keeps the address from being
+    // reused by a later run.
     let choice_id = ui.id().with("target");
-    let address = Arc::as_ptr(trace) as usize;
     let chosen = ui
-        .data(|d| d.get_temp::<(usize, usize)>(choice_id))
-        .filter(|c| c.0 == address)
+        .data(|d| d.get_temp::<(Weak<ExperimentTrace>, usize)>(choice_id))
+        .filter(|c| c.0.ptr_eq(&Arc::downgrade(trace)))
         .map(|c| c.1);
 
     let area = r.shrink2(vec2(10., 7.));
@@ -94,7 +94,7 @@ pub(super) fn show(
         sensor,
     };
     if let Some(target) = now.show(ui, numbers) {
-        ui.data_mut(|d| d.insert_temp(choice_id, (address, target)));
+        ui.data_mut(|d| d.insert_temp(choice_id, (Arc::downgrade(trace), target)));
         ui.ctx().request_repaint();
     }
     jump

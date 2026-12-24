@@ -1,7 +1,6 @@
 //! Chart data reduced once per run, choice and width. A frame of the user
 //! interface never walks through the recorded ticks.
 use super::*;
-use std::sync::Weak;
 use vms_lab::experiment::{Pedals, Stats};
 
 /// A weak pointer keeps the address from being reused by a later run.
