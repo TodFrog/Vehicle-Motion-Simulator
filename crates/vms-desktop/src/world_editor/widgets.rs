@@ -1,13 +1,14 @@
 //! Controls for a narrow column in the style of the other inspectors.
 use super::*;
-use crate::{ui::form::small, workspace::messages::world_issue};
+use crate::{
+    ui::form::{segment, small, underlined},
+    workspace::messages::world_issue,
+};
 use std::ops::RangeInclusive;
 
 pub fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(8.);
-    ui.label(RichText::new(text).font(bold(14.)).color(MINT));
-    let r = ui.allocate_space(vec2(ui.available_width(), 1.)).1;
-    line(ui.painter(), r.left_center(), r.right_center(), BORDER);
+    underlined(ui, text);
 }
 pub(super) fn sub(ui: &mut Ui, text: &str) {
     ui.add_space(4.);
@@ -38,28 +39,10 @@ pub fn segments<T: Copy + PartialEq>(
         for (i, &(value, name)) in values.iter().enumerate() {
             let a = rect(r.left() + i as f32 * w, r.top(), w - 3., r.height());
             let selected = current == Some(value);
-            let response = click(ui, (id, row, i), a);
-            response.widget_info(|| {
-                WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, name)
-            });
-            let hot = response.hovered() || response.has_focus();
-            let fill = match (selected, hot) {
-                (true, _) => ACTIVE,
-                (false, true) => BORDER,
-                _ => RAISED,
-            };
-            ui.painter().rect_filled(a, 4., fill);
-            if selected || response.has_focus() {
-                outline(ui.painter(), a, rgb(44, 119, 114));
+            let response = segment(ui, (id, row, i), a, name, selected);
+            if response.has_focus() && !selected {
+                outline(ui.painter(), a, CHOSEN);
             }
-            label(
-                ui.painter(),
-                a.center(),
-                Align2::CENTER_CENTER,
-                name,
-                bold(12.5),
-                if selected { MINT } else { SOFT },
-            );
             if response.clicked() {
                 picked = Some(value);
             }

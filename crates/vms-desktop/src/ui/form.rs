@@ -4,15 +4,15 @@ use eframe::egui::*;
 
 pub fn group(ui: &mut Ui, title: &str) {
     ui.add_space(3.);
-    ui.label(RichText::new(title).font(bold(14.)).color(MINT));
-    let rect = ui.allocate_space(vec2(ui.available_width(), 1.)).1;
-    line(
-        ui.painter(),
-        rect.left_center(),
-        rect.right_center(),
-        BORDER,
-    );
+    underlined(ui, title);
     ui.add_space(1.);
+}
+
+/// A title over a line across the column.
+pub fn underlined(ui: &mut Ui, title: &str) {
+    ui.label(RichText::new(title).font(bold(14.)).color(MINT));
+    let r = ui.allocate_space(vec2(ui.available_width(), 1.)).1;
+    line(ui.painter(), r.left_center(), r.right_center(), BORDER);
 }
 
 pub fn note(ui: &mut Ui, s: &str) {
@@ -107,44 +107,52 @@ pub fn field<T: emath::Numeric>(
 pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, id: &str, values: &[(T, &str)], current: &mut T) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 29.), Sense::hover());
     let w = r.width() / values.len() as f32;
-    let visible = ui.is_rect_visible(r);
     for (i, (v, s)) in values.iter().enumerate() {
         let a = rect(r.left() + i as f32 * w, r.top(), w - 3., r.height());
-        let selected = *current == *v;
-        let response = click(ui, (id, i), a);
-        response.widget_info(|| {
-            WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, *s)
-        });
+        let response = segment(ui, (id, i), a, s, *current == *v);
         if response.clicked() {
             *current = *v;
         }
         follow(&response);
-        if !visible {
-            continue;
-        }
-        ui.painter().rect_filled(
-            a,
-            4.,
-            if selected {
-                ACTIVE
-            } else if response.hovered() || response.has_focus() {
-                BORDER
-            } else {
-                RAISED
-            },
-        );
-        if selected {
-            outline(ui.painter(), a, rgb(44, 119, 114));
-        }
-        label(
-            ui.painter(),
-            a.center(),
-            Align2::CENTER_CENTER,
-            s,
-            bold(12.5),
-            if selected { MINT } else { SOFT },
-        );
     }
+}
+
+/// One button of a row in which one is chosen.
+pub fn segment(
+    ui: &mut Ui,
+    id: impl std::hash::Hash,
+    r: Rect,
+    name: &str,
+    selected: bool,
+) -> Response {
+    let response = click(ui, id, r);
+    response.widget_info(|| {
+        WidgetInfo::selected(WidgetType::SelectableLabel, ui.is_enabled(), selected, name)
+    });
+    if !ui.is_rect_visible(r) {
+        return response;
+    }
+    let (fill, color) = if selected {
+        (ACTIVE, MINT)
+    } else if response.hovered() || response.has_focus() {
+        (BORDER, SOFT)
+    } else {
+        (RAISED, SOFT)
+    };
+    let p = ui.painter();
+    p.rect_filled(r, 4., fill);
+    if selected {
+        outline(p, r, CHOSEN);
+    }
+    label(
+        p,
+        r.center(),
+        Align2::CENTER_CENTER,
+        name,
+        bold(12.5),
+        color,
+    );
+    response
 }
 
 pub fn dropdown<T: Copy + PartialEq>(

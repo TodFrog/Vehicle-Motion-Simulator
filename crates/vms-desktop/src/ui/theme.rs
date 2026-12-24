@@ -7,6 +7,8 @@ pub const PANEL: Color32 = rgb(23, 31, 41);
 pub const RAISED: Color32 = rgb(29, 39, 52);
 pub const BORDER: Color32 = rgb(46, 60, 75);
 pub const ACTIVE: Color32 = rgb(28, 59, 64);
+/// Edge of the chosen button of a row.
+pub const CHOSEN: Color32 = rgb(44, 119, 114);
 pub const MINT: Color32 = rgb(84, 225, 203);
 pub const BLUE: Color32 = rgb(123, 175, 255);
 pub const SOFT: Color32 = rgb(179, 196, 213);
