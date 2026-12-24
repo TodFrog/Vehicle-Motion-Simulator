@@ -156,7 +156,11 @@ pub enum Request {
     Sweep(SweepConfig),
 }
 pub enum Output {
-    Simulation(Box<Run>),
+    Simulation {
+        run: Box<Run>,
+        /// The newest runs, if this one is saved. The folder may hold many.
+        history: Option<Vec<Listed>>,
+    },
     Search(Box<Search>),
 }
 
@@ -336,7 +340,10 @@ fn run(
             })));
         }
     };
-    Ok(Output::Simulation(Box::new(result)))
+    Ok(Output::Simulation {
+        history: result.run_id.is_some().then(|| recent(&root)),
+        run: Box::new(result),
+    })
 }
 
 /// The newest runs for the list. Loading one checks all of its files.

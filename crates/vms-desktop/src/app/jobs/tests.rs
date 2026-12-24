@@ -62,7 +62,11 @@ fn no_preview_starts_behind_a_window_that_takes_the_input() {
 
 /// Runs the application until a held preview has ended and the one after it as well.
 fn end(app: &mut App, end: Sender<Result<Output, String>>, run: Run) {
-    end.send(Ok(Output::Simulation(Box::new(run)))).unwrap();
+    end.send(Ok(Output::Simulation {
+        run: Box::new(run),
+        history: None,
+    }))
+    .unwrap();
     app.frame(vec![]);
     std::thread::sleep(Duration::from_millis(200));
     app.frame(vec![]);

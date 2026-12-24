@@ -119,7 +119,12 @@ impl Workbench {
         };
         choices.auto_preview = !args.staged && (args.preview || choices.auto_preview);
         let setup = pending.unwrap_or_else(|| run.setup());
-        let mut scene = Scene::new(cc);
+        let listed = args.capture.is_none() || args.run_id.is_some();
+        // The runs are listed while the graphics card compiles its programs.
+        let (mut scene, history) = std::thread::scope(|scope| {
+            let history = scope.spawn(|| listed.then(|| work::recent(&root)));
+            (Scene::new(cc), history.join().ok().flatten())
+        });
         scene.prepare(&run.case, &run.samples);
         scene.set_map(setup.lab.map.as_ref());
         if args.view == "road" {
@@ -185,11 +190,7 @@ impl Workbench {
             selected_preset,
             show_help: false,
             load_files: args.capture.is_none(),
-            history: if args.capture.is_none() || args.run_id.is_some() {
-                work::recent(&root)
-            } else {
-                Vec::new()
-            },
+            history: history.unwrap_or_default(),
             job: None,
         };
         app.equipment.original = Arc::clone(&app.setup);

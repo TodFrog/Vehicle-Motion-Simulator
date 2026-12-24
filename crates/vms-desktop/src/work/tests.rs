@@ -66,7 +66,7 @@ fn both_history_formats_restore_and_tampered_lab_is_not_replayed() {
     let root = dir.path();
     let c = car();
     for s in [Arc::default(), setup(&c)] {
-        let Output::Simulation(saved) = run(
+        let Output::Simulation { run: saved, .. } = run(
             root.to_owned(),
             c.clone(),
             s.clone(),
@@ -195,7 +195,7 @@ fn export_requires_an_intact_record_and_a_new_destination() {
     let root = dir.path();
     let c = car();
     for s in [Arc::default(), setup(&c)] {
-        let Output::Simulation(saved) =
+        let Output::Simulation { run: saved, .. } =
             run(root.to_owned(), c.clone(), s, Request::Persist, &mut |_| {
                 Decision::Proceed
             })
@@ -322,11 +322,11 @@ fn background_replay_uses_saved_setup_and_a_label_alone_allows_a_cpu_sweep() {
             .unwrap()
             .unwrap()
     };
-    let Output::Simulation(saved) = finish(original.clone(), Request::Persist) else {
+    let Output::Simulation { run: saved, .. } = finish(original.clone(), Request::Persist) else {
         panic!()
     };
     let id = saved.run_id.unwrap();
-    let Output::Simulation(replayed) = finish(Arc::default(), Request::Load(id)) else {
+    let Output::Simulation { run: replayed, .. } = finish(Arc::default(), Request::Load(id)) else {
         panic!()
     };
     assert!(replayed.matches_setup(&original));

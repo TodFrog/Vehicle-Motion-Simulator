@@ -144,14 +144,17 @@ impl Workbench {
                 _ if superseded => self.note("미리보기를 종료하고 새 시험을 시작합니다."),
                 Err(e) if e.starts_with("CANCELLED") => self.note("시험을 취소했습니다."),
                 Err(e) => self.fail(e),
-                Ok(Output::Simulation(run)) if outdated => {
-                    if run.run_id.is_some() {
-                        self.history = work::recent(&self.root);
+                Ok(Output::Simulation { run, history }) => {
+                    if let Some(history) = history {
+                        self.history = history;
                     }
-                    self.note("입력이 바뀌어 이전 조건의 결과를 표시하지 않았습니다.");
-                    self.edited();
+                    if outdated {
+                        self.note("입력이 바뀌어 이전 조건의 결과를 표시하지 않았습니다.");
+                        self.edited();
+                    } else {
+                        self.show_run(*run);
+                    }
                 }
-                Ok(Output::Simulation(run)) => self.show_run(*run),
                 Ok(Output::Search(result)) => self.show_search(result),
             }
         }
@@ -200,7 +203,6 @@ impl Workbench {
         }
         self.time = self.time.min(self.duration());
         if let Some(id) = &self.run.run_id {
-            self.history = work::recent(&self.root);
             let source = if self.from_history {
                 "기록 불러오기"
             } else {
