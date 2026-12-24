@@ -1,6 +1,6 @@
 //! Everything the user opens, saves or copies out of the workbench.
 use super::*;
-use crate::{map_editor::Action, workspace::preferences::EQUIPMENT_PAGES};
+use crate::{map_editor::Action, results::Export, workspace::preferences::EQUIPMENT_PAGES};
 use std::path::Path;
 use vms_lab::map::{MAX_OSM_BYTES, Map, import_osm};
 
@@ -36,22 +36,31 @@ impl Workbench {
             self.note("계산이 끝나면 결과를 내보낼 수 있습니다.");
             return;
         }
-        if self.tab == Tab::Batch {
-            let Some(result) = self.current_search() else {
-                self.note("현재 조건의 배치 결과가 없습니다. 실행하거나 이전 조건을 복원하세요.");
-                return;
-            };
-            if let Some(p) = dialogs::save_as("sweep.json", "json") {
-                let saved = result
-                    .grid
-                    .response(&result.report, None)
-                    .and_then(|v| runner::write_new(&p, v.to_string().as_bytes()));
-                match saved {
-                    Ok(()) => self.note(format!("배치 결과 저장 완료  {}", p.display())),
-                    Err(e) => self.fail(e),
-                }
+        match self.tab.row().export {
+            Some(Export::Batch) => self.export_batch(),
+            Some(Export::Signals) | None => self.export_signals(),
+        }
+    }
+
+    fn export_batch(&mut self) {
+        let Some(result) = self.current_search() else {
+            self.note("현재 조건의 배치 결과가 없습니다. 실행하거나 이전 조건을 복원하세요.");
+            return;
+        };
+        if let Some(p) = dialogs::save_as("sweep.json", "json") {
+            let saved = result
+                .grid
+                .response(&result.report, None)
+                .and_then(|v| runner::write_new(&p, v.to_string().as_bytes()));
+            match saved {
+                Ok(()) => self.note(format!("배치 결과 저장 완료  {}", p.display())),
+                Err(e) => self.fail(e),
             }
-        } else if !self.calculated() {
+        }
+    }
+
+    fn export_signals(&mut self) {
+        if !self.calculated() {
             self.note("입력이 바뀌었습니다. 새 조건으로 시험을 실행한 뒤 CSV를 내보내세요.");
         } else if let Some(id) = self.run.run_id.as_ref() {
             if let Some(p) = dialogs::save_as(&format!("{}.csv", self.run.case.case_id), "csv") {

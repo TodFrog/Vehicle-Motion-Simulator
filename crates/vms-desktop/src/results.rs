@@ -29,6 +29,15 @@ pub enum Needs {
     Nothing,
 }
 
+/// What the export button of a result saves, see `Workbench::export`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Export {
+    /// The recorded signals of the run.
+    Signals,
+    /// All conditions of the batch.
+    Batch,
+}
+
 pub struct Row {
     pub id: Tab,
     /// Value of `--tab`.
@@ -38,8 +47,7 @@ pub struct Row {
     /// In a narrow and in a wide result area.
     widths: [f32; 2],
     pub needs: Needs,
-    /// Hint of the export button. `Workbench::export` writes the file.
-    export: Option<&'static str>,
+    pub export: Option<Export>,
     draw: fn(&mut Workbench, &mut Ui, Rect),
 }
 
@@ -52,7 +60,7 @@ const MARGIN: Margin = Margin {
 };
 const SHORT: [f32; 2] = [66., 74.];
 const LONG: [f32; 2] = [96., 102.];
-const CSV: Option<&str> = Some("원본 CSV 내보내기");
+const CSV: Option<Export> = Some(Export::Signals);
 
 table! {
     /// In the order of the bar.
@@ -81,7 +89,7 @@ table! {
             icon: Icon::Grid,
             widths: LONG,
             needs: Needs::Nothing,
-            export: Some("전체 배치 JSON 내보내기"),
+            export: Some(Export::Batch),
             draw: Workbench::batch_table,
         }
         Compare {
@@ -204,12 +212,11 @@ impl Workbench {
             );
         }
         let row = self.tab.row();
-        let ready = match row.needs {
-            Needs::Nothing => self.current_search().is_some(),
-            Needs::Run | Needs::Map => self.has_trace(),
-        };
-        if let Some(hint) = row.export
-            && ready
+        let export = row.export.map(|export| match export {
+            Export::Signals => ("원본 CSV 내보내기", self.has_trace()),
+            Export::Batch => ("전체 배치 JSON 내보내기", self.current_search().is_some()),
+        });
+        if let Some((hint, true)) = export
             && !self.busy()
             && icon_button(
                 ui,

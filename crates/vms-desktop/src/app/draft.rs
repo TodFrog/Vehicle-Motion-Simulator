@@ -1,7 +1,7 @@
 //! Every change of the input as a whole: another test, vehicle, file or experiment. The pages edit
 //! single values of the draft, which the inspector notices by itself. The setup is private to
 //! `app`: outside of it only `change_lab` and the two editors change it.
-use super::*;
+use super::{sidebar::QUICK, *};
 use crate::{
     map_editor,
     workspace::messages::{issue, lab_issue},
@@ -62,7 +62,7 @@ impl Workbench {
                 self.initial = initial;
                 self.draft = next;
                 self.selected_preset = Some(index);
-                if ![0, 1, 3, 4].contains(&index) && PRESETS[index].id != "lane-double" {
+                if !QUICK.contains(&PRESETS[index].id) {
                     self.studio.last_custom = Some(index);
                 }
                 self.studio.panel = None;

@@ -55,7 +55,33 @@ fn side_item(
     response
 }
 
+/// The tests under "빠른 선택". One that is chosen elsewhere takes the second place.
+pub(super) const QUICK: [&str; 5] = [
+    "bump-both",
+    "bump-left",
+    "lane-double",
+    "steer-four-wheel",
+    "brake-straight",
+];
+
 impl Workbench {
+    fn quick_tests(&self) -> [usize; QUICK.len()] {
+        let place = |id| PRESETS.iter().position(|test| test.id == id);
+        let mut quick = QUICK.map(|id| place(id).expect("a built-in test"));
+        if let Some(i) = self.studio.last_custom
+            && !quick.contains(&i)
+            && self.selected_preset != Some(quick[1])
+        {
+            quick[1] = i;
+        }
+        if let Some(i) = self.selected_preset
+            && !quick.contains(&i)
+        {
+            quick[1] = i;
+        }
+        quick
+    }
+
     pub(super) fn sidebar(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
         let ctx = ui.ctx().clone();
@@ -80,20 +106,7 @@ impl Workbench {
         let mut y = y0 + 69.;
         heading(&p, y, "빠른 선택");
         y += 17.;
-        let find = |id| PRESETS.iter().position(|s| s.id == id).unwrap_or(0);
-        let mut quick = [0, 1, find("lane-double"), 3, 4];
-        if let Some(i) = self.studio.last_custom
-            && !quick.contains(&i)
-            && self.selected_preset != Some(1)
-        {
-            quick[1] = i;
-        }
-        if let Some(i) = self.selected_preset
-            && !quick.contains(&i)
-        {
-            quick[1] = i;
-        }
-        for i in quick {
+        for i in self.quick_tests() {
             let test = &PRESETS[i];
             let area = rect(10., y, w - 20., row_h - 2.);
             let ico = match test.group {
