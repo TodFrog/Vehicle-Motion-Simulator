@@ -1,6 +1,7 @@
 //! The left column: tests, settings pages, recent runs and the computing resources.
 use super::*;
 use crate::pages::PAGES;
+use vms_lab::session::is_experiment;
 
 fn heading(p: &Painter, y: f32, text: &str) {
     label(p, pos2(19., y), Align2::LEFT_CENTER, text, bold(13.), DIM);
@@ -53,6 +54,15 @@ fn side_item(
         );
     }
     response
+}
+
+/// Text for a run in the list. `test` is the name or the identifier of its test, if it is known.
+fn listed(run: &Listed, test: Option<&str>) -> String {
+    match test {
+        Some(test) if is_experiment(&run.id) => format!("실험 {test}"),
+        Some(test) => test.into(),
+        None => "실험".into(),
+    }
 }
 
 /// The tests under "빠른 선택". One that is chosen elsewhere takes the second place.
@@ -204,17 +214,14 @@ impl Workbench {
                     .id_salt("recent-scroll")
                     .auto_shrink([false; 2])
                     .show(&mut child, |ui| {
-                        for (i, (id, case)) in self.history.iter().enumerate() {
+                        for (i, run) in self.history.iter().enumerate() {
                             let (row, _) = ui.allocate_exact_size(
                                 vec2(ui.available_width(), row_h - 4.),
                                 Sense::hover(),
                             );
-                            let (prefix, id_text) = case
-                                .strip_prefix("실험 ")
-                                .map_or(("", case.as_str()), |id| ("실험 ", id));
-                            let title = vms_runner::full::scenarios::find(id_text)
-                                .map_or(id_text, |s| s.title);
-                            let short = format!("{prefix}{title}")
+                            let case = run.case_id.as_deref();
+                            let test = case.and_then(scenarios::find).map(|test| test.title);
+                            let short = listed(run, test.or(case))
                                 .chars()
                                 .take(if w < 207. { 12 } else { 17 })
                                 .collect::<String>();
@@ -224,13 +231,13 @@ impl Workbench {
                                 ("history", i),
                                 Icon::History,
                                 &short,
-                                current == Some(id.as_str()),
+                                current == Some(run.id.as_str()),
                                 "",
                             )
-                            .on_hover_text(format!("{case}\n{id}"))
+                            .on_hover_text(format!("{}\n{}", listed(run, case), run.id))
                             .clicked()
                             {
-                                load = Some(id.clone());
+                                load = Some(run.id.clone());
                             }
                         }
                     });

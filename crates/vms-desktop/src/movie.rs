@@ -94,12 +94,13 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn movie_button(&mut self, ui: &mut Ui, _r: Rect, a: Rect) {
+    /// On the left of the button that resets the camera.
+    pub(crate) fn movie_button(&mut self, ui: &mut Ui, reset: Rect) {
         if !self.movie.expanded
             && button(
                 ui,
                 "movie",
-                rect(a.left() - 108., a.top(), 100., 31.),
+                rect(reset.left() - 108., reset.top(), 100., 31.),
                 "영상 확대",
                 false,
                 true,

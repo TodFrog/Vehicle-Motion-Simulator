@@ -15,6 +15,7 @@ use std::{
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
+use vms_lab::session::Listed;
 use vms_runner::full::scenarios;
 pub use vms_runner::full::scenarios::ALL as PRESETS;
 use vms_runner::{self as runner, full::Case};
@@ -64,7 +65,7 @@ pub struct Workbench {
     pub error: Option<String>,
     pub log: VecDeque<String>,
     pub job: Option<Job>,
-    pub history: Vec<(String, String)>,
+    pub history: Vec<Listed>,
     pub adapter: String,
     pub selected_preset: Option<usize>,
     pub load_files: bool,

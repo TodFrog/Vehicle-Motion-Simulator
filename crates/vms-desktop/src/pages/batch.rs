@@ -1,12 +1,15 @@
 //! Many conditions of one test in a grid of speed and damping.
 use super::Section;
-use crate::{app::Workbench, ui::form::*};
+use crate::{
+    app::Workbench,
+    ui::{form::*, names},
+};
 use eframe::egui::*;
 use vms_compute::{Backend, Budget};
 use vms_vehicle::Method;
 
 impl Workbench {
-    pub(super) fn search(&mut self, ui: &mut Ui) {
+    pub(super) fn batch_controls(&mut self, ui: &mut Ui) {
         if self.setup().active() {
             group(ui, "단일 시험 사용 중");
             message(
@@ -83,11 +86,7 @@ impl Workbench {
         choice(
             ui,
             "backend",
-            &[
-                (Backend::Auto, "자동"),
-                (Backend::Cpu, "CPU"),
-                (Backend::Gpu, "GPU"),
-            ],
+            &[Backend::Auto, Backend::Cpu, Backend::Gpu].map(|b| (b, names::backend_button(b))),
             &mut s.options.backend,
         );
         note(
@@ -104,11 +103,7 @@ impl Workbench {
         choice(
             ui,
             "budget",
-            &[
-                (Budget::Background, "다른 작업"),
-                (Budget::Balanced, "균형"),
-                (Budget::Throughput, "계산 속도"),
-            ],
+            &Budget::ALL.map(|b| (b, names::budget(b))),
             &mut s.options.budget,
         );
         if details(ui, &mut self.studio.open[Section::Batch]) {

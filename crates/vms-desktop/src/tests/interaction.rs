@@ -208,7 +208,7 @@ fn rendered_inputs_start_replay_and_share_cli_artifacts() {
     assert_eq!(case, t.work.draft);
     assert_eq!(case.input.road.track, Track::Right);
     assert_eq!(replayed[680].state, t.work.run.samples[680].state);
-    assert_eq!(t.work.history[0].0, id);
+    assert_eq!(t.work.history[0].id, id);
     let command = t.click((1270., 28.));
     assert!(command.platform_output.commands.iter().any(|c|matches!(c,egui::OutputCommand::CopyText(s) if s.contains("vms.exe") && s.contains("full-car-14") && s.contains("right"))));
 }

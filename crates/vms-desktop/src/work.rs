@@ -6,8 +6,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
-use vms_compute::{Backend, Budget, Decision, Options, Progress, Report};
-use vms_lab::session;
+use vms_compute::{Decision, Options, Progress, Report};
+use vms_lab::session::{self, Listed};
 use vms_runner::{
     self as runner,
     batch::{self, Axis, Grid},
@@ -19,12 +19,6 @@ mod lab;
 pub use lab::{ExperimentTrace, Setup, export_signals, read_input, save_input};
 #[cfg(test)]
 mod tests;
-
-// Kept as a strict single-case API for callers that cannot accept a lab.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn read_case(path: &Path) -> runner::Result<Case> {
-    full::parse(&runner::read_file(path, full::CASE_LIMIT)?)
-}
 
 pub fn save_case(case: &Case, path: &Path) -> runner::Result<()> {
     case.validate()?;
@@ -76,18 +70,10 @@ impl SweepConfig {
     }
     pub fn cli(&self, case: &Case) -> String {
         let [a, b] = self.specs(case);
-        let bkend = match self.options.backend {
-            Backend::Cpu => "cpu",
-            Backend::Gpu => "gpu",
-            Backend::Auto => "auto",
-        };
-        let budget = match self.options.budget {
-            Budget::Background => "background",
-            Budget::Balanced => "balanced",
-            Budget::Throughput => "throughput",
-        };
         format!(
-            "sweep - --axis {a} --axis {b} --max-cases 65536 --backend {bkend} --budget {budget} --top 10"
+            "sweep - --axis {a} --axis {b} --max-cases 65536 --backend {} --budget {} --top 10",
+            self.options.backend.id(),
+            self.options.budget.id()
         )
     }
 }
@@ -351,18 +337,7 @@ fn run(
     Ok(Output::Simulation(Box::new(result)))
 }
 
-/// ID and title of the newest runs. Titles are only hints: loading a run
-/// checks all of its files.
-pub fn recent(root: &Path) -> Vec<(String, String)> {
+/// The newest runs for the list. Loading one checks all of its files.
+pub fn recent(root: &Path) -> Vec<Listed> {
     session::recent(root, 12)
-        .into_iter()
-        .map(|run| {
-            let title = match run.case_id {
-                Some(case) if session::is_experiment(&run.id) => format!("실험 {case}"),
-                Some(case) => case,
-                None => "실험".to_owned(),
-            };
-            (run.id, title)
-        })
-        .collect()
 }

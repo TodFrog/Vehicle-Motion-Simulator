@@ -6,7 +6,7 @@
 //! chosen one. Pages, result tabs and signals carry their names in their own tables. One more pair
 //! is in running text only: "차량 컴퓨터" in the settings is "ECU" in the results.
 use crate::vehicle::Vehicle;
-use vms_compute::Backend;
+use vms_compute::{Backend, Budget};
 use vms_vehicle::{
     Method, Track, VehicleKind,
     catalog::{Driven, Linkage, Power, Ride, Variant},
@@ -117,6 +117,21 @@ pub fn backend(backend: Backend) -> &'static str {
         Backend::Cpu => "CPU  f64",
         Backend::Gpu => "GPU  f32",
         Backend::Auto => "자동",
+    }
+}
+/// On the buttons of the batch page. They have no room for the number format.
+pub fn backend_button(backend: Backend) -> &'static str {
+    match backend {
+        Backend::Cpu => "CPU",
+        Backend::Gpu => "GPU",
+        Backend::Auto => "자동",
+    }
+}
+pub fn budget(budget: Budget) -> &'static str {
+    match budget {
+        Budget::Background => "다른 작업",
+        Budget::Balanced => "균형",
+        Budget::Throughput => "계산 속도",
     }
 }
 /// Work that a job reports while it runs.

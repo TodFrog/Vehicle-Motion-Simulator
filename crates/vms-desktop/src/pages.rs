@@ -91,7 +91,7 @@ table! {
             tab: Some(Tab::Batch),
             extra: Extra::DetailsBelow,
             window: None,
-            draw: Workbench::search,
+            draw: Workbench::batch_controls,
         }
         World {
             arg: None,

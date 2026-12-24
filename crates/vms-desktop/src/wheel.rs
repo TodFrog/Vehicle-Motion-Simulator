@@ -4,8 +4,8 @@ use crate::ui::{form::note_in, theme::*};
 use eframe::egui::{self, *};
 use std::time::Duration;
 use vms_wheel::{
-    Axes, Axis, Calibration, Controls, End, LiveInput, MAX_RECORDING_S, Monitor, Pedal, Pedals,
-    Phase, Recording, Settings, Shape, Status, Step, Wizard,
+    Axes, Axis, Calibration, Controls, End, MAX_RECORDING_S, Monitor, Pedal, Pedals, Phase,
+    Recording, Settings, Shape, Status, Step, Wizard,
 };
 
 mod editor;
@@ -55,11 +55,6 @@ impl WheelPanel {
     }
     pub fn settings(&self) -> &Settings {
         &self.settings
-    }
-    /// Latest controls for a live simulation on another thread.
-    #[allow(dead_code)]
-    fn live(&self) -> LiveInput {
-        self.monitor.live()
     }
 
     /// Fits a column about 200 points wide. Call inside a vertical scroll area.

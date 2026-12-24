@@ -16,7 +16,7 @@ use crate::{
     work::Request,
 };
 use vms_compute::Backend;
-use vms_lab::{experiment::Ecu, world::Traffic};
+use vms_lab::{experiment::Ecu, session::Listed, world::Traffic};
 
 const WINDOWS: [[f32; 2]; 3] = [[1060., 680.], [1500., 900.], [1920., 1080.]];
 /// Widths of the settings column in the smallest and in a large window.
@@ -199,11 +199,16 @@ impl App {
         let work = &mut self.work;
         let id = work.run.run_id.take();
         if id.is_some() {
-            work.run.run_id = Some("run-0".into());
+            // The prefix marks an experiment.
+            work.run.run_id = Some("lab-0".into());
+            let listed = |id: &str, case: &str| Listed {
+                id: id.into(),
+                case_id: Some(case.into()),
+            };
             work.history = vec![
-                ("run-0".into(), "실험 follow-lead".into()),
-                ("run-1".into(), "lane-double".into()),
-                ("run-2".into(), "시험 이름이 목록보다 긴 기록".into()),
+                listed("lab-0", "follow-lead"),
+                listed("run-1", "lane-double"),
+                listed("run-2", "시험 이름이 목록보다 긴 기록"),
             ];
         }
         if let Some(trace) = work

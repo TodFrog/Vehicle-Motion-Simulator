@@ -5,7 +5,7 @@ use crate::{
     args::Args,
     pages::Section,
     results::Tab,
-    testkit::driver,
+    testkit::{driver, read_case},
     work::{self, Request},
     workspace::preferences::TEST_PAGES,
 };
@@ -40,14 +40,15 @@ fn profile_files_and_history_keep_the_requested_vehicle() {
     assert_eq!(std::fs::read(file).unwrap(), source);
     let copy = t.dir.path().join("copy.json");
     work::save_case(&case, &copy).unwrap();
-    assert_eq!(work::read_case(&copy).unwrap(), case);
+    assert_eq!(read_case(&copy).unwrap(), case);
     t.work.section = Section::Vehicle;
     t.frame(vec![]);
     assert_eq!(t.work.draft, case);
     t.work.start(&t.window.ctx, Request::Persist);
     t.finish();
     let id = t.work.run.run_id.clone().unwrap();
-    assert_eq!(t.work.history[0], (id.clone(), case.case_id.clone()));
+    assert_eq!(t.work.history[0].id, id);
+    assert_eq!(t.work.history[0].case_id, Some(case.case_id.clone()));
     t.work.set_draft(&t.window.ctx, preset(0), Some(0));
     t.finish();
     t.work.start(&t.window.ctx, Request::Load(id));
@@ -87,7 +88,7 @@ fn explicit_files_do_not_inherit_ui_edits_or_change_persistent_settings() {
         assert_eq!(t.work.draft, original);
     }
     t.work.save_preferences();
-    assert_eq!(work::read_case(&file).unwrap(), original);
+    assert_eq!(read_case(&file).unwrap(), original);
 }
 
 #[test]

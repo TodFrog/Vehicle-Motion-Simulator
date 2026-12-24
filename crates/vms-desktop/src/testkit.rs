@@ -283,6 +283,12 @@ fn start(ctx: &Context, argv: &[&str], dir: &Path) -> Workbench {
     Workbench::new(&cc, &args, paths).unwrap()
 }
 
+/// Reads a file that holds a single case and refuses one with an experiment.
+pub fn read_case(path: &Path) -> vms_runner::Result<vms_runner::full::Case> {
+    use vms_runner::full;
+    full::parse(&vms_runner::read_file(path, full::CASE_LIMIT)?)
+}
+
 /// A made-up drive: straight on, then a little to the left.
 pub fn driver() -> vms_lab::experiment::Driver {
     use vms_lab::experiment::{Driver, Pedals};

@@ -47,7 +47,7 @@ fn files_preserve_all_setups_and_use_plain_json_without_options() {
         save_input(&case, &s, &path).unwrap();
         assert!(save_input(&case, &s, &path).is_err());
         assert_eq!(read_input(&path).unwrap(), (case.clone(), s.clone()));
-        assert_eq!(read_case(&path).is_ok(), !s.is_session());
+        assert_eq!(crate::testkit::read_case(&path).is_ok(), !s.is_session());
         let preview = Run::preview_with(case.clone(), s.clone()).unwrap();
         assert_eq!(preview.experiment.is_some(), s.is_session());
         assert!(preview.matches_setup(&s));
@@ -81,7 +81,7 @@ fn both_history_formats_restore_and_tampered_lab_is_not_replayed() {
         assert!(
             recent(root)
                 .iter()
-                .any(|(name, title)| name == id && title.contains(&c.case_id))
+                .any(|run| run.id == id && run.case_id == Some(c.case_id.clone()))
         );
         let loaded = Run::load(root, id).unwrap();
         assert_eq!(loaded.run_id, saved.run_id);
@@ -100,7 +100,7 @@ fn both_history_formats_restore_and_tampered_lab_is_not_replayed() {
             std::fs::write(root.join(id).join("frames.jsonl"), b"corrupt").unwrap();
             assert!(matches!(Run::load(root,id),Err(e) if e.code=="INTEGRITY_ERROR"));
             std::fs::remove_file(root.join(id).join("manifest.sha256")).unwrap();
-            assert!(recent(root).iter().all(|(name, _)| name != id));
+            assert!(recent(root).iter().all(|run| run.id != id));
         }
     }
     assert!(matches!(Run::load(root,"lab-1/../../other"),Err(e) if e.code=="INVALID_INPUT"));
@@ -338,7 +338,7 @@ fn background_replay_uses_saved_setup_and_a_label_alone_allows_a_cpu_sweep() {
         samples: [2, 2],
         ..Default::default()
     };
-    sweep.options.backend = Backend::Cpu;
+    sweep.options.backend = vms_compute::Backend::Cpu;
     let Output::Search(rows) = finish(label, Request::Sweep(sweep)) else {
         panic!()
     };

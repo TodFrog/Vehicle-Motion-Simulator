@@ -3,7 +3,7 @@
 use crate::args::Args;
 use std::path::PathBuf;
 
-/// The folder of everything below. Only `main` asks for it: every test hands in its own.
+/// The folder of everything below. Only `native::run` asks for it: every test hands in its own.
 pub fn user_folder() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|v| PathBuf::from(v).join("VehicleMotionSim"))
 }

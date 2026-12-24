@@ -103,7 +103,7 @@ impl Workbench {
         if icon_button(ui, "camera-reset", a, Icon::Reset, "카메라 초기화", false).clicked() {
             self.scene.set_view(self.view);
         }
-        self.movie_button(ui, r, a);
+        self.movie_button(ui, a);
         if self.has_trace()
             && profile
             && (!self.movie.expanded || r.width() > 835.)
