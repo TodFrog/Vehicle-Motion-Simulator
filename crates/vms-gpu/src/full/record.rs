@@ -1,5 +1,5 @@
 //! What the shader returns for each case.
-use vms_vehicle::{Outcome, check_state};
+use vms_vehicle::{Outcome, check_state, suspension::STOP_DEPTH};
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -24,9 +24,9 @@ impl crate::Record for Record {
     fn decode(&self, steps: u32) -> Result<Outcome, String> {
         if self.failed != 0 || self.completed != steps || self.intervals_at_limit > steps {
             let reason = match self.failed {
-                2 => "wheel travel exceeds road profile spacing",
-                3 => "damped suspension stop depth exceeds 0.10 m",
-                _ => "invalid or incomplete state",
+                2 => "wheel travel exceeds road profile spacing".into(),
+                3 => format!("damped suspension stop depth exceeds {STOP_DEPTH:.2} m"),
+                _ => "invalid or incomplete state".to_owned(),
             };
             return Err(format!(
                 "invalid GPU trajectory at step {} of {steps}: {reason}",

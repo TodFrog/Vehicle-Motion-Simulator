@@ -68,7 +68,7 @@ impl Environment<'_> {
                         || (a.rebound_stop_n_per_m > 0. && -c > a.rebound_gap_m + STOP_DEPTH))
                 {
                     return Err(format!(
-                        "wheel {i} exceeds the 0.10 m damped stop penetration bound"
+                        "wheel {i} exceeds the {STOP_DEPTH:.2} m damped stop penetration bound"
                     ));
                 }
             }

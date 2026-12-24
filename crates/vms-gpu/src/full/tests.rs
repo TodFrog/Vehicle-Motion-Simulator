@@ -79,6 +79,38 @@ fn compare(actual: &Outcome, expected: &Outcome) {
 }
 
 #[test]
+fn every_command_makes_progress() {
+    let design = vms_vehicle::catalog::Design::standard(vms_vehicle::VehicleKind::Suv);
+    for params in [Params::default(), design.params()] {
+        let cases = [(params, Input::default())];
+        let bounds = Bounds::of(&cases, Features::for_cases(&cases));
+        for count in [1, TILE as u32, u32::MAX] {
+            assert!(bounds.ticks(count) > 0, "{count} cases");
+        }
+    }
+}
+
+#[test]
+fn the_stop_depth_is_reported_like_on_the_cpu() {
+    use bytemuck::Zeroable;
+    let mut rec = Record::zeroed();
+    rec.failed = 3;
+    let error = rec.decode(1).unwrap_err();
+    let reason = "damped suspension stop depth exceeds 0.10 m";
+    assert!(error.ends_with(reason), "{error}");
+
+    let params = Params {
+        suspension: Some(Default::default()),
+        ..Params::default()
+    };
+    let mut state = [0.; 36];
+    state[vms_vehicle::idx::Z] = -1.;
+    let error = Environment::default().check_step(&params, &state, 0.001);
+    let reason = "wheel 0 exceeds the 0.10 m damped stop penetration bound";
+    assert_eq!(error.unwrap_err(), reason);
+}
+
+#[test]
 fn record_layout_and_failure_detection() {
     use bytemuck::Zeroable;
     assert_eq!(size_of::<Record>(), 240);

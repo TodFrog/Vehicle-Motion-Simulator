@@ -28,9 +28,10 @@ impl Bounds {
         }
     }
 
-    /// Ticks of one command for a tile of this size.
+    /// Ticks of one command for a tile of this size. No tick at all would
+    /// repeat the command forever.
     pub fn ticks(&self, cases: u32) -> u32 {
-        self.ticks.min(self.vehicle_steps / cases)
+        self.ticks.min(self.vehicle_steps / cases).max(1)
     }
 }
 
