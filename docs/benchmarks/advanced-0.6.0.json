@@ -1,5 +1,5 @@
 {
-  "started_utc": "2026-12-23T08:40:26.721391+00:00",
+  "started_utc": "2026-12-24T09:53:07.456863+00:00",
   "repeat_after_cold": 3,
   "results": [
     {
@@ -9,32 +9,32 @@
       "axes": [
         "/speed_kmh=54"
       ],
-      "started_utc": "2026-12-23T08:40:27.163770+00:00",
+      "started_utc": "2026-12-24T09:53:07.711873+00:00",
       "source_sha256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
       "steps_per_case": 4800,
       "total_steps_per_pass": 4800,
-      "paired_cli_wall_ms": 717.8219999768771,
+      "paired_cli_wall_ms": 636.9584000203758,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 1,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 10.9817,
-        "cpu_median_ms": 12.4715,
+        "cpu_cold_ms": 16.7937,
+        "cpu_median_ms": 12.3452,
         "cpu_ms": [
-          11.9203,
-          12.6546,
-          12.4715
+          15.227400000000001,
+          9.5213,
+          12.3452
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 313.69780000000003,
-        "gpu_cold_ms": 375.1213,
-        "gpu_first_dispatch_ms": 61.4235,
-        "gpu_median_ms": 54.231300000000005,
+        "device_setup_ms": 247.6918,
+        "gpu_cold_ms": 304.6682,
+        "gpu_first_dispatch_ms": 56.976400000000005,
+        "gpu_median_ms": 48.4039,
         "gpu_ms": [
-          49.200599999999994,
-          54.231300000000005,
-          54.5407
+          47.928900000000006,
+          48.4039,
+          54.8638
         ],
         "max_abs_error": {
           "final_position_m": 1.0693182611294574e-05,
@@ -48,10 +48,10 @@
           "peak_pitch_rad": 1.8062147975200782e-09,
           "peak_roll_rad": 2.640247270813134e-09
         },
-        "max_interval_ms": 13.2381,
+        "max_interval_ms": 10.2535,
         "outside_indices": [],
-        "speedup_cold": 0.029275063826021075,
-        "speedup_warm": 0.22996867122860784,
+        "speedup_cold": 0.05512127619489005,
+        "speedup_warm": 0.25504556451029775,
         "step_us": 500,
         "steps_per_case": 4800,
         "submissions": 600,
@@ -80,7 +80,7 @@
       "warnings": [],
       "outside_indices_clipped": false,
       "status": "passed",
-      "elapsed_ms": 718.0816999753006
+      "elapsed_ms": 637.1457999921404
     },
     {
       "case": "advanced",
@@ -91,32 +91,32 @@
         "/vehicle/suspension/0/spring_n_per_m=26000:36000:4",
         "/vehicle/tire/1/stiffness_y=12:18:4"
       ],
-      "started_utc": "2026-12-23T08:40:27.882123+00:00",
+      "started_utc": "2026-12-24T09:53:08.348487+00:00",
       "source_sha256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
       "steps_per_case": 4800,
       "total_steps_per_pass": 614400,
-      "paired_cli_wall_ms": 1367.3654999874998,
+      "paired_cli_wall_ms": 1010.6319999904372,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 128,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 178.52599999999998,
-        "cpu_median_ms": 186.6132,
+        "cpu_cold_ms": 115.03720000000001,
+        "cpu_median_ms": 102.8108,
         "cpu_ms": [
-          168.52100000000002,
-          186.6132,
-          186.7568
+          102.8108,
+          101.1967,
+          103.3314
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 280.5954,
-        "gpu_cold_ms": 346.1681,
-        "gpu_first_dispatch_ms": 65.5727,
-        "gpu_median_ms": 53.1291,
+        "device_setup_ms": 243.0951,
+        "gpu_cold_ms": 299.9441,
+        "gpu_first_dispatch_ms": 56.849,
+        "gpu_median_ms": 51.9191,
         "gpu_ms": [
-          53.1291,
-          53.302299999999995,
-          50.6674
+          55.8749,
+          47.2348,
+          51.9191
         ],
         "max_abs_error": {
           "final_position_m": 1.5155029639179113e-05,
@@ -130,10 +130,10 @@
           "peak_pitch_rad": 1.0391014289463929e-08,
           "peak_roll_rad": 9.80821121682185e-08
         },
-        "max_interval_ms": 15.7145,
+        "max_interval_ms": 8.3448,
         "outside_indices": [],
-        "speedup_cold": 0.5157205415519223,
-        "speedup_warm": 3.5124479804852706,
+        "speedup_cold": 0.38352879753260694,
+        "speedup_warm": 1.9802115213861566,
         "step_us": 500,
         "steps_per_case": 4800,
         "submissions": 600,
@@ -187,7 +187,7 @@
       "warnings": [],
       "outside_indices_clipped": false,
       "status": "passed",
-      "elapsed_ms": 1367.606900021201
+      "elapsed_ms": 1010.8254000078887
     },
     {
       "case": "advanced",
@@ -198,32 +198,32 @@
         "/vehicle/suspension/0/spring_n_per_m=26000:36000:8",
         "/vehicle/tire/1/stiffness_y=12:18:8"
       ],
-      "started_utc": "2026-12-23T08:40:29.250471+00:00",
+      "started_utc": "2026-12-24T09:53:09.360619+00:00",
       "source_sha256": "612134448a73d6ba301f7e0503c6156461009d2db977972477840b10ced0ab29",
       "steps_per_case": 4800,
       "total_steps_per_pass": 4915200,
-      "paired_cli_wall_ms": 6214.039200014668,
+      "paired_cli_wall_ms": 3999.831900000572,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 1024,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 1305.0833,
-        "cpu_median_ms": 1336.2774,
+        "cpu_cold_ms": 776.0188,
+        "cpu_median_ms": 779.5337,
         "cpu_ms": [
-          1336.2774,
-          1366.9023,
-          1281.4321
+          776.0933,
+          787.1696000000001,
+          779.5337
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 242.7889,
-        "gpu_cold_ms": 325.2117,
-        "gpu_first_dispatch_ms": 82.42280000000001,
-        "gpu_median_ms": 159.8481,
+        "device_setup_ms": 234.702,
+        "gpu_cold_ms": 307.5608,
+        "gpu_first_dispatch_ms": 72.8588,
+        "gpu_median_ms": 152.93619999999999,
         "gpu_ms": [
-          72.63749999999999,
-          189.79950000000002,
-          159.8481
+          91.13680000000001,
+          186.5596,
+          152.93619999999999
         ],
         "max_abs_error": {
           "final_position_m": 1.6143304516424722e-05,
@@ -237,10 +237,10 @@
           "peak_pitch_rad": 1.1532588511768693e-08,
           "peak_roll_rad": 8.067232421665738e-08
         },
-        "max_interval_ms": 14.2836,
+        "max_interval_ms": 10.1421,
         "outside_indices": [],
-        "speedup_cold": 4.013026899093728,
-        "speedup_warm": 8.35967021190743,
+        "speedup_cold": 2.5231394898179484,
+        "speedup_warm": 5.097116967729027,
         "step_us": 500,
         "steps_per_case": 4800,
         "submissions": 1200,
@@ -312,7 +312,7 @@
       "status": "passed",
       "fresh_cli": {
         "cpu": {
-          "wall_ms": 1502.167000027839,
+          "wall_ms": 817.5292999949306,
           "compute": {
             "adapter": null,
             "backend": "cpu",
@@ -330,10 +330,10 @@
             "step_us": 500,
             "steps_per_case": 4800,
             "timings": {
-              "compute_ms": 1384.8077,
+              "compute_ms": 787.0222,
               "device_setup_ms": 0.0,
               "discarded_gpu_ms": 0.0,
-              "elapsed_ms": 1396.3790000000001,
+              "elapsed_ms": 787.3598000000001,
               "estimated_auto_gpu_ms": null,
               "estimated_cpu_direct_ms": null,
               "gpu_submissions": 0,
@@ -363,7 +363,7 @@
           }
         },
         "gpu": {
-          "wall_ms": 546.1055999912787,
+          "wall_ms": 550.775799958501,
           "compute": {
             "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
             "backend": "gpu",
@@ -474,19 +474,19 @@
             "step_us": 500,
             "steps_per_case": 4800,
             "timings": {
-              "compute_ms": 83.95710000000001,
-              "device_setup_ms": 269.1696,
+              "compute_ms": 85.2877,
+              "device_setup_ms": 256.6918,
               "discarded_gpu_ms": 0.0,
-              "elapsed_ms": 431.3083,
+              "elapsed_ms": 442.7874,
               "estimated_auto_gpu_ms": null,
               "estimated_cpu_direct_ms": null,
               "gpu_submissions": 300,
-              "max_gpu_interval_ms": 9.159199999999998,
+              "max_gpu_interval_ms": 9.975100000000001,
               "pilot_cases": 0,
               "pilot_cpu_ms": 0.0,
               "pilot_gpu_ms": 0.0,
-              "verification_ms": 44.6113,
-              "yields": 8
+              "verification_ms": 30.5576,
+              "yields": 9
             }
           },
           "candidate": {
@@ -507,109 +507,16 @@
           }
         },
         "auto": {
-          "wall_ms": 768.4426000050735,
+          "wall_ms": 1389.6203999756835,
           "compute": {
             "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
-            "backend": "gpu",
+            "backend": "cpu",
             "cases": 1024,
-            "cpu_rechecks": [
-              {
-                "cpu_f64": {
-                  "max_compression_m": 0.036624913021798634,
-                  "min_fz_n": 718.7366770890862,
-                  "peak_az_mps2": 1.6760736159237664,
-                  "peak_heave_m": 0.006820110301543805,
-                  "peak_pitch_rad": 0.006989024524899439,
-                  "peak_roll_rad": 0.019290470080520206
-                },
-                "delta": {
-                  "final_position_m": 6.375541592645438e-06,
-                  "final_tire_deformation_m": 2.160343609731996e-08,
-                  "final_yaw_rate_radps": 2.2135285801527793e-07,
-                  "max_compression_m": 2.6926274800109784e-08,
-                  "max_scaled_error": 0.0009405883171588963,
-                  "min_fz_n": 0.005720057836242631,
-                  "peak_az_mps2": 4.223736564945568e-07,
-                  "peak_heave_m": 1.6996070419106335e-09,
-                  "peak_pitch_rad": 3.6706647435144624e-09,
-                  "peak_roll_rad": 2.0982767634514232e-08
-                },
-                "index": 0
-              },
-              {
-                "cpu_f64": {
-                  "max_compression_m": 0.03663111341108072,
-                  "min_fz_n": 734.6810870632785,
-                  "peak_az_mps2": 1.6760078726802883,
-                  "peak_heave_m": 0.006820739624436026,
-                  "peak_pitch_rad": 0.006971435526432098,
-                  "peak_roll_rad": 0.01766831984065738
-                },
-                "delta": {
-                  "final_position_m": 7.4647763289724275e-06,
-                  "final_tire_deformation_m": 2.5188052689591178e-08,
-                  "final_yaw_rate_radps": 1.5817273160689815e-07,
-                  "max_compression_m": 1.725662934770611e-08,
-                  "max_scaled_error": 0.0013680107265139608,
-                  "min_fz_n": 0.001155422653482674,
-                  "peak_az_mps2": 9.478534641615965e-07,
-                  "peak_heave_m": 4.744742984792716e-09,
-                  "peak_pitch_rad": 1.4919325696735597e-09,
-                  "peak_roll_rad": 2.2326337958955556e-08
-                },
-                "index": 7
-              },
-              {
-                "cpu_f64": {
-                  "max_compression_m": 0.04118805638477065,
-                  "min_fz_n": 472.5170398275736,
-                  "peak_az_mps2": 1.766172921625349,
-                  "peak_heave_m": 0.005174607792820353,
-                  "peak_pitch_rad": 0.00528039684118928,
-                  "peak_roll_rad": 0.02826224131836083
-                },
-                "delta": {
-                  "final_position_m": 9.171435594805728e-06,
-                  "final_tire_deformation_m": 1.1189105796408083e-08,
-                  "final_yaw_rate_radps": 3.324311279029324e-07,
-                  "max_compression_m": 8.5778548569726e-09,
-                  "max_scaled_error": 0.001129704245553013,
-                  "min_fz_n": 0.0070300619486260985,
-                  "peak_az_mps2": 3.9335844226329186e-07,
-                  "peak_heave_m": 7.73924173792101e-09,
-                  "peak_pitch_rad": 9.912043659812686e-10,
-                  "peak_roll_rad": 5.45228877324444e-08
-                },
-                "index": 512
-              },
-              {
-                "cpu_f64": {
-                  "max_compression_m": 0.04172661054720623,
-                  "min_fz_n": 566.2038439526668,
-                  "peak_az_mps2": 1.903099877385736,
-                  "peak_heave_m": 0.0067606973054207715,
-                  "peak_pitch_rad": 0.004041526962485957,
-                  "peak_roll_rad": 0.02989425845071575
-                },
-                "delta": {
-                  "final_position_m": 9.944145683416285e-06,
-                  "final_tire_deformation_m": 2.2722229105209824e-08,
-                  "final_yaw_rate_radps": 3.214328400946709e-07,
-                  "max_compression_m": 1.0074164211171244e-09,
-                  "max_scaled_error": 0.0013797770242122897,
-                  "min_fz_n": 0.001939655791829864,
-                  "peak_az_mps2": 3.7476575331929496e-07,
-                  "peak_heave_m": 1.3562239560560574e-09,
-                  "peak_pitch_rad": 1.4272004845300446e-09,
-                  "peak_roll_rad": 1.4524905889157225e-08
-                },
-                "index": 1023
-              }
-            ],
+            "cpu_rechecks": [],
             "cpu_threads": 14,
-            "precision": "f32",
-            "reason": "pilot_within_tolerance_estimated_gpu_advantage",
-            "rechecks_passed": true,
+            "precision": "f64",
+            "reason": "pilot_no_clear_speedup",
+            "rechecks_passed": null,
             "requested": {
               "backend": "auto",
               "budget": "balanced"
@@ -618,30 +525,30 @@
             "step_us": 500,
             "steps_per_case": 4800,
             "timings": {
-              "compute_ms": 70.4755,
-              "device_setup_ms": 246.6033,
+              "compute_ms": 811.4847,
+              "device_setup_ms": 256.6468,
               "discarded_gpu_ms": 0.0,
-              "elapsed_ms": 639.4562000000001,
-              "estimated_auto_gpu_ms": 1017.9767749999999,
-              "estimated_cpu_direct_ms": 1341.3919999999998,
-              "gpu_submissions": 450,
-              "max_gpu_interval_ms": 10.908199999999999,
+              "elapsed_ms": 1281.1544000000001,
+              "estimated_auto_gpu_ms": 970.8563375,
+              "estimated_cpu_direct_ms": 956.296,
+              "gpu_submissions": 150,
+              "max_gpu_interval_ms": 8.7317,
               "pilot_cases": 128,
-              "pilot_cpu_ms": 167.67399999999998,
-              "pilot_gpu_ms": 58.926899999999996,
-              "verification_ms": 50.8674,
-              "yields": 13
+              "pilot_cpu_ms": 119.537,
+              "pilot_gpu_ms": 60.2639,
+              "verification_ms": 0.0,
+              "yields": 6
             }
           },
           "candidate": {
             "index": 7,
             "metrics": {
-              "max_compression_m": 0.03663109615445137,
-              "min_fz_n": 734.679931640625,
-              "peak_az_mps2": 1.6760088205337524,
-              "peak_heave_m": 0.00682074436917901,
-              "peak_pitch_rad": 0.006971437018364668,
-              "peak_roll_rad": 0.01766829751431942
+              "max_compression_m": 0.03663111341108072,
+              "min_fz_n": 734.6810870632785,
+              "peak_az_mps2": 1.6760078726802883,
+              "peak_heave_m": 0.006820739624436026,
+              "peak_pitch_rad": 0.006971435526432098,
+              "peak_roll_rad": 0.01766831984065738
             },
             "values": [
               36.0,
@@ -651,7 +558,7 @@
           }
         }
       },
-      "elapsed_ms": 9031.634399987524
+      "elapsed_ms": 6758.586600015406
     },
     {
       "case": "rough",
@@ -661,32 +568,32 @@
         "/speed_kmh=54:72:8",
         "/vehicle/suspension/0/spring_n_per_m=26000:36000:4"
       ],
-      "started_utc": "2026-12-23T08:40:38.282517+00:00",
+      "started_utc": "2026-12-24T09:53:16.119914+00:00",
       "source_sha256": "2d41583fe8355d5cdbee2bd0b5968f486b625191e0fb2f2d3359cb8173e4833a",
       "steps_per_case": 15000,
       "total_steps_per_pass": 480000,
-      "paired_cli_wall_ms": 1587.418200011598,
+      "paired_cli_wall_ms": 1467.1886000433005,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 32,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 164.40660000000003,
-        "cpu_median_ms": 169.5265,
+        "cpu_cold_ms": 103.3895,
+        "cpu_median_ms": 106.1879,
         "cpu_ms": [
-          170.2923,
-          160.2877,
-          169.5265
+          106.1879,
+          102.6879,
+          146.4743
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 259.7478,
-        "gpu_cold_ms": 405.8088,
-        "gpu_first_dispatch_ms": 146.061,
-        "gpu_median_ms": 129.1961,
+        "device_setup_ms": 224.9193,
+        "gpu_cold_ms": 395.1309,
+        "gpu_first_dispatch_ms": 170.2116,
+        "gpu_median_ms": 169.39270000000002,
         "gpu_ms": [
-          133.55780000000001,
-          129.1961,
-          127.3502
+          174.0538,
+          136.44,
+          169.39270000000002
         ],
         "max_abs_error": {
           "final_position_m": 1.5134315761774808e-05,
@@ -700,10 +607,10 @@
           "peak_pitch_rad": 1.141324130864152e-08,
           "peak_roll_rad": 1.352199856599623e-08
         },
-        "max_interval_ms": 9.0317,
+        "max_interval_ms": 8.524500000000002,
         "outside_indices": [],
-        "speedup_cold": 0.40513315630415114,
-        "speedup_warm": 1.3121642216754221,
+        "speedup_cold": 0.26165885786204013,
+        "speedup_warm": 0.6268741214940194,
         "step_us": 500,
         "steps_per_case": 15000,
         "submissions": 1876,
@@ -748,7 +655,7 @@
       "warnings": [],
       "outside_indices_clipped": false,
       "status": "passed",
-      "elapsed_ms": 1587.5884999986738
+      "elapsed_ms": 1467.3376999562606
     },
     {
       "case": "contact",
@@ -758,32 +665,32 @@
         "/speed_kmh=66,72",
         "/controls/brake_nm=1500,1800"
       ],
-      "started_utc": "2026-12-23T08:40:39.870056+00:00",
+      "started_utc": "2026-12-24T09:53:17.587828+00:00",
       "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
       "steps_per_case": 2000,
       "total_steps_per_pass": 8000,
-      "paired_cli_wall_ms": 485.78509999788366,
+      "paired_cli_wall_ms": 549.7199999517761,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 4,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 6.7322,
-        "cpu_median_ms": 7.0383,
+        "cpu_cold_ms": 4.2464,
+        "cpu_median_ms": 6.918200000000001,
         "cpu_ms": [
-          7.1231,
-          7.0383,
-          6.3738
+          7.0827,
+          4.273,
+          6.918200000000001
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 237.7377,
-        "gpu_cold_ms": 271.1879,
-        "gpu_first_dispatch_ms": 33.4502,
-        "gpu_median_ms": 22.8684,
+        "device_setup_ms": 229.9168,
+        "gpu_cold_ms": 262.3157,
+        "gpu_first_dispatch_ms": 32.398900000000005,
+        "gpu_median_ms": 23.437900000000003,
         "gpu_ms": [
-          25.388399999999997,
-          22.8684,
-          22.3909
+          24.866200000000003,
+          23.0417,
+          23.437900000000003
         ],
         "max_abs_error": {
           "final_position_m": 1.3492993355189538e-06,
@@ -797,10 +704,10 @@
           "peak_pitch_rad": 4.067391470852222e-08,
           "peak_roll_rad": 4.737810534866105e-08
         },
-        "max_interval_ms": 8.6881,
+        "max_interval_ms": 8.0763,
         "outside_indices": [],
-        "speedup_cold": 0.02482485391125489,
-        "speedup_warm": 0.307774046282206,
+        "speedup_cold": 0.01618812751200176,
+        "speedup_warm": 0.29517149573980606,
         "step_us": 250,
         "steps_per_case": 2000,
         "submissions": 252,
@@ -837,7 +744,7 @@
       "warnings": [],
       "outside_indices_clipped": false,
       "status": "passed",
-      "elapsed_ms": 486.00899998564273
+      "elapsed_ms": 549.8808999545872
     },
     {
       "case": "contact",
@@ -847,32 +754,32 @@
         "/speed_kmh=66,72",
         "/controls/brake_nm=1500,1800"
       ],
-      "started_utc": "2026-12-23T08:40:40.356760+00:00",
+      "started_utc": "2026-12-24T09:53:18.137504+00:00",
       "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
       "steps_per_case": 500,
       "total_steps_per_pass": 2000,
-      "paired_cli_wall_ms": 425.92000000877306,
+      "paired_cli_wall_ms": 454.5221999869682,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 4,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 3.4213,
-        "cpu_median_ms": 3.3049,
+        "cpu_cold_ms": 2.3806000000000003,
+        "cpu_median_ms": 3.4655,
         "cpu_ms": [
-          3.3049,
-          3.4788,
-          2.7986999999999997
+          2.6864,
+          4.2695,
+          3.4655
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 240.0855,
-        "gpu_cold_ms": 261.3516,
-        "gpu_first_dispatch_ms": 21.266099999999998,
-        "gpu_median_ms": 10.884400000000001,
+        "device_setup_ms": 229.0738,
+        "gpu_cold_ms": 248.8397,
+        "gpu_first_dispatch_ms": 19.7659,
+        "gpu_median_ms": 10.7745,
         "gpu_ms": [
-          10.884400000000001,
-          11.1295,
-          10.7476
+          10.7844,
+          10.7745,
+          10.5077
         ],
         "max_abs_error": {
           "final_position_m": 8.375976818448385e-07,
@@ -886,7 +793,7 @@
           "peak_pitch_rad": 3.1618797725896375e-08,
           "peak_roll_rad": 4.458537135668128e-08
         },
-        "max_interval_ms": 9.0718,
+        "max_interval_ms": 8.1111,
         "outside_indices": [],
         "refinement_warnings": [
           {
@@ -900,8 +807,8 @@
             "index": 3
           }
         ],
-        "speedup_cold": 0.013090794163877319,
-        "speedup_warm": 0.30363639704531253,
+        "speedup_cold": 0.009566801438837936,
+        "speedup_warm": 0.3216390551765743,
         "step_us": 1000,
         "steps_per_case": 500,
         "submissions": 64,
@@ -949,7 +856,7 @@
       ],
       "outside_indices_clipped": false,
       "status": "warning",
-      "elapsed_ms": 426.09169997740537
+      "elapsed_ms": 454.68330004950985
     },
     {
       "case": "lateral",
@@ -959,32 +866,32 @@
         "/speed_kmh=36:54:8",
         "/controls/front_steer_deg=-2,-1,1,2"
       ],
-      "started_utc": "2026-12-23T08:40:40.783229+00:00",
+      "started_utc": "2026-12-24T09:53:18.590945+00:00",
       "source_sha256": "6ca236d725880736a63faa610a3038534f1b7241b8f7ed77370b4b328b1f05e1",
       "steps_per_case": 4800,
       "total_steps_per_pass": 153600,
-      "paired_cli_wall_ms": 705.8268999971915,
+      "paired_cli_wall_ms": 756.0491000185721,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 32,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 48.4553,
-        "cpu_median_ms": 44.8363,
+        "cpu_cold_ms": 27.247,
+        "cpu_median_ms": 31.410300000000003,
         "cpu_ms": [
-          44.7566,
-          45.557,
-          44.8363
+          77.39219999999999,
+          28.0076,
+          31.410300000000003
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 236.5943,
-        "gpu_cold_ms": 284.1472,
-        "gpu_first_dispatch_ms": 47.5529,
-        "gpu_median_ms": 39.2633,
+        "device_setup_ms": 217.6669,
+        "gpu_cold_ms": 265.82939999999996,
+        "gpu_first_dispatch_ms": 48.162499999999994,
+        "gpu_median_ms": 62.683299999999996,
         "gpu_ms": [
-          38.4742,
-          39.8265,
-          39.2633
+          62.683299999999996,
+          44.3878,
+          91.2743
         ],
         "max_abs_error": {
           "final_position_m": 2.8161498869988312e-05,
@@ -998,10 +905,10 @@
           "peak_pitch_rad": 1.4680241027138774e-08,
           "peak_roll_rad": 1.8230255393464345e-07
         },
-        "max_interval_ms": 8.5192,
+        "max_interval_ms": 8.094000000000001,
         "outside_indices": [],
-        "speedup_cold": 0.170528866728231,
-        "speedup_warm": 1.1419391645633454,
+        "speedup_cold": 0.10249806830997626,
+        "speedup_warm": 0.5010951880325383,
         "step_us": 500,
         "steps_per_case": 4800,
         "submissions": 600,
@@ -1046,7 +953,7 @@
       "warnings": [],
       "outside_indices_clipped": false,
       "status": "passed",
-      "elapsed_ms": 706.0082999814767
+      "elapsed_ms": 756.2254999647848
     },
     {
       "case": "slip",
@@ -1056,32 +963,32 @@
         "/speed_kmh=40,50,60,70",
         "/controls/front_steer_deg=-2,2"
       ],
-      "started_utc": "2026-12-23T08:40:41.489687+00:00",
+      "started_utc": "2026-12-24T09:53:19.348586+00:00",
       "source_sha256": "2a8a79df469e80c307f69cd75e0254c94586ce1013aa1d3b61bc7cff09e2777d",
       "steps_per_case": 4800,
       "total_steps_per_pass": 38400,
-      "paired_cli_wall_ms": 625.82200000179,
+      "paired_cli_wall_ms": 777.0441999891773,
       "comparison": {
         "adapter": "NVIDIA GeForce RTX 4060 (Vulkan) NVIDIA 610.88",
         "budget": "balanced",
         "cases": 8,
         "cases_outside_tolerance": 0,
-        "cpu_cold_ms": 16.5274,
-        "cpu_median_ms": 16.7869,
+        "cpu_cold_ms": 19.9242,
+        "cpu_median_ms": 19.3221,
         "cpu_ms": [
-          16.7869,
-          16.0365,
-          17.640800000000002
+          15.823,
+          19.3221,
+          57.004
         ],
         "cpu_threads": 14,
-        "device_setup_ms": 246.5807,
-        "gpu_cold_ms": 298.01390000000004,
-        "gpu_first_dispatch_ms": 51.4332,
-        "gpu_median_ms": 43.8336,
+        "device_setup_ms": 218.081,
+        "gpu_cold_ms": 290.98969999999997,
+        "gpu_first_dispatch_ms": 72.90870000000001,
+        "gpu_median_ms": 68.6057,
         "gpu_ms": [
-          43.124500000000005,
-          43.8336,
-          45.9432
+          68.6057,
+          57.5151,
+          94.30080000000001
         ],
         "max_abs_error": {
           "final_position_m": 1.6073918122936696e-05,
@@ -1095,10 +1002,10 @@
           "peak_pitch_rad": 6.667618849404144e-09,
           "peak_roll_rad": 1.1105651454013099e-07
         },
-        "max_interval_ms": 8.6098,
+        "max_interval_ms": 9.0093,
         "outside_indices": [],
-        "speedup_cold": 0.05545848700345856,
-        "speedup_warm": 0.3829687728135494,
+        "speedup_cold": 0.06847046476215482,
+        "speedup_warm": 0.28163986374310007,
         "step_us": 500,
         "steps_per_case": 4800,
         "submissions": 600,
@@ -1137,14 +1044,14 @@
       "warnings": [],
       "outside_indices_clipped": false,
       "status": "passed",
-      "elapsed_ms": 626.0835999855772
+      "elapsed_ms": 777.2279999917373
     }
   ],
   "failures": [],
   "scope": "full-car-14@1.1.0 grid summaries and endpoint state",
   "timing": "Alternating CPU/GPU passes. GPU cold includes setup. Warm includes upload, wait and readback. Paired CLI wall includes all passes. Fresh CLI trials are single observations.",
   "tolerance": "vms-compute Deviation::within_limits, max_scaled_error <= 1 over all cases and passes. Refinement warnings tracked separately.",
-  "exe_sha256": "9d84cf4ffd17b29862550f648305e3ab32af3bbaa52db736c0dbd196e01815b1",
+  "exe_sha256": "0141f58c2dc76987751068bb50f09f1c6e2e1c72d3bcd42f5d063e396a5d5994",
   "version": "0.6.0",
   "devices": {
     "cpu_logical_threads": 16,
@@ -1172,7 +1079,7 @@
         "step_us": 25,
         "method": "rk4",
         "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
-        "run_wall_ms": 293.46409998834133,
+        "run_wall_ms": 200.59939997736365,
         "samples": 20001,
         "plan_hash": "7c95e563eb2f102fe4df606085758c6912ed60bf33de7ada231634d9b27ebef6",
         "summary": {
@@ -1204,7 +1111,7 @@
         "step_us": 1000,
         "method": "ros2w",
         "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
-        "run_wall_ms": 109.86259998753667,
+        "run_wall_ms": 68.00149998161942,
         "samples": 501,
         "plan_hash": "1de5f06a576d934143cf836bdba6c36ad4df3b032efa499c94fc73f78e92983c",
         "summary": {
@@ -1456,7 +1363,7 @@
         "step_us": 500,
         "method": "ros2w",
         "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
-        "run_wall_ms": 116.24719999963418,
+        "run_wall_ms": 61.278600012883544,
         "samples": 1001,
         "plan_hash": "8cd3e54cde334e9d8c3f1b192c14d1ed1acc05504cfc4b02802ad56dc7f3c9bd",
         "summary": {
@@ -1707,7 +1614,7 @@
         "step_us": 250,
         "method": "ros2w",
         "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
-        "run_wall_ms": 124.23330001183785,
+        "run_wall_ms": 60.48629997530952,
         "samples": 2001,
         "plan_hash": "b15d962f310f906bd48ba56420e51fc886ecd96b25ef850af7d0e2a0429ca123",
         "summary": {
@@ -1958,7 +1865,7 @@
         "step_us": 125,
         "method": "ros2w",
         "source_sha256": "95ddbb8c31572cf12af5d5ab83e55e6cb1eca5142265f883c528ad5bc3763d33",
-        "run_wall_ms": 158.484400017187,
+        "run_wall_ms": 91.91529999952763,
         "samples": 4001,
         "plan_hash": "3624a7cc17f1671a8e779c56079611ae1879c236771a2dbcd2e925b528701ac9",
         "summary": {
@@ -2213,10 +2120,10 @@
     "grids": 8,
     "misses": {
       "speedup_cold": 7,
-      "speedup_warm": 4
+      "speedup_warm": 6
     }
   },
-  "finished_utc": "2026-12-23T08:40:44.212209+00:00",
-  "elapsed_s": 17.4911869999778,
+  "finished_utc": "2026-12-24T09:53:21.483572+00:00",
+  "elapsed_s": 14.02542080002604,
   "status": "warning"
 }

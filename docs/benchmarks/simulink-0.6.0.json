@@ -145,8 +145,8 @@
     "externalZeroCommands": true
   },
   "version": "0.6.0",
-  "exe_sha256": "9d84cf4ffd17b29862550f648305e3ab32af3bbaa52db736c0dbd196e01815b1",
-  "mex_sha256": "8708496aff48c968b255eef96afab9bf0700d9b2bf9969b1adddd00304325038",
+  "exe_sha256": "0141f58c2dc76987751068bb50f09f1c6e2e1c72d3bcd42f5d063e396a5d5994",
+  "mex_sha256": "e4732ea84ede9dc3a2572a6f10b7e7a35a1948f9666e866d368ff048350766e6",
   "model_sha256": "7c442c88264bd0e476e6d17dc366496a4d0fc30175290324283ad4e03494d197",
   "status": "passed"
 }
