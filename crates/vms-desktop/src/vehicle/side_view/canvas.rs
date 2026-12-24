@@ -29,6 +29,7 @@ pub fn black(alpha: f32) -> Color32 {
     Color32::from_black_alpha((alpha * 255.0) as u8)
 }
 
+#[derive(Clone, Copy)]
 pub struct Canvas<'a> {
     pub p: &'a Painter,
     pub origin: Pos2,

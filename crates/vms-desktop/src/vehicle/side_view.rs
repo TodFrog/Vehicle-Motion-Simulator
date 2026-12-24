@@ -63,6 +63,13 @@ pub struct SideView {
     pub bed: Option<BedSide>,
 }
 
+impl SideView {
+    /// Height of the window line.
+    fn window_line(&self, x: f32) -> f32 {
+        self.belt[0] + self.belt[1] * x
+    }
+}
+
 /// What stands on the roof.
 pub enum Roof {
     Plain,
