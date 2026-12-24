@@ -237,7 +237,11 @@ impl View {
                 Stroke::new(1_f32, BG)
             };
             let fill = BAD;
-            if matches!(o.kind, ObstacleKind::Cone | ObstacleKind::Pedestrian) {
+            let round = match o.kind {
+                ObstacleKind::Cone | ObstacleKind::Pedestrian => true,
+                ObstacleKind::Box | ObstacleKind::Barrier | ObstacleKind::Car => false,
+            };
+            if round {
                 painter.circle(pos, a.length().max(b.length()), fill, edge);
             } else {
                 painter.add(Shape::convex_polygon(
