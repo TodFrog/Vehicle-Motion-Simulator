@@ -308,7 +308,7 @@ impl Panel {
             .iter()
             .any(|s| s.id == acc.sensor && faces_forward(s));
         if !kept {
-            match front_sensor(&world.sensors) {
+            match layouts::best_for_acc(&world.sensors) {
                 Some(s) => acc.sensor.clone_from(&s.id),
                 None => {
                     self.acc = world.acc.take();
@@ -337,7 +337,7 @@ impl Panel {
             if sensors == world.sensors {
                 current = Some(layout);
             }
-            let fits = world.acc.is_none() || front_sensor(&sensors).is_some();
+            let fits = world.acc.is_none() || layouts::best_for_acc(&sensors).is_some();
             blocked |= !fits;
             let title = if current == Some(layout) {
                 format!("{} (적용됨)", layout.name())

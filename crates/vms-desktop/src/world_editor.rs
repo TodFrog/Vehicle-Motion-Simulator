@@ -99,8 +99,7 @@ fn align(us: f64, step_us: u32, low: u32) -> u32 {
     ticks.clamp(low.div_ceil(step), most) * step
 }
 fn align_sensor(mut s: Sensor, step_us: u32) -> Sensor {
-    s.period_us = align(f64::from(s.period_us), step_us, 1);
-    s.delay_us = align(f64::from(s.delay_us), step_us, 0);
+    layouts::align(&mut s, step_us.clamp(1, 1000));
     s
 }
 /// Keeps the timeout no shorter than the period plus delay of its sensor.
@@ -121,18 +120,6 @@ fn defaults(count: usize, case: &Case) -> Vec<Sensor> {
 
 fn faces_forward(s: &Sensor) -> bool {
     s.yaw_deg.abs() <= 45.
-}
-/// Best existing sensor for the ACC. An ultrasonic one sees too little.
-fn front_sensor(sensors: &[Sensor]) -> Option<&Sensor> {
-    sensors
-        .iter()
-        .filter(|s| layouts::suits_acc(s))
-        .min_by_key(|s| match s.kind {
-            SensorKind::Radar => 0,
-            SensorKind::Lidar => 1,
-            SensorKind::Camera => 2,
-            SensorKind::Ultrasonic => 3,
-        })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -360,7 +347,7 @@ impl Panel {
     }
 
     fn cruise(&mut self, ui: &mut Ui, case: &Case, world: &mut World, detailed: bool) {
-        let ready = front_sensor(&world.sensors).is_some();
+        let ready = layouts::best_for_acc(&world.sensors).is_some();
         let spare = if ready {
             None
         } else {
@@ -392,7 +379,7 @@ impl Panel {
                     .sensors
                     .iter()
                     .any(|s| s.id == acc.sensor && faces_forward(s));
-                if !kept && let Some(s) = front_sensor(&world.sensors) {
+                if !kept && let Some(s) = layouts::best_for_acc(&world.sensors) {
                     acc.sensor = s.id.clone();
                 }
                 align_acc(&mut acc, &world.sensors, case.step_us);
