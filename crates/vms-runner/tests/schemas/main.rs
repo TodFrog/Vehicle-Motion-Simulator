@@ -4,12 +4,13 @@ mod inputs;
 mod rules;
 
 use rules::Schema;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::{fs, path::Path};
+use std::{fmt::Debug, fs, path::Path};
 use vms_runner::full::{self, Case, models, scenarios};
 use vms_vehicle::catalog::{Design, Variant};
-use vms_vehicle::{Method, VehicleKind};
+use vms_vehicle::{Method, Params, Road, VehicleKind};
 
 fn read(path: &str) -> String {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -197,7 +198,7 @@ struct Comparison {
 impl Comparison {
     fn check(&mut self, schema: &Schema, read: Read, case: &Value) {
         read(case).unwrap();
-        assert!(schema.accepts(case), "{case}");
+        assert!(schema.accepts(case), "the schema refuses {case}");
         let mut all = vec![String::new()];
         find_places(case, "", &mut all);
         for at in &all {
@@ -214,12 +215,15 @@ impl Comparison {
                 Value::Object(fields) => {
                     let mut more = fields.clone();
                     more.insert("unknown".into(), json!(1));
-                    agree(more.into(), "with an unknown field");
+                    let more = Value::from(more);
+                    agree(more.clone(), "with an unknown field");
                     for name in fields.keys() {
                         let mut fewer = fields.clone();
                         fewer.remove(name);
                         agree(fewer.into(), &format!("without {name}"));
                     }
+                    let used = fields.keys().cloned();
+                    self.fields(read, &with(case, at, more), &field(at), used);
                 }
                 Value::Array(items) => agree(json!(items[1..]), "one shorter"),
                 Value::String(text) => self.text(schema, read, case, at, text),
@@ -243,18 +247,37 @@ impl Comparison {
         }
     }
 
+    /// The error for an unknown field lists the known ones. All of them have to
+    /// be in some case, also those that may be left out.
+    fn fields(
+        &mut self,
+        read: Read,
+        case: &Value,
+        place: &str,
+        used: impl Iterator<Item = String>,
+    ) {
+        let mut known = listed(&read(case).unwrap_err().message);
+        if known.is_empty() {
+            // The request keeps these next to a field of its own.
+            known = match place {
+                "/vehicle" => fields_of::<Params>(),
+                "/road" => fields_of::<Road>(),
+                _ => panic!("{place}: the error lists no fields"),
+            };
+        }
+        self.names.entry(known).or_default().extend(used);
+    }
+
     /// The error for a wrong name lists the right ones.
     fn text(&mut self, schema: &Schema, read: Read, case: &Value, at: &str, text: &str) {
         let next = with(case, at, json!("?"));
         let error = read(&next).unwrap_err();
         assert!(!schema.accepts(&next), "{at} is any text in the schema");
-        let names: Vec<_> = if at == "/solver/method" {
-            Method::ALL.map(Method::id).into()
+        let names = if at == "/solver/method" {
+            Method::ALL.map(|method| method.id().into()).into()
         } else {
-            let (_, names) = error.message.split_once("expected").unwrap_or_default();
-            names.split('`').skip(1).step_by(2).collect()
+            listed(&error.message)
         };
-        let names: Vec<_> = names.into_iter().map(String::from).collect();
         if names.is_empty() {
             self.unnamed.insert(field(at));
         }
@@ -336,6 +359,18 @@ fn with(case: &Value, at: &str, value: Value) -> Value {
     let mut case = case.clone();
     *case.pointer_mut(at).unwrap() = value;
     case
+}
+
+fn fields_of<T: DeserializeOwned + Debug>() -> Vec<String> {
+    let error = serde_json::from_value::<T>(json!({ "unknown": 1 })).unwrap_err();
+    listed(&error.to_string())
+}
+
+/// The names in a message "... expected one of `a`, `b`".
+fn listed(message: &str) -> Vec<String> {
+    let (_, names) = message.split_once("expected").unwrap_or_default();
+    let names = names.split('`').skip(1).step_by(2);
+    names.map(String::from).collect()
 }
 
 /// The range in a message "... name must be between low and high, got ...".
