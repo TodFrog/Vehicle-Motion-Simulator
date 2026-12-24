@@ -13,6 +13,7 @@ mod pages;
 mod pickers;
 mod results;
 mod scene;
+mod stage;
 #[cfg(test)]
 mod testkit;
 #[cfg(test)]
