@@ -3,6 +3,7 @@
 //! the folder of the test, never about the settings, the garage and the wheel files of the user.
 mod cli;
 pub mod dump;
+pub mod gpu;
 pub mod saved;
 mod screens;
 

@@ -8,10 +8,22 @@ use crate::{
 };
 use capture::Capture;
 use eframe::egui::{self, ViewportBuilder};
+use std::sync::OnceLock;
 
 mod capture;
 #[cfg(feature = "frame-timing")]
 mod frame_timing;
+#[cfg(test)]
+mod tests;
+
+/// Keeps the wgpu instance of the window until the process ends, for the reason given in
+/// `adapter.rs` of `vms-gpu`: without a GPU batch it is the last one, and the NVIDIA driver can crash
+/// when that goes away soon after the start.
+fn keep_instance(adapter: &wgpu::Adapter) {
+    // An adapter holds its instance, but no device and no memory of the graphics card.
+    static ADAPTER: OnceLock<wgpu::Adapter> = OnceLock::new();
+    ADAPTER.get_or_init(|| adapter.clone());
+}
 
 pub fn run(args: Args) -> Result<(), String> {
     let mut viewport = ViewportBuilder::default()
@@ -44,6 +56,9 @@ pub fn run(args: Args) -> Result<(), String> {
         "Vehicle Motion Simulator",
         options,
         Box::new(move |cc| {
+            if let Some(state) = &cc.wgpu_render_state {
+                keep_instance(&state.adapter);
+            }
             ui::theme::install(&cc.egui_ctx);
             let paths = Paths::new(paths::user_folder(), &args);
             let workbench = Workbench::new(cc, &args, paths)?;
