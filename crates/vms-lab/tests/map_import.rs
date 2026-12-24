@@ -262,6 +262,8 @@ fn an_entry_with_only_an_id_may_precede_or_follow_the_full_one() {
         let xml = XML.replace(first, &nodes.concat());
         assert_eq!(import_osm(xml.as_bytes(), None).unwrap(), expected);
     }
+    let xml = XML.replace("</osm>", r#"<way id="47"/></osm>"#);
+    assert_eq!(import_osm(xml.as_bytes(), None).unwrap(), expected);
     let way = r#"{"type":"way","id":5,"nodes":[1,2],"tags":{"highway":"residential"}}"#;
     let first = r#"{"type":"node","id":1,"lat":0,"lon":0}"#;
     let other = r#"{"type":"node","id":2,"lat":0,"lon":0.001}"#;
@@ -274,6 +276,13 @@ fn an_entry_with_only_an_id_may_precede_or_follow_the_full_one() {
         [named, way, first, other],
         [way, first, other, named],
         [way, tagged, first, other],
+    ] {
+        assert_eq!(read(json(&elements)).unwrap(), expected);
+    }
+    let named_way = r#"{"type":"way","id":5}"#;
+    for elements in [
+        [named_way, way, first, other],
+        [way, first, other, named_way],
     ] {
         assert_eq!(read(json(&elements)).unwrap(), expected);
     }

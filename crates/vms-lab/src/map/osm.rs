@@ -124,6 +124,11 @@ impl Dataset {
     }
 
     fn way(&mut self, w: Element) -> Result<(), String> {
+        let version = w.version.is_some() || w.visible.is_some();
+        if w.nodes.is_empty() && w.geometry.is_none() && w.tags.is_empty() && !version {
+            // As for a node, this only names a way that can follow in full.
+            return Ok(());
+        }
         if self.way_ids.len() >= 250_000 {
             return Err(LIMIT.into());
         }
@@ -336,6 +341,8 @@ fn xml(s: &str) -> Result<Dataset, String> {
                     (2, b"way") => {
                         way = Some(Element {
                             id: number(&e, b"id")?,
+                            version: has(&e, b"version")?.then_some(IgnoredAny),
+                            visible: has(&e, b"visible")?.then_some(IgnoredAny),
                             ..Element::default()
                         })
                     }
