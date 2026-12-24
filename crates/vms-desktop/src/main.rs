@@ -15,6 +15,7 @@ mod png_file;
 mod results;
 mod scene;
 mod stage;
+mod table;
 #[cfg(test)]
 mod testkit;
 #[cfg(test)]

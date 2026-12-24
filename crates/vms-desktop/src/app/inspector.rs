@@ -7,7 +7,7 @@ impl Workbench {
         let p = ui.painter().clone();
         let ctx = ui.ctx().clone();
         self.refresh_validation();
-        let page = self.section.page();
+        let page = self.section.row();
         let pos = r.left_top();
         icon(&p, pos + vec2(22., 25.), 17., SOFT, Icon::Sliders);
         label(

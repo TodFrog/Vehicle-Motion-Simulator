@@ -1,16 +1,9 @@
-//! The camera with its presets, its limits and the moves of the pointer.
-use crate::vehicle::Body;
+//! The camera with its presets, its limits and the moves of the pointer. A new view is a row in
+//! `VIEWS`. Its button and `--view` come from there.
+use crate::{table::table, vehicle::Body};
 use glam::{Vec3, vec2, vec3};
 use std::f32::consts::{FRAC_PI_2, PI};
 use vms_vehicle::Params;
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum View {
-    Orbit,
-    Side,
-    Top,
-    Chase,
-}
 
 /// Longest distance of the camera from the vehicle, m. A map needs a wider look around.
 pub const FARTHEST: f32 = 60.0;
@@ -56,61 +49,59 @@ pub struct Row {
     camera: Camera,
 }
 
-/// In the order of the buttons. A new view is a `View` and a row.
-pub const VIEWS: [Row; 4] = [
-    Row {
-        id: View::Orbit,
-        arg: "orbit",
-        title: "사선",
-        camera: Camera {
-            azimuth: -0.95,
-            elevation: 0.145,
-            distance: 7.4,
-            fov: 0.47,
-            target: vec3(0.50, 0.0, 0.76),
-            follow_yaw: false,
-        },
-    },
-    Row {
-        id: View::Side,
-        arg: "side",
-        title: "측면",
-        camera: Camera {
-            azimuth: -FRAC_PI_2,
-            elevation: 0.055,
-            distance: 11.0,
-            fov: 0.35,
-            target: vec3(0.3, 0.0, 0.62),
-            follow_yaw: false,
-        },
-    },
-    Row {
-        id: View::Top,
-        arg: "top",
-        title: "위쪽",
-        camera: Camera {
-            azimuth: -FRAC_PI_2,
-            elevation: FRAC_PI_2,
-            distance: 15.0,
-            fov: 0.42,
-            target: vec3(0.6, 0.0, 0.0),
-            follow_yaw: false,
-        },
-    },
-    Row {
-        id: View::Chase,
-        arg: "chase",
-        title: "추적",
-        camera: Camera {
-            azimuth: PI,
-            elevation: 0.20,
-            distance: 7.6,
-            fov: 0.62,
-            target: vec3(0.9, 0.0, 0.75),
-            follow_yaw: true,
-        },
-    },
-];
+table! {
+    /// In the order of the buttons.
+    View in VIEWS: Row {
+        Orbit {
+            arg: "orbit",
+            title: "사선",
+            camera: Camera {
+                azimuth: -0.95,
+                elevation: 0.145,
+                distance: 7.4,
+                fov: 0.47,
+                target: vec3(0.50, 0.0, 0.76),
+                follow_yaw: false,
+            },
+        }
+        Side {
+            arg: "side",
+            title: "측면",
+            camera: Camera {
+                azimuth: -FRAC_PI_2,
+                elevation: 0.055,
+                distance: 11.0,
+                fov: 0.35,
+                target: vec3(0.3, 0.0, 0.62),
+                follow_yaw: false,
+            },
+        }
+        Top {
+            arg: "top",
+            title: "위쪽",
+            camera: Camera {
+                azimuth: -FRAC_PI_2,
+                elevation: FRAC_PI_2,
+                distance: 15.0,
+                fov: 0.42,
+                target: vec3(0.6, 0.0, 0.0),
+                follow_yaw: false,
+            },
+        }
+        Chase {
+            arg: "chase",
+            title: "추적",
+            camera: Camera {
+                azimuth: PI,
+                elevation: 0.20,
+                distance: 7.6,
+                fov: 0.62,
+                target: vec3(0.9, 0.0, 0.75),
+                follow_yaw: true,
+            },
+        }
+    }
+}
 
 /// Moves and scales the camera presets, which were tuned on the sedan, to another vehicle.
 #[derive(Clone, Copy, PartialEq)]
@@ -144,7 +135,6 @@ impl View {
         camera
     }
     pub fn preset(self) -> Camera {
-        let row = VIEWS.iter().find(|row| row.id == self);
-        row.expect("every view has a row").camera
+        self.row().camera
     }
 }

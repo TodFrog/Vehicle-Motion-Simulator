@@ -41,7 +41,7 @@ fn only_a_click_on_the_visible_vehicle_selects_it() {
     let ctx = egui::Context::default();
     let mut scene = Scene::new(&eframe::CreationContext::_new_kittest(ctx.clone()));
     let case = Case::default();
-    for view in VIEWS.map(|row| row.id) {
+    for view in VIEWS.iter().map(|row| row.id) {
         scene.set_view(view);
         let mut at = |x, y| click(&mut scene, &ctx, &case, egui::pos2(x, y));
         assert_eq!(at(400.0, 300.0), [true, false], "{view:?}");

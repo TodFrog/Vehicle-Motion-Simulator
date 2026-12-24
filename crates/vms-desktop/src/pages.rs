@@ -1,6 +1,9 @@
 //! The settings pages. Menu, title, `--panel` and everything else about a page comes from its row
-//! in `PAGES`. A new page is a file with its `draw`, a `Section` and a row.
-use crate::{app::Workbench, pickers::Panel, results::Tab, ui::icons::Icon};
+//! in `PAGES`. A new page is a file with its `draw` and a row. Its open details are kept for the
+//! next start by `TEST_PAGES` or `EQUIPMENT_PAGES` in `workspace/preferences.rs`. A name for
+//! `--panel` that opens its window or a part of it is an entry in `PARTS`. A page edits the draft
+//! directly and the experiment through `Workbench::change_lab`.
+use crate::{app::Workbench, pickers::Panel, results::Tab, table::table, ui::icons::Icon};
 use eframe::egui::{Context, Id, Ui};
 use std::ops::{Index, IndexMut};
 
@@ -13,18 +16,6 @@ mod vehicle;
 mod wheel;
 mod world;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Experiment,
-    Vehicle,
-    Controls,
-    Batch,
-    World,
-    Computer,
-    Wheel,
-    Map,
-}
-
 /// The button beside the title of a page.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Extra {
@@ -32,6 +23,7 @@ pub enum Extra {
     DetailsBelow,
     /// Opens more fields between the simple settings.
     DetailsBetween,
+    /// Opens the window of the map page, which has no details.
     MapEditor,
 }
 
@@ -46,99 +38,107 @@ pub struct Page {
     /// Result that the menu shows with the page. Without one only the results of a batch give way.
     pub tab: Option<Tab>,
     pub extra: Extra,
+    pub window: Option<EditorWindow>,
     pub draw: fn(&mut Workbench, &mut Ui),
 }
 
-/// In the order of the menu.
-pub const PAGES: [Page; 8] = [
-    Page {
-        id: Section::Experiment,
-        arg: None,
-        menu: "시험 조건",
-        title: "시험 조건",
-        icon: Icon::Sliders,
-        tab: None,
-        extra: Extra::DetailsBelow,
-        draw: Workbench::experiment,
-    },
-    Page {
-        id: Section::Vehicle,
-        arg: Some("vehicle"),
-        menu: "차량과 현가장치",
-        title: "차량 제원",
-        icon: Icon::Car,
-        tab: None,
-        extra: Extra::DetailsBelow,
-        draw: Workbench::vehicle_setup,
-    },
-    Page {
-        id: Section::Controls,
-        arg: Some("controls"),
-        menu: "조향과 가감속",
-        title: "조향과 가감속",
-        icon: Icon::Chart,
-        tab: None,
-        extra: Extra::DetailsBelow,
-        draw: Workbench::commands,
-    },
-    Page {
-        id: Section::Batch,
-        arg: None,
-        menu: "여러 조건 비교",
-        title: "여러 조건 비교",
-        icon: Icon::Grid,
-        tab: Some(Tab::Batch),
-        extra: Extra::DetailsBelow,
-        draw: Workbench::search,
-    },
-    Page {
-        id: Section::World,
-        arg: None,
-        menu: "주행 환경과 센서",
-        title: "주행 환경",
-        icon: Icon::Road,
-        tab: Some(Tab::Lab),
-        extra: Extra::DetailsBetween,
-        draw: Workbench::environment_controls,
-    },
-    Page {
-        id: Section::Map,
-        arg: Some("map"),
-        menu: "지도와 장애물",
-        title: "지도와 장애물",
-        icon: Icon::Road,
-        tab: Some(Tab::Lab),
-        extra: Extra::MapEditor,
-        draw: Workbench::map_controls,
-    },
-    Page {
-        id: Section::Computer,
-        arg: Some("computer"),
-        menu: "차량 컴퓨터",
-        title: "차량 컴퓨터",
-        icon: Icon::Cpu,
-        tab: Some(Tab::Lab),
-        extra: Extra::DetailsBetween,
-        draw: Workbench::computer_controls,
-    },
-    Page {
-        id: Section::Wheel,
-        arg: Some("wheel"),
-        menu: "핸들과 페달",
-        title: "핸들과 페달",
-        icon: Icon::Sliders,
-        tab: Some(Tab::Lab),
-        extra: Extra::DetailsBetween,
-        draw: Workbench::wheel_controls,
-    },
-];
+/// A window with the large editor of a page. While it is open, shortcuts and automatic previews
+/// wait. It closes with the page and when a calculation starts.
+#[derive(Clone, Copy)]
+pub struct EditorWindow {
+    is_open: fn(&Workbench) -> bool,
+    close: fn(&mut Workbench),
+}
 
-impl Section {
-    pub fn page(self) -> &'static Page {
-        PAGES
-            .iter()
-            .find(|page| page.id == self)
-            .expect("every section has a row")
+table! {
+    /// In the order of the menu.
+    Section in PAGES: Page {
+        Experiment {
+            arg: None,
+            menu: "시험 조건",
+            title: "시험 조건",
+            icon: Icon::Sliders,
+            tab: None,
+            extra: Extra::DetailsBelow,
+            window: None,
+            draw: Workbench::experiment,
+        }
+        Vehicle {
+            arg: Some("vehicle"),
+            menu: "차량과 현가장치",
+            title: "차량 제원",
+            icon: Icon::Car,
+            tab: None,
+            extra: Extra::DetailsBelow,
+            window: None,
+            draw: Workbench::vehicle_setup,
+        }
+        Controls {
+            arg: Some("controls"),
+            menu: "조향과 가감속",
+            title: "조향과 가감속",
+            icon: Icon::Chart,
+            tab: None,
+            extra: Extra::DetailsBelow,
+            window: None,
+            draw: Workbench::commands,
+        }
+        Batch {
+            arg: None,
+            menu: "여러 조건 비교",
+            title: "여러 조건 비교",
+            icon: Icon::Grid,
+            tab: Some(Tab::Batch),
+            extra: Extra::DetailsBelow,
+            window: None,
+            draw: Workbench::search,
+        }
+        World {
+            arg: None,
+            menu: "주행 환경과 센서",
+            title: "주행 환경",
+            icon: Icon::Road,
+            tab: Some(Tab::Lab),
+            extra: Extra::DetailsBetween,
+            window: Some(EditorWindow {
+                is_open: |w| w.equipment.world_editor.editor_open(),
+                close: |w| w.equipment.world_editor.hide_editor(),
+            }),
+            draw: Workbench::environment_controls,
+        }
+        Map {
+            arg: Some("map"),
+            menu: "지도와 장애물",
+            title: "지도와 장애물",
+            icon: Icon::Road,
+            tab: Some(Tab::Lab),
+            extra: Extra::MapEditor,
+            window: Some(EditorWindow {
+                is_open: |w| w.map_editor.editor_open(),
+                close: |w| w.map_editor.hide_editor(),
+            }),
+            draw: Workbench::map_controls,
+        }
+        Computer {
+            arg: Some("computer"),
+            menu: "차량 컴퓨터",
+            title: "차량 컴퓨터",
+            icon: Icon::Cpu,
+            tab: Some(Tab::Lab),
+            extra: Extra::DetailsBetween,
+            window: None,
+            draw: Workbench::computer_controls,
+        }
+        Wheel {
+            arg: Some("wheel"),
+            menu: "핸들과 페달",
+            title: "핸들과 페달",
+            icon: Icon::Sliders,
+            tab: Some(Tab::Lab),
+            extra: Extra::DetailsBetween,
+            window: None,
+            draw: Workbench::wheel_controls,
+        }
     }
 }
 
@@ -206,6 +206,18 @@ impl Workbench {
         self.section = section;
         self.studio.open[section] = open;
     }
+    pub(crate) fn editor_open(&self) -> bool {
+        let mut windows = PAGES.iter().filter_map(|page| page.window);
+        windows.any(|window| (window.is_open)(self))
+    }
+    /// Closes the editors of all pages but this one.
+    pub(crate) fn close_editors(&mut self, except: Option<Section>) {
+        for page in PAGES.iter().filter(|page| Some(page.id) != except) {
+            if let Some(window) = page.window {
+                (window.close)(self);
+            }
+        }
+    }
     /// A choice in the menu.
     pub(crate) fn turn_to(&mut self, page: &Page) {
         self.section = page.id;
@@ -251,8 +263,8 @@ mod tests {
     #[test]
     fn every_page_has_one_row_and_every_panel_one_name() {
         let mut open = Open::default();
-        for page in &PAGES {
-            assert_eq!(page.id.page().menu, page.menu);
+        for page in PAGES {
+            assert_eq!(page.id.row().menu, page.menu);
             assert!(!std::mem::replace(&mut open[page.id], true));
         }
         let mut names: Vec<_> = panels().collect();

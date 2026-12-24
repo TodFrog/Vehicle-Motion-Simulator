@@ -1,8 +1,9 @@
 //! The result area below the picture. The bar, `--tab`, the export button and the drawing of a
-//! result come from its row in `RESULTS`. A new result is a file with its `draw`, a `Tab` and a row.
+//! result come from its row in `RESULTS`. A new result is a file with its `draw` and a row.
 use crate::{
     app::Workbench,
     pages::Section,
+    table::table,
     ui::{icons::*, theme::*, widgets::*},
     work::Setup,
 };
@@ -16,17 +17,6 @@ mod log;
 mod planned;
 pub mod signals;
 mod wheel_table;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tab {
-    Signals,
-    Wheels,
-    Batch,
-    Compare,
-    Log,
-    Lab,
-    Map,
-}
 
 /// What a result shows. Without it the planned test takes its place.
 #[derive(Clone, Copy, PartialEq)]
@@ -64,86 +54,72 @@ const SHORT: [f32; 2] = [66., 74.];
 const LONG: [f32; 2] = [96., 102.];
 const CSV: Option<&str> = Some("원본 CSV 내보내기");
 
-/// In the order of the bar.
-pub const RESULTS: [Row; 7] = [
-    Row {
-        id: Tab::Signals,
-        arg: "signals",
-        name: "신호",
-        icon: Icon::Chart,
-        widths: SHORT,
-        needs: Needs::Run,
-        export: CSV,
-        draw: Workbench::graphs,
-    },
-    Row {
-        id: Tab::Wheels,
-        arg: "wheels",
-        name: "바퀴 상태",
-        icon: Icon::Car,
-        widths: LONG,
-        needs: Needs::Run,
-        export: CSV,
-        draw: Workbench::wheels,
-    },
-    Row {
-        id: Tab::Batch,
-        arg: "batch",
-        name: "배치 결과",
-        icon: Icon::Grid,
-        widths: LONG,
-        needs: Needs::Nothing,
-        export: Some("전체 배치 JSON 내보내기"),
-        draw: Workbench::batch_table,
-    },
-    Row {
-        id: Tab::Compare,
-        arg: "compare",
-        name: "비교",
-        icon: Icon::Repeat,
-        widths: SHORT,
-        needs: Needs::Run,
-        export: CSV,
-        draw: Workbench::compare,
-    },
-    Row {
-        id: Tab::Log,
-        arg: "log",
-        name: "로그",
-        icon: Icon::Terminal,
-        widths: SHORT,
-        needs: Needs::Nothing,
-        export: None,
-        draw: Workbench::log_result,
-    },
-    Row {
-        id: Tab::Lab,
-        arg: "lab",
-        name: "실험",
-        icon: Icon::Cpu,
-        widths: SHORT,
-        needs: Needs::Run,
-        export: CSV,
-        draw: Workbench::lab_result,
-    },
-    Row {
-        id: Tab::Map,
-        arg: "map",
-        name: "지도",
-        icon: Icon::Road,
-        widths: SHORT,
-        needs: Needs::Map,
-        export: CSV,
-        draw: Workbench::map_result,
-    },
-];
-
-impl Tab {
-    fn row(self) -> &'static Row {
-        RESULTS
-            .iter()
-            .find(|row| row.id == self)
-            .expect("every result has a row")
+table! {
+    /// In the order of the bar.
+    Tab in RESULTS: Row {
+        Signals {
+            arg: "signals",
+            name: "신호",
+            icon: Icon::Chart,
+            widths: SHORT,
+            needs: Needs::Run,
+            export: CSV,
+            draw: Workbench::graphs,
+        }
+        Wheels {
+            arg: "wheels",
+            name: "바퀴 상태",
+            icon: Icon::Car,
+            widths: LONG,
+            needs: Needs::Run,
+            export: CSV,
+            draw: Workbench::wheels,
+        }
+        Batch {
+            arg: "batch",
+            name: "배치 결과",
+            icon: Icon::Grid,
+            widths: LONG,
+            needs: Needs::Nothing,
+            export: Some("전체 배치 JSON 내보내기"),
+            draw: Workbench::batch_table,
+        }
+        Compare {
+            arg: "compare",
+            name: "비교",
+            icon: Icon::Repeat,
+            widths: SHORT,
+            needs: Needs::Run,
+            export: CSV,
+            draw: Workbench::compare,
+        }
+        Log {
+            arg: "log",
+            name: "로그",
+            icon: Icon::Terminal,
+            widths: SHORT,
+            needs: Needs::Nothing,
+            export: None,
+            draw: Workbench::log_result,
+        }
+        Lab {
+            arg: "lab",
+            name: "실험",
+            icon: Icon::Cpu,
+            widths: SHORT,
+            needs: Needs::Run,
+            export: CSV,
+            draw: Workbench::lab_result,
+        }
+        Map {
+            arg: "map",
+            name: "지도",
+            icon: Icon::Road,
+            widths: SHORT,
+            needs: Needs::Map,
+            export: CSV,
+            draw: Workbench::map_result,
+        }
     }
 }
 
@@ -312,7 +288,7 @@ mod tests {
             };
             assert_eq!(work.section, page, "{name}");
         }
-        for row in &RESULTS {
+        for row in RESULTS {
             assert_eq!(row.id.row().arg, row.arg);
         }
         assert!(Args::try_parse_from(["VMS-Desktop", "--tab", "unknown"]).is_err());

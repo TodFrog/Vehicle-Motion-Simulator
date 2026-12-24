@@ -239,7 +239,10 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::scenario_edits::base;
+    use crate::{
+        pages::{Extra, PAGES},
+        workspace::scenario_edits::base,
+    };
     use vms_vehicle::{VehicleKind, catalog::Design};
 
     #[test]
@@ -297,6 +300,15 @@ mod tests {
             assert_eq!(next.step_us, base.step_us);
             assert_eq!(next.duration_us, base.duration_us);
             assert_eq!(next.seed, base.seed);
+        }
+    }
+
+    #[test]
+    fn the_details_of_every_page_are_kept() {
+        for page in PAGES.iter().filter(|page| page.extra != Extra::MapEditor) {
+            let kept = TEST_PAGES.iter().chain(&EQUIPMENT_PAGES);
+            let times = kept.filter(|kept| **kept == page.id).count();
+            assert_eq!(times, 1, "{}", page.menu);
         }
     }
 

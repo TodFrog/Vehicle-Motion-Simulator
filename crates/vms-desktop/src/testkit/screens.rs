@@ -287,7 +287,7 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
     let mut app = open(setup, size);
     let prefix = format!("{}/{}x{}", setup.name, size[0], size[1]);
     let mut add = |app: &mut App, name: &str| out.add(format!("{prefix}/{name}"), app.screen());
-    for row in &RESULTS {
+    for row in RESULTS {
         if row.needs == Needs::Map && app.work.setup().lab.map.is_none() {
             continue;
         }
@@ -295,7 +295,7 @@ fn windows(setup: &Setup, size: [f32; 2], out: &mut Dump) {
         app.work.tab = row.id;
         add(&mut app, &format!("tab-{}", row.arg));
     }
-    for page in &PAGES {
+    for page in PAGES {
         app.clear();
         app.work.section = page.id;
         add(&mut app, &format!("page-{}", file_name(page.id)));
@@ -348,7 +348,7 @@ fn columns(setup: &Setup, width: f32, out: &mut Dump) {
     // Only the whole application collects finished jobs, so it draws until everything is ready.
     let mut app = open(setup, [width, 6000.]);
     app.part = Part::Inspector;
-    for page in &PAGES {
+    for page in PAGES {
         for open in [false, true] {
             app.clear();
             app.work.section = page.id;
