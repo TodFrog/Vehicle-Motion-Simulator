@@ -35,12 +35,19 @@ pub struct Page {
     /// Open question where it differs from `menu`, see `ui::names`.
     pub title: &'static str,
     pub icon: Icon,
+    /// Heading above the page in the menu. Pages of one group follow each other.
+    pub group: &'static str,
+    /// What the page holds, for the pointer on its row.
+    pub about: &'static str,
     /// Result that the menu shows with the page. Without one only the results of a batch give way.
     pub tab: Option<Tab>,
     pub extra: Extra,
     pub window: Option<EditorWindow>,
     pub draw: fn(&mut Workbench, &mut Ui),
 }
+
+const TEST: &str = "시험 설정";
+const EQUIPMENT: &str = "환경과 장비";
 
 /// A window with the large editor of a page. While it is open, shortcuts and automatic previews
 /// wait. It closes with the page and when a calculation starts.
@@ -58,6 +65,8 @@ table! {
             menu: "시험 조건",
             title: "시험 조건",
             icon: Icon::Sliders,
+            group: TEST,
+            about: "속도, 시간, 노면과 계산 방법을 정합니다.",
             tab: None,
             extra: Extra::DetailsBelow,
             window: None,
@@ -68,6 +77,8 @@ table! {
             menu: "차량과 현가장치",
             title: "차량 제원",
             icon: Icon::Car,
+            group: TEST,
+            about: "승차감, 구동, 현가장치와 타이어를 바꿉니다.",
             tab: None,
             extra: Extra::DetailsBelow,
             window: None,
@@ -78,6 +89,8 @@ table! {
             menu: "조향과 가감속",
             title: "조향과 가감속",
             icon: Icon::Chart,
+            group: TEST,
+            about: "핸들, 가속과 제동의 세기와 시간을 정합니다.",
             tab: None,
             extra: Extra::DetailsBelow,
             window: None,
@@ -88,6 +101,8 @@ table! {
             menu: "여러 조건 비교",
             title: "여러 조건 비교",
             icon: Icon::Grid,
+            group: TEST,
+            about: "속도와 감쇠를 바꾼 여러 시험을 한 번에 계산합니다.",
             tab: Some(Tab::Batch),
             extra: Extra::DetailsBelow,
             window: None,
@@ -98,6 +113,8 @@ table! {
             menu: "주행 환경과 센서",
             title: "주행 환경",
             icon: Icon::Road,
+            group: EQUIPMENT,
+            about: "주변 차량, 앞차 간격 유지와 센서를 정합니다.",
             tab: Some(Tab::Lab),
             extra: Extra::DetailsBetween,
             window: Some(EditorWindow {
@@ -111,6 +128,8 @@ table! {
             menu: "지도와 장애물",
             title: "지도와 장애물",
             icon: Icon::Road,
+            group: EQUIPMENT,
+            about: "도로, 경로와 장애물을 편집합니다.",
             tab: Some(Tab::Lab),
             extra: Extra::MapEditor,
             window: Some(EditorWindow {
@@ -124,6 +143,8 @@ table! {
             menu: "차량 컴퓨터",
             title: "차량 컴퓨터",
             icon: Icon::Cpu,
+            group: EQUIPMENT,
+            about: "제어 명령의 주기와 지연을 정합니다.",
             tab: Some(Tab::Lab),
             extra: Extra::DetailsBetween,
             window: None,
@@ -134,6 +155,8 @@ table! {
             menu: "핸들과 페달",
             title: "핸들과 페달",
             icon: Icon::Sliders,
+            group: EQUIPMENT,
+            about: "장치를 보정하고 운전 기록을 적용합니다.",
             tab: Some(Tab::Lab),
             extra: Extra::DetailsBetween,
             window: None,
@@ -206,6 +229,13 @@ impl Workbench {
         self.section = section;
         self.choices.open[section] = open;
     }
+    /// Opens the details of a page. The view moves there if they are below its button.
+    pub(crate) fn show_details(&mut self, ctx: &Context, section: Section) {
+        self.open_details(section, true);
+        if section.row().extra == Extra::DetailsBelow {
+            turn_to_part(ctx, "focus-details");
+        }
+    }
     pub(crate) fn editor_open(&self) -> bool {
         let mut windows = PAGES.iter().filter_map(|page| page.window);
         windows.any(|window| (window.is_open)(self))
@@ -267,6 +297,10 @@ mod tests {
             assert_eq!(page.id.row().menu, page.menu);
             assert!(!std::mem::replace(&mut open[page.id], true));
         }
+        // A group that came back would get a second heading.
+        let mut groups: Vec<_> = PAGES.iter().map(|page| page.group).collect();
+        groups.dedup();
+        assert_eq!(groups, [TEST, EQUIPMENT]);
         let mut names: Vec<_> = panels().collect();
         names.sort();
         names.dedup();

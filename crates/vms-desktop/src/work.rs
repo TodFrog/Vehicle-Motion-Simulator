@@ -15,6 +15,7 @@ use vms_runner::{
 };
 
 pub mod dialogs;
+pub(crate) mod figure;
 mod history;
 mod lab;
 pub use history::History;

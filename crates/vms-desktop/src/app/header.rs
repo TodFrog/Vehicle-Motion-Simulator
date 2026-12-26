@@ -116,7 +116,7 @@ impl Workbench {
         } else if is_batch {
             "배치 실행  F5"
         } else {
-            "시험 실행"
+            "시험 실행  F5"
         };
         let run_box = rect(last - 131., mid - 18., 131., 36.);
         let clr = if !self.can_request_run() || blocked {
@@ -152,9 +152,12 @@ impl Workbench {
             clr,
             if is_batch { Icon::Grid } else { Icon::Play },
         );
-        let cli = rect(run_box.left() - 146., mid - 18., 134., 36.);
-        if button(ui, "cli-copy", cli, "     CLI 명령 복사", false, !blocked)
-            .on_hover_text(reason.unwrap_or("PowerShell에 붙여 넣으면 같은 입력으로 실행합니다."))
+        let cli = rect(run_box.left() - 92., mid - 18., 80., 36.);
+        if button(ui, "cli-copy", cli, "      CLI", false, !blocked)
+            .on_hover_text(
+                reason
+                    .unwrap_or("CLI 명령 복사\nPowerShell에 붙여 넣으면 같은 입력으로 실행합니다."),
+            )
             .clicked()
         {
             self.copy_cli(&ctx);
@@ -167,27 +170,26 @@ impl Workbench {
             Icon::Terminal,
         );
         let ok = self.choices.named_error.is_none() && self.equipment.problem.is_none();
+        // Only a problem takes space. The name of the test has it otherwise.
         let chk = rect(cli.left() - 106., mid - 17., 96., 34.);
-        let color = if ok { MINT } else { BAD };
-        icon(
-            &p,
-            chk.left_center() + vec2(13., 0.),
-            15.,
-            color,
-            if ok { Icon::Check } else { Icon::Close },
-        );
-        label(
-            &p,
-            chk.left_center() + vec2(27., 0.),
-            Align2::LEFT_CENTER,
-            if ok { "입력 정상" } else { "입력 확인" },
-            font(13.),
-            color,
-        );
+        if !ok {
+            icon(&p, chk.left_center() + vec2(13., 0.), 15., BAD, Icon::Close);
+            label(
+                &p,
+                chk.left_center() + vec2(27., 0.),
+                Align2::LEFT_CENTER,
+                "입력 확인",
+                font(13.),
+                BAD,
+            );
+            ui.interact(chk, ui.id().with("input-problem"), Sense::hover())
+                .on_hover_text(self.input_issue().unwrap_or_default());
+        }
+        let title_end = if ok { cli.left() } else { chk.left() };
         let clip = ui.painter_at(rect(
             model_x + 125.,
             0.,
-            chk.left() - model_x - 134.,
+            title_end - model_x - 134.,
             r.height(),
         ));
         label(

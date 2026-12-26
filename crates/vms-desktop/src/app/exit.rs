@@ -38,6 +38,12 @@ impl Workbench {
         if !matches!(self.exit, Exit::Leaving { .. }) {
             return;
         }
+        if self.stop_graph_export() {
+            if requested {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            }
+            return;
+        }
         match (&self.job, requested) {
             (Some(job), true) => {
                 job.stop();

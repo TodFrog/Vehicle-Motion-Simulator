@@ -21,11 +21,12 @@ use vms_lab::{experiment::Ecu, session::Listed, world::Traffic};
 const WINDOWS: [[f32; 2]; 3] = [[1060., 680.], [1500., 900.], [1920., 1080.]];
 /// Widths of the settings column in the smallest and in a large window.
 const COLUMNS: [f32; 2] = [280., 352.];
-const PICKERS: [(Panel, &str); 4] = [
+const PICKERS: [(Panel, &str); 5] = [
     (Panel::Vehicles, "vehicles"),
     (Panel::Scenarios, "scenarios"),
     (Panel::Solver, "solver"),
     (Panel::Reset, "reset"),
+    (Panel::Settings, "settings"),
 ];
 
 /// How to bring the application to the state that is dumped.
@@ -278,6 +279,9 @@ fn open(setup: &Setup, size: [f32; 2]) -> App {
         .files
         .map_or_else(|| tempfile::tempdir().unwrap(), saved::copied);
     let mut app = App::start(&argv, size.into(), Part::Everything, dir);
+    // The search field of a picker has the focus. Its cursor must not depend on the clock.
+    let ctx = &app.window.ctx;
+    ctx.all_styles_mut(|style| style.visuals.text_cursor.blink = false);
     (setup.prepare)(&mut app);
     app.fix();
     app

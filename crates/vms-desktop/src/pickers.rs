@@ -1,4 +1,5 @@
 //! The windows in which something is chosen before a test: vehicle, scenario, method and reset.
+//! `settings` finds a page or a part of it by name.
 use crate::{
     app::Workbench,
     ui::{icons::*, theme::*, widgets::*},
@@ -7,6 +8,7 @@ use eframe::egui::*;
 
 mod reset;
 mod scenarios;
+mod settings;
 mod solver;
 mod vehicles;
 
@@ -16,6 +18,7 @@ pub enum Panel {
     Scenarios,
     Solver,
     Reset,
+    Settings,
 }
 
 type Draw = fn(&mut Workbench, &mut Ui, &Context);
@@ -28,6 +31,7 @@ impl Panel {
             Panel::Scenarios => ("시나리오 찾기", 880., Workbench::library),
             Panel::Solver => ("계산 방법 고르기", 520., Workbench::solvers),
             Panel::Reset => ("되돌릴 항목 선택", 430., Workbench::reset_menu),
+            Panel::Settings => ("설정 찾기", 520., Workbench::find_settings),
         }
     }
 }
@@ -35,6 +39,7 @@ impl Panel {
 impl Workbench {
     pub fn pickers(&mut self, ctx: &Context) {
         let Some(panel) = self.choices.panel else {
+            settings::return_focus(ctx);
             return;
         };
         let (title, width, draw) = panel.window();
@@ -74,6 +79,8 @@ impl Workbench {
             });
         if response.should_close() {
             self.choices.panel = None;
+            // The next frame gives the focus back.
+            ctx.request_repaint();
         }
     }
 }

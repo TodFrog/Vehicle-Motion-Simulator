@@ -1,5 +1,6 @@
 //! First run, comparison, saved runs and batch controls at both window sizes.
 use crate::{
+    app::PRESETS,
     pages::Section,
     results::{Export, Tab},
     testkit::{App, Part, scroll, texts},
@@ -130,7 +131,16 @@ fn saved_runs_are_reachable_below_the_settings() {
         t.finish();
         let older = t.work.run.run_id.clone();
         assert!(t.work.export_hint(Export::Signals).is_ok());
+        if size.y < 800. {
+            // Not among the few quick tests of a low window, but always in the full list.
+            assert!(!t.sees("직선 제동"));
+            t.click_text(&format!("전체 시나리오  {}", PRESETS.len()));
+            t.work.choices.query = "brake-straight".into();
+            t.settle();
+        }
         t.click_text("직선 제동");
+        assert_eq!(t.work.draft.case_id, "brake-straight");
+        assert!(t.sees("직선 제동"));
         t.key(Key::F5);
         t.finish();
         t.click_text("왼쪽 방지턱");

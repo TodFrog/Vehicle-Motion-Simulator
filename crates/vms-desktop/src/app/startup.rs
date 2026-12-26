@@ -193,6 +193,7 @@ impl Workbench {
             history: history.unwrap_or_default(),
             renewed_history: None,
             job: None,
+            graph_export: None,
         };
         app.equipment.original = Arc::clone(&app.setup);
         app.time = if app.has_trace() && args.time.is_finite() {

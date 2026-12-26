@@ -9,9 +9,11 @@ A native Rust workbench for vehicle dynamics and control experiments on **Window
 ## Run an experiment
 
 1. Open `VMS-Desktop.exe` in the extracted Windows kit. The interface is in Korean. Select a scenario in **전체 시나리오** and click the vehicle picture to choose a body style. **Ctrl+G** opens the [garage](docs/garage.md) from the main toolbar. Each of the seven classes holds 24 user vehicles.
-2. Set speed, duration and ride comfort. The default setup view shows the starting pose and prescribed inputs. **F5** starts a new calculation from the initial state and saves the result. With automatic preview enabled, edits also trigger an unsaved calculation. F5 still runs the solver again.
+2. Set speed, duration and ride comfort under **시험 조건**. Use **Ctrl+K** to find settings such as `tire` or `aero` and press **Enter** to open them. The default setup view shows the starting pose and prescribed inputs. **F5** starts a new calculation from the initial state and saves the result. With automatic preview enabled, edits also trigger an unsaved calculation. F5 still runs the solver again.
 3. Press **Space** to play, **F11** to enlarge the view and **Esc** to return. Pin a result under **비교**, change one condition and run again. Use **Ctrl+S** to save the input or **Ctrl+O** to reopen it.
 4. Try [a lead vehicle](examples/lab/follow.json). Under **주행 환경과 센서**, add a sensor and drag its marker to set the mounting position. Open **지도와 장애물** to draw roads, move obstacles or import local OpenStreetMap XML and Overpass JSON.
+
+To [export two signals](docs/workbench.md), select them under **신호** and click **그래프 내보내기**. Save an editable Excel workbook or a self-contained MATLAB script, or preview the plot with Matplotlib or MATLAB and save the PNG. Export requires Python 3.10 or later. Writing `.xlsx` and `.m` files requires only the Python standard library.
 
 ### Command line and AI agents
 
@@ -81,10 +83,12 @@ Project code is provided under the [MIT license](LICENSE). Dependencies, fonts, 
 기본 화면은 입력한 조건과 출발 자세만 보여준다. **시험 조건 → 입력 변경 시 자동 미리보기**를 켜면 입력을 바꾼 뒤 저장하지 않은 시험을 계산한다. 이때도 F5는 새로 계산한다. 같은 초기 상태와 입력, 난수 시드에서 같은 결과가 나오는 것은 재현성을 확인하는 방법이다. 타이어와 댐퍼를 실측값에 맞추는 작업은 사용자가 따로 실행하는 보정 도구에서만 한다.
 
 1. 압축을 모두 풀고 **VMS-Desktop.exe**를 실행한다. 오른쪽 차량 그림을 눌러 차종을 고른다. **부드럽게 / 균형 / 탄탄하게** 중 하나를 선택한다. 상단 **내 차량 보관함(Ctrl+G)**에서 차종별로 24대까지 저장할 수 있다.
-2. **전체 시나리오**에서 주행 시험을 바꾼다. 현재 속도, 시간, 계산 간격, 마찰계수와 차량은 그대로 남는다. 필요할 때만 **권장 조건 적용**을 누른다.
+2. **전체 시나리오**에서 주행 시험을 바꾼다. 현재 속도, 시간, 계산 간격, 마찰계수와 차량은 그대로 남는다. 필요할 때만 **권장 조건 적용**을 누른다. **Ctrl+K**로 `계산 간격`이나 `타이어`를 검색한 뒤 **Enter**를 누르면 해당 설정이 열린다.
 3. 평소에는 **빠른 계산**을 사용한다. 시험을 실행한 뒤 **비교 → 두 계산 방법 비교**를 누르면 같은 입력으로 다른 계산법을 실행한다. **F5**를 누르면 초기 상태부터 새로 계산해 기록한다. 스페이스바로 결과를 재생하고 **Ctrl+S**로 입력을 저장한다.
 4. [여러 조건 비교](docs/preview/gpu-sweep.png)에서 속도와 감쇠를 조합하고 관심 있는 행을 열어 CPU로 다시 계산한다. [조향 중 바퀴 상태](docs/preview/steer.png)도 살펴볼 수 있다.
 5. [앞차 따라가기](examples/lab/follow.json)를 열어 **주행 환경과 센서**에서 앞차의 움직임, 센서 개수와 ACC를 정한다. **F11**로 영상을 키우고 **Esc**로 돌아온다. [실험 탭](docs/preview/lab05.png)에서 첫 감지와 최소 범퍼 간격을 확인한다.
+
+**신호**에서 두 항목을 고르고 **그래프 내보내기**를 누른다. Python 3.10 이상으로 전체 표본을 담은 Excel 통합 문서와 MATLAB 스크립트를 저장할 수 있다. PNG는 Matplotlib 또는 MATLAB으로 미리 본 뒤 저장한다. [설치 방법과 그래프 읽기](docs/workbench.md)를 참고한다.
 
 [개인 보관함](docs/garage.md)에 권한을 가진 사진과 이름, 사용자가 확인한 제원을 따로 저장한다. 주행에는 기본 3D 형상을 쓴다. [차량별 권리 확인](docs/vehicle-rights.md), [차량 컴퓨터](docs/controller.md), [핸들과 페달](docs/wheel.md)도 참고한다.
 

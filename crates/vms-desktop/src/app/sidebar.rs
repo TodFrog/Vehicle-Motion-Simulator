@@ -10,6 +10,13 @@ fn heading(p: &Painter, y: f32, text: &str) {
     label(p, pos2(19., y), Align2::LEFT_CENTER, text, bold(13.), DIM);
 }
 
+/// Shows where the Tab key is, also on a row that is selected.
+fn focus_ring(p: &Painter, response: &Response) {
+    if response.has_focus() {
+        outline(p, response.rect, MINT);
+    }
+}
+
 fn side_item(
     ui: &mut Ui,
     r: Rect,
@@ -27,9 +34,10 @@ fn side_item(
     if selected {
         p.rect_filled(r, 5., ACTIVE);
         p.rect_filled(rect(r.left(), r.top() + 3., 2.7, r.height() - 6.), 2., MINT);
-    } else if response.hovered() {
+    } else if response.hovered() || response.has_focus() {
         p.rect_filled(r, 5., RAISED);
     }
+    focus_ring(&p, &response);
     let color = if selected {
         MINT
     } else if response.hovered() {
@@ -68,7 +76,8 @@ fn listed(run: &Listed, test: Option<&str>) -> String {
     }
 }
 
-/// The tests under "빠른 선택". One that is chosen elsewhere takes the second place.
+/// The tests under "빠른 선택". One that is chosen elsewhere takes the second place. A low window
+/// shows the first `FEW`, and a chosen one of the others in the last place.
 pub(super) const QUICK: [&str; 5] = [
     "bump-both",
     "bump-left",
@@ -76,6 +85,12 @@ pub(super) const QUICK: [&str; 5] = [
     "steer-four-wheel",
     "brake-straight",
 ];
+const FEW: usize = 3;
+/// Height of the tests and the pages without their rows.
+const FIXED: f32 = 96. + 38. + 24.;
+/// Height of the recent runs without their rows.
+const RECENT: f32 = 52.;
+const RESOURCES: f32 = 30.;
 
 impl Workbench {
     fn quick_tests(&self) -> [usize; QUICK.len()] {
@@ -98,51 +113,42 @@ impl Workbench {
     pub(super) fn sidebar(&mut self, ui: &mut Ui, r: Rect) {
         let w = r.width();
         let row_h = (r.height() * 0.0475).clamp(29., 40.);
-        let y = self.test_list(ui, r, row_h);
+        let recent = RECENT + 2. * row_h;
+        let rows = (QUICK.len() + PAGES.len()) as f32;
+        let all = r.height() >= FIXED + rows * row_h + recent;
+        let y = self.test_list(ui, r, row_h, all);
         let y = self.page_list(ui, w, y, row_h);
-        // Always leave the last settings row clickable at 1060 x 680.
-        let available = r.bottom() - y - 21.;
-        // Leave space for at least one saved run before the resource summary.
-        let available = available
-            - if self.history.runs.is_empty() {
-                0.
-            } else {
-                60. + row_h
-            };
-        let res_h = if available >= 122. {
-            122.
-        } else if available >= 92. {
-            92.
+        // Two saved runs come before the summary of the resources.
+        let free = r.bottom() - y - RESOURCES - 22.;
+        let needed = if self.history.runs.is_empty() {
+            62.
         } else {
-            0.
+            recent
         };
-        let res = rect(13., r.bottom() - res_h - 14., w - 26., res_h);
-        // With no resource card, use its margins for a full scrolling row at 680 px.
-        let (top, bottom) = if res_h == 0. {
-            (y + 5., r.bottom() - 5.)
+        let bottom = if free >= needed {
+            let res = rect(13., r.bottom() - RESOURCES - 10., w - 26., RESOURCES);
+            self.resources(ui, res);
+            res.top() - 6.
         } else {
-            (y + 12., res.top() - 8.)
+            r.bottom() - 5.
         };
-        let region = rect(0., top, w, bottom - top);
+        let region = rect(0., y + 6., w, bottom - y - 6.);
         if region.height() >= 42. {
             self.recent_runs(ui, region, row_h);
         }
-        if res_h > 0. {
-            self.resources(ui, res);
-        }
     }
 
-    /// The tests to start from. Returns where the next part begins.
-    fn test_list(&mut self, ui: &mut Ui, r: Rect, row_h: f32) -> f32 {
+    /// The tests to start from, `all` or a few. Returns where the next part begins.
+    fn test_list(&mut self, ui: &mut Ui, r: Rect, row_h: f32, all: bool) -> f32 {
         let p = ui.painter().clone();
         let ctx = ui.ctx().clone();
         let w = r.width();
         let y0 = r.top();
-        let all = rect(11., y0 + 11., w - 22., 36.);
+        let browse = rect(11., y0 + 11., w - 22., 36.);
         if button(
             ui,
             "browse-scenarios",
-            all,
+            browse,
             &format!("     전체 시나리오  {}", PRESETS.len()),
             false,
             !self.busy(),
@@ -152,11 +158,24 @@ impl Workbench {
         {
             self.choices.panel = Some(Panel::Scenarios);
         }
-        icon(&p, all.left_center() + vec2(19., 0.), 16., MINT, Icon::Grid);
+        icon(
+            &p,
+            browse.left_center() + vec2(19., 0.),
+            16.,
+            MINT,
+            Icon::Grid,
+        );
         let mut y = y0 + 69.;
         heading(&p, y, "빠른 선택");
         y += 17.;
-        for i in self.quick_tests() {
+        let mut quick = self.quick_tests();
+        let shown = if all { quick.len() } else { FEW };
+        if let Some(place) = quick.iter().position(|&i| self.selected_preset == Some(i))
+            && place >= shown
+        {
+            quick[shown - 1] = quick[place];
+        }
+        for &i in &quick[..shown] {
             let test = &PRESETS[i];
             let area = rect(10., y, w - 20., row_h - 2.);
             let ico = match test.group {
@@ -182,9 +201,22 @@ impl Workbench {
         let p = ui.painter().clone();
         line(&p, pos2(15., y), pos2(w - 15., y), BORDER);
         y += 21.;
-        heading(&p, y, "설정");
+        let find = rect(w - 95., y - 13., 80., 26.);
+        let found = button(ui, "find-settings", find, "찾기 Ctrl+K", false, true)
+            .on_hover_text("설정 이름을 검색해 바로 이동합니다.  Ctrl+K");
+        focus_ring(&p, &found);
+        if found.clicked() {
+            self.open_finder(ui.ctx());
+        }
+        let mut group = PAGES[0].group;
+        heading(&p, y, group);
         y += 17.;
         for (i, page) in PAGES.iter().enumerate() {
+            if page.group != group {
+                group = page.group;
+                heading(&p, y + 12., group);
+                y += 24.;
+            }
             let suffix = if page.id == Section::Batch && w > 192. {
                 names::backend_button(self.config.options.backend)
             } else {
@@ -199,6 +231,7 @@ impl Workbench {
                 self.section == page.id,
                 suffix,
             )
+            .on_hover_text(page.about)
             .clicked()
             {
                 self.turn_to(page);
@@ -299,61 +332,39 @@ impl Workbench {
         }
     }
 
-    /// What computes the tests and what draws them.
+    /// What computes a batch. The pointer shows the rest.
     fn resources(&self, ui: &Ui, res: Rect) {
         let p = ui.painter();
         p.rect_filled(res, 6., BG);
         outline(p, res, BORDER);
-        icon(p, res.left_top() + vec2(20., 22.), 16., MINT, Icon::Cpu);
+        icon(p, res.left_center() + vec2(17., 0.), 15., MINT, Icon::Cpu);
         label(
             p,
-            res.left_top() + vec2(37., 22.),
+            res.left_center() + vec2(32., 0.),
             Align2::LEFT_CENTER,
-            "연산 자원",
-            bold(13.5),
-            WHITE,
+            "배치 연산",
+            font(12.5),
+            SOFT,
         );
-        let proc = if self.job.as_ref().is_some_and(|j| j.batch) {
+        let backend = self.config.options.backend;
+        let state = if self.job.as_ref().is_some_and(|j| j.batch) {
             "실행 중"
         } else {
-            names::backend(self.config.options.backend)
+            names::backend_button(backend)
         };
-        for (i, (a, b)) in [("단일 시험", "CPU  f64"), ("배치 시험", proc)]
-            .into_iter()
-            .enumerate()
-        {
-            let y = res.top() + 48. + i as f32 * 24.;
-            label(
-                p,
-                pos2(res.left() + 14., y),
-                Align2::LEFT_CENTER,
-                a,
-                font(12.5),
-                SOFT,
-            );
-            label(
-                p,
-                pos2(res.right() - 13., y),
-                Align2::RIGHT_CENTER,
-                b,
-                bold(12.5),
-                if i == 0 { MINT } else { BLUE },
-            );
-        }
-        if res.height() > 95. {
-            let gpu = self
-                .adapter
-                .replace("NVIDIA GeForce ", "")
-                .replace("AMD Radeon ", "");
-            let gpu = gpu.chars().take(23).collect::<String>();
-            label(
-                &ui.painter_at(res),
-                res.left_bottom() + vec2(13., -19.),
-                Align2::LEFT_CENTER,
-                format!("3D   {gpu}"),
-                font(12.),
-                DIM,
-            );
-        }
+        label(
+            p,
+            res.right_center() - vec2(12., 0.),
+            Align2::RIGHT_CENTER,
+            state,
+            bold(12.5),
+            BLUE,
+        );
+        ui.interact(res, ui.id().with("resources"), Sense::hover())
+            .on_hover_text(format!(
+                "단일 시험: CPU  f64\n배치 시험: {}\n3D 화면: {}",
+                names::backend(backend),
+                self.adapter
+            ));
     }
 }

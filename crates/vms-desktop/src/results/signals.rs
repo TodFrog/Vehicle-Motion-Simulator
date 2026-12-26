@@ -8,127 +8,103 @@ use vms_vehicle::Track;
 
 mod catalog;
 mod curve;
+mod layout;
 mod road;
+#[cfg(test)]
+mod tests;
 
 use catalog::SIGNALS;
 pub use catalog::Signal;
 use curve::Curve;
+use layout::{GraphLayout, reading, sample_time};
 
 impl Workbench {
+    /// Resolve automatic channels against the displayed run, including when exporting.
+    pub(crate) fn graph_signals(&self) -> [Signal; 2] {
+        let recommended = self.recommended_signals();
+        std::array::from_fn(|i| self.choices.channels[i].unwrap_or(recommended[i]))
+    }
+
     pub(super) fn graphs(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
-        let name_width = if r.width() < 700. { 144. } else { 168. };
-        let chart = rect(
-            r.left() + name_width + 35.,
-            r.top() + 5.,
-            r.width() - name_width - 54.,
-            r.height() - 30.,
-        );
+        let layout = GraphLayout::new(r);
+        let chart = layout.chart;
         let total = self.duration();
         if scrub(ui, "graphs", chart, &mut self.time, total) {
             self.playing = false;
         }
-        let n = if chart.width() > 520. { 6 } else { 4 };
-        let axes = Axes {
-            p: &p,
-            area: chart,
-            below: (14., 11.),
-            left: (7., 10.5),
-        };
-        for j in 0..=n {
-            let x = chart.left() + chart.width() * j as f32 / n as f32;
-            let label_time = total * j as f64 / n as f64;
-            let digits = if total < 1. { 3 } else { 2 };
-            axes.column(x, BORDER, format!("{label_time:.digits$}"));
-        }
         let idx = self.tick();
-        let end = self.run.samples.len() - 1;
+        let end = (self.run.samples.len() - 1).max(1);
         let sample = &self.run.samples[idx];
-        let cursor = chart.left() + idx as f32 / end as f32 * chart.width();
-        let h = (chart.height() - 13.) * 0.5;
-        for (row, recommended) in self.recommended_signals().into_iter().enumerate() {
-            let a = rect(
-                chart.left(),
-                chart.top() + row as f32 * (h + 13.),
-                chart.width(),
-                h,
-            );
+        let x = |i: usize| chart.left() + chart.width() * (i as f32 / end as f32);
+        let cursor = x(idx);
+        label(
+            &p,
+            r.left_top() + vec2(4., 10.),
+            Align2::LEFT_CENTER,
+            format!(
+                "현재  {}",
+                sample_time(sample.time_s, self.run.case.step_us)
+            ),
+            bold(13.),
+            WHITE,
+        );
+        layout.time_axis(&p, total);
+        for (row, id) in self.graph_signals().into_iter().enumerate() {
+            let a = layout.lane(row);
             let color = if row == 0 { MINT } else { BLUE };
-            let box_r = rect(r.left(), a.center().y - 28., name_width, 29.);
-            let mut child =
-                ui.new_child(UiBuilder::new().id_salt(("channel", row)).max_rect(box_r));
-            let selected = &mut self.choices.channels[row];
-            let signal = selected.unwrap_or(recommended).row();
-            ComboBox::from_id_salt(("y-axis", row))
-                .width(name_width - 3.)
-                .selected_text(RichText::new(signal.name).font(bold(12.5)))
-                .show_ui(&mut child, |ui| {
-                    ui.selectable_value(selected, None, "자동 (시험별 추천)")
-                        .on_hover_text("현재 시험에 어울리는 신호를 표시합니다. 아래에서 직접 고른 신호는 시험을 바꿔도 유지됩니다.");
-                    ui.separator();
-                    for option in SIGNALS {
-                        ui.selectable_value(selected, Some(option.id), option.name)
-                            .on_hover_text(option.help);
-                    }
-                })
-                .response
-                .on_hover_text(signal.help);
+            let signal = id.row();
+            let box_r = rect(r.left(), a.center().y - 26., layout.controls, 29.);
+            select_signal(ui, row, box_r, &mut self.choices.channels[row], id);
             let val = (signal.at)(sample);
             label(
                 &p,
-                pos2(r.left() + 6., a.center().y + 16.),
+                pos2(r.left() + 6., a.center().y + 19.),
                 Align2::LEFT_CENTER,
-                format!("{}  {}", value(val), signal.unit),
-                mono(13.),
+                format!("{}  {}", reading(val), signal.unit),
+                mono(15.),
                 color,
             );
             let curve = Curve::of(ui, signal.id, &self.run.samples, a.width(), signal.at);
-            let (lo, hi) = bounds(&curve.range);
-            let ypos = y_in(a, (lo, hi));
-            let axes = Axes { area: a, ..axes };
-            for v in [lo, 0., hi] {
-                let y = ypos(v);
-                if v != 0. {
-                    let digits = match v.abs() {
-                        size if size > 100. => 0,
-                        size if size < 1. => 2,
-                        _ => 1,
-                    };
-                    axes.row(y, FAINT, format!("{v:.digits$}"));
-                } else if y > a.top() + 12. && y < a.bottom() - 12. {
-                    axes.row(y, ZERO, "0".into());
-                } else {
-                    // Its number would touch the one at the edge.
-                    line(&p, pos2(a.left(), y), pos2(a.right(), y), ZERO);
-                }
-            }
+            let ypos = y_in(a, layout::value_axis(&p, a, curve.range));
             let pts = curve
                 .points
                 .iter()
-                .map(|&(i, v)| pos2(a.left() + a.width() * i as f32 / end as f32, ypos(v)))
+                .map(|&(i, v)| pos2(x(i), ypos(v)))
                 .collect();
-            p.add(Shape::line(pts, Stroke::new(1.9_f32, color)));
-            p.circle_filled(pos2(cursor, ypos(val)), 3.3, color);
+            p.add(Shape::line(pts, Stroke::new(2_f32, color)));
+            let mut y = a.top();
+            while y < a.bottom() {
+                line(
+                    &p,
+                    pos2(cursor, y),
+                    pos2(cursor, (y + 3.).min(a.bottom())),
+                    WHITE,
+                );
+                y += 6.;
+            }
+            let marker = pos2(cursor, ypos(val));
+            p.circle(marker, 4., color, Stroke::new(1.5_f32, BG));
         }
-        let mut y = chart.top();
-        while y < chart.bottom() {
-            line(
-                &p,
-                pos2(cursor, y),
-                pos2(cursor, (y + 3.).min(chart.bottom())),
-                WHITE,
-            );
-            y += 6.;
+        let hint = self.graph_export_hint();
+        let export = button(
+            ui,
+            "graph-export",
+            layout.export,
+            "그래프 내보내기",
+            false,
+            hint.is_ok(),
+        );
+        if export.has_focus() {
+            outline(&p, layout.export, MINT);
         }
-        p.add(Shape::convex_polygon(
-            vec![
-                pos2(cursor - 4., chart.top()),
-                pos2(cursor + 4., chart.top()),
-                pos2(cursor, chart.top() + 5.),
-            ],
-            WHITE,
-            Stroke::NONE,
-        ));
+        if export
+            .on_hover_text(hint.unwrap_or_else(|reason| reason))
+            .clicked()
+            && hint.is_ok()
+        {
+            self.open_graph_export();
+        }
     }
 
     pub fn recommended_signals(&self) -> [Signal; 2] {
@@ -151,4 +127,22 @@ impl Workbench {
             [Signal::Vertical, Signal::Roll]
         }
     }
+}
+
+fn select_signal(ui: &mut Ui, row: usize, area: Rect, selected: &mut Option<Signal>, id: Signal) {
+    let mut child = ui.new_child(UiBuilder::new().id_salt(("channel", row)).max_rect(area));
+    ComboBox::from_id_salt(("y-axis", row))
+        .width(area.width())
+        .selected_text(RichText::new(id.row().name).font(bold(12.5)))
+        .show_ui(&mut child, |ui| {
+            ui.selectable_value(selected, None, "자동 (시험별 추천)")
+                .on_hover_text("현재 시험에 어울리는 신호를 표시합니다. 아래에서 직접 고른 신호는 시험을 바꿔도 유지됩니다.");
+            ui.separator();
+            for option in SIGNALS {
+                ui.selectable_value(selected, Some(option.id), option.name)
+                    .on_hover_text(option.help);
+            }
+        })
+        .response
+        .on_hover_text(id.row().help);
 }

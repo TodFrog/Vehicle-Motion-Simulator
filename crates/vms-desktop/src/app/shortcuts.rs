@@ -3,10 +3,17 @@ use super::*;
 
 impl Workbench {
     pub(super) fn shortcuts(&mut self, ctx: &Context) {
+        // Taken even if it does nothing: in a text field egui deletes the rest of the line with it.
+        let find = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K));
         if self.input_taken() || self.error.is_some() || self.show_help {
             return;
         }
-        if ctx.input(|i| i.key_pressed(Key::F5)) {
+        if find {
+            // The pages are out of sight behind the enlarged view.
+            if !self.movie.expanded {
+                self.open_finder(ctx);
+            }
+        } else if ctx.input(|i| i.key_pressed(Key::F5)) {
             self.request_run(ctx, self.section);
         } else if !ctx.wants_keyboard_input() {
             if ctx.input(|i| i.key_pressed(Key::G) && i.modifiers.command) {

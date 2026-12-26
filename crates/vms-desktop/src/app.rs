@@ -22,6 +22,7 @@ use vms_vehicle::Method;
 
 mod draft;
 mod exit;
+mod figure;
 mod files;
 mod footer;
 mod header;
@@ -64,6 +65,7 @@ pub struct Workbench {
     pub error: Option<String>,
     pub log: VecDeque<String>,
     pub job: Option<Job>,
+    graph_export: Option<figure::GraphExport>,
     pub history: History,
     /// The list after a click on its button, as soon as it is read.
     renewed_history: Option<Receiver<History>>,
@@ -125,6 +127,7 @@ impl Workbench {
     /// A question, a picker or an editor is open. Shortcuts and automatic previews wait for it.
     pub(crate) fn input_taken(&self) -> bool {
         self.exit == Exit::Asking
+            || self.graph_export.is_some()
             || self.choices.panel.is_some()
             || self.garage.is_open()
             || self.editor_open()
@@ -134,6 +137,7 @@ impl Workbench {
         let dt = self.last_frame.elapsed().as_secs_f64();
         self.last_frame = Instant::now();
         self.poll_job(ctx, dt);
+        self.poll_graph_export(ctx);
         self.poll_history();
         self.follow_edits(ctx);
         self.first_frame = false;
@@ -192,6 +196,7 @@ impl Workbench {
             });
         self.pickers(ctx);
         self.garage_window(ctx);
+        self.graph_export_window(ctx);
         self.confirm_exit(ctx);
         self.submit_run(ctx);
         self.error_window(ctx);
