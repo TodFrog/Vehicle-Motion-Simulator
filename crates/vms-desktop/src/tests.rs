@@ -8,6 +8,7 @@ mod form_cost;
 mod interaction;
 mod restored_vehicle;
 mod saved_files;
+mod usability;
 
 fn preview() -> App {
     App::open(&["VMS-Desktop", "--preview"])

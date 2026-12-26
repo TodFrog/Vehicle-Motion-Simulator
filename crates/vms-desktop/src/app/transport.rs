@@ -97,15 +97,23 @@ impl Workbench {
     fn waiting_bar(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
         let mid = r.center().y;
-        let pending = self.busy();
-        let title = if pending {
-            "계산 중"
-        } else if self.equipment.problem.is_some() || self.choices.named_error.is_some() {
-            "입력 확인"
+        let batch = self.section == Section::Batch;
+        let (title, instruction, color) = if self.busy() {
+            ("계산 중", "진행 상황은 아래에서 확인하세요.", BLUE)
+        } else if self.input_issue().is_some() {
+            ("입력 확인", "표시된 입력값을 먼저 수정하세요.", BAD)
+        } else if self.choices.auto_preview && self.pose_pending {
+            ("입력 편집", "입력을 마치면 미리 계산합니다.", BLUE)
+        } else if batch {
+            (
+                "단일 시험",
+                "현재 조건 한 가지로 계산하고 기록합니다.",
+                MINT,
+            )
         } else {
-            "실행 준비"
+            ("실행 준비", "시험 실행 후 Space로 재생하세요.", MINT)
         };
-        p.circle_filled(pos2(r.left() + 20., mid), 4., MINT);
+        p.circle_filled(pos2(r.left() + 20., mid), 4., color);
         label(
             &p,
             pos2(r.left() + 34., mid),
@@ -119,7 +127,7 @@ impl Workbench {
                 &p,
                 pos2(r.left() + 116., mid),
                 Align2::LEFT_CENTER,
-                "현재 설정으로 처음부터 계산합니다.",
+                instruction,
                 font(13.),
                 SOFT,
             );
@@ -129,7 +137,11 @@ impl Workbench {
             ui,
             "start-single",
             start,
-            "시험 실행  F5",
+            if batch {
+                "단일 시험 실행"
+            } else {
+                "시험 실행  F5"
+            },
             false,
             self.can_request_run(),
         )

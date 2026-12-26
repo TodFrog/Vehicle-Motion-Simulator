@@ -204,13 +204,15 @@ impl Workbench {
             app.open_panel(&cc.egui_ctx, name);
         }
         app.note(if app.run.run_id.is_some() {
-            "실행 기록 검증 완료"
+            "실행 기록 검증 완료 · Space로 재생하세요."
         } else if restored {
             "마지막 시험 조건을 불러왔습니다."
         } else if app.choices.invalid {
             app.choices.recovery_message()
+        } else if app.calculated() {
+            "미리 계산한 임시 결과입니다. Space로 재생하거나 단일 시험을 실행해 기록하세요."
         } else {
-            "조건을 고르고 시험 실행(F5)을 누르면 초기 상태부터 계산하고 기록합니다."
+            "조건을 고르고 단일 시험을 실행하면 처음부터 계산하고 기록합니다."
         });
         app.warn_refinement(app.run.refinement_limited);
         if args.exercise.as_deref() == Some("compare") {

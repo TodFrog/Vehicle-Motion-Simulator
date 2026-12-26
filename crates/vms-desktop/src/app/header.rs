@@ -100,12 +100,21 @@ impl Workbench {
         );
         let last = r.right() - 18.;
         let is_batch = self.section == Section::Batch;
-        let blocked = (is_batch && (self.draft.method != Method::Ros2w || self.setup.active()))
-            || self.choices.named_error.is_some();
+        let reason = if is_batch && self.setup.active() {
+            Some("주행 환경을 끄거나 단일 시험을 실행하세요.")
+        } else if is_batch && self.draft.method != Method::Ros2w {
+            Some("배치를 실행하려면 계산 방법을 ‘빠른 계산’으로 바꾸세요.")
+        } else {
+            self.choices
+                .named_error
+                .as_ref()
+                .map(|_| "입력 오류를 먼저 수정하세요.")
+        };
+        let blocked = reason.is_some();
         let label_run = if !self.can_request_run() {
             "계산 중"
         } else if is_batch {
-            "배치 실행"
+            "배치 실행  F5"
         } else {
             "시험 실행"
         };
@@ -123,11 +132,15 @@ impl Workbench {
             true,
             self.can_request_run() && !blocked,
         )
-        .on_hover_text(if is_batch {
-            "여러 조건을 계산하고 비교합니다.  F5"
-        } else {
-            "현재 조건으로 처음부터 새로 계산하고 결과를 기록합니다.  F5"
-        })
+        .on_hover_text(
+            reason
+                .or_else(|| self.input_issue())
+                .unwrap_or(if is_batch {
+                    "여러 조건을 계산하고 비교합니다.  F5"
+                } else {
+                    "현재 조건으로 처음부터 새로 계산하고 결과를 기록합니다.  F5"
+                }),
+        )
         .clicked()
         {
             self.request_run(&ctx, self.section);
@@ -141,7 +154,7 @@ impl Workbench {
         );
         let cli = rect(run_box.left() - 146., mid - 18., 134., 36.);
         if button(ui, "cli-copy", cli, "     CLI 명령 복사", false, !blocked)
-            .on_hover_text("PowerShell에 붙여 넣으면 같은 입력으로 실행합니다.")
+            .on_hover_text(reason.unwrap_or("PowerShell에 붙여 넣으면 같은 입력으로 실행합니다."))
             .clicked()
         {
             self.copy_cli(&ctx);

@@ -208,10 +208,13 @@ impl Workbench {
             } else {
                 "새 시험 완료"
             };
-            self.note(format!("{source}   {}단계   {id}", self.run.case.ticks()));
+            self.note(format!(
+                "{source} · Space로 재생   {}단계   {id}",
+                self.run.case.ticks()
+            ));
         } else {
             self.note(format!(
-                "미리 계산 완료    {}    {}개 표본",
+                "미리 계산 완료 · 임시 결과 · Space로 재생    {}    {}개 표본",
                 self.run.case.case_id,
                 self.run.samples.len()
             ));
@@ -345,7 +348,7 @@ impl Workbench {
                 self.choices.profile_plot = false;
                 self.scene.prepare(&self.run.case, &self.run.samples);
                 self.scene.set_map(self.setup.lab.map.as_ref());
-                self.note("설정 완료   시험 실행(F5)을 누르면 새로 계산합니다.");
+                self.note("설정 완료 · 단일 시험을 실행하면 새 결과를 기록합니다.");
                 ctx.request_repaint();
             }
             Err(e) => self.fail(e),

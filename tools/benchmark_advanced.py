@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
+from importlib.util import find_spec
 import json
 import math
 from pathlib import Path
@@ -9,8 +10,6 @@ from statistics import median
 import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter
-
-import numpy as np
 
 from common import CLI, ROOT, VERSION, digest, require
 
@@ -54,8 +53,7 @@ def source_case(name, step):
     return case, sha256(data).hexdigest()
 
 
-def measure(exe, case, source, name, count, axes, budget, model):
-    start = perf_counter()
+def paired(exe, case, source, name, count, axes, budget, model):
     step = case["solver"]["step_us"]
     steps, rem = divmod(case["solver"]["duration_us"], step)
     require(rem == 0, "nonintegral duration")
@@ -84,20 +82,29 @@ def measure(exe, case, source, name, count, axes, budget, model):
             and len(cmp["outside_indices"]) == min(32, failed), "inconsistent verdict")
     row["outside_indices_clipped"] = failed > 32
     row["status"] = "outside_tolerance" if failed else ("warning" if row["warnings"] else "passed")
+    return row, args
+
+
+def fresh_sweep(exe, case, args, grid_hash, mode):
+    sweep, wall = cli(exe, "sweep", *args, "--backend", mode, "--grid-hash",
+                      grid_hash, "--top", "1", case=case)
+    compute, candidate = sweep["compute"], sweep["rows"][0]
+    require(sweep["grid_hash"] == grid_hash
+            and (compute["backend"] == mode or mode == "auto")
+            and compute["selected_index"] == candidate["index"], "wrong sweep")
+    if compute["backend"] == "gpu":
+        require(compute["rechecks_passed"] and any(
+            c["index"] == candidate["index"] for c in compute["cpu_rechecks"]),
+            "CPU candidate check failed")
+    return dict(wall_ms=wall, compute=compute, candidate=candidate)
+
+
+def measure(exe, case, source, name, count, axes, budget, model):
+    start = perf_counter()
+    row, args = paired(exe, case, source, name, count, axes, budget, model)
     if count == 1024:
-        row["fresh_cli"] = {}
-        for mode in ("cpu", "gpu", "auto"):
-            sweep, wall = cli(exe, "sweep", *args, "--backend", mode, "--grid-hash",
-                              data["grid_hash"], "--top", "1", case=case)
-            compute, candidate = sweep["compute"], sweep["rows"][0]
-            require(sweep["grid_hash"] == data["grid_hash"]
-                    and (compute["backend"] == mode or mode == "auto")
-                    and compute["selected_index"] == candidate["index"], "wrong sweep")
-            if compute["backend"] == "gpu":
-                require(compute["rechecks_passed"] and any(
-                    c["index"] == candidate["index"] for c in compute["cpu_rechecks"]),
-                    "CPU candidate check failed")
-            row["fresh_cli"][mode] = dict(wall_ms=wall, compute=compute, candidate=candidate)
+        row["fresh_cli"] = {mode: fresh_sweep(exe, case, args, row["grid_hash"], mode)
+                            for mode in ("cpu", "gpu", "auto")}
     row["elapsed_ms"] = (perf_counter()-start)*1000
     return row
 
@@ -116,6 +123,8 @@ def grids(exe, aero):
 
 
 def coast(exe, case):
+    import numpy as np
+
     p = case["vehicle"]
     aero = p["aero"]
     v = case["speed_kmh"]/3.6
@@ -165,6 +174,8 @@ def coast(exe, case):
 
 
 def contact_trace(exe, cwd, step, method, row):
+    import numpy as np
+
     case, row["source_sha256"] = source_case("contact", step)
     case["solver"]["method"] = method
     require(case["solver"]["duration_us"] == 500000, "contact duration changed")
@@ -193,6 +204,8 @@ def contact_trace(exe, cwd, step, method, row):
 
 
 def compare_contact(exe):
+    import numpy as np
+
     study = dict(common_step_us=1000, samples=501, reference="same force law, CPU f64 RK4 25 us",
                  runs=[], status="passed")
     ref = None
@@ -233,6 +246,9 @@ def main():
     parser.add_argument("--budget", choices=["balanced", "throughput"], default="balanced")
     parser.add_argument("--replace", action="store_true")
     options = parser.parse_args()
+    # Fail before the long grid runs. Only the standalone sweep check skips NumPy.
+    if find_spec("numpy") is None:
+        parser.error("the advanced and aero suites require NumPy")
     exe = options.exe.resolve()
     out = options.out or ROOT/f"docs/benchmarks/{options.suite}-{VERSION}.json"
     require(options.replace or not out.exists(), "report exists, use --replace to refresh")

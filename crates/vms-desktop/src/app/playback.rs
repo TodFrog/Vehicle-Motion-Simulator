@@ -13,7 +13,7 @@ impl Workbench {
 
     pub(super) fn toggle_play(&mut self) {
         if !self.has_trace() {
-            self.note("시험 실행(F5) 후 재생할 수 있습니다.");
+            self.note("단일 시험을 실행한 뒤 Space로 재생하세요.");
             return;
         }
         if self.time >= self.duration() {

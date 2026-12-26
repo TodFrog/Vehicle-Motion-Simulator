@@ -93,7 +93,7 @@ impl Workbench {
             ui,
             match s.options.backend {
                 Backend::Auto => {
-                    "작은 시험은 CPU로, 큰 시험은 두 장치의 처리 시간을 재서 선택합니다."
+                    "GPU를 쓸 수 있는 큰 배치에서만 두 장치를 비교합니다. 그 외에는 CPU로 계산합니다."
                 }
                 Backend::Cpu => "한 번에 여러 조건을 CPU로 계산합니다.",
                 Backend::Gpu => "GPU로 후보를 고르고 CPU로 다시 확인합니다.",

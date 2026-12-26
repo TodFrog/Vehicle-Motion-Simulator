@@ -117,8 +117,13 @@ impl Workbench {
             0.
         };
         let res = rect(13., r.bottom() - res_h - 14., w - 26., res_h);
-        let y = y + 12.;
-        let region = rect(0., y, w, res.top() - y - 8.);
+        // With no resource card, use its margins for a full scrolling row at 680 px.
+        let (top, bottom) = if res_h == 0. {
+            (y + 5., r.bottom() - 5.)
+        } else {
+            (y + 12., res.top() - 8.)
+        };
+        let region = rect(0., top, w, bottom - top);
         if region.height() >= 42. {
             self.recent_runs(ui, region, row_h);
         }
@@ -181,7 +186,7 @@ impl Workbench {
         y += 17.;
         for (i, page) in PAGES.iter().enumerate() {
             let suffix = if page.id == Section::Batch && w > 192. {
-                "GPU"
+                names::backend_button(self.config.options.backend)
             } else {
                 ""
             };
@@ -253,6 +258,8 @@ impl Workbench {
             let mut load = None;
             ScrollArea::vertical()
                 .id_salt("recent-scroll")
+                // The default 64 px minimum would hide the second row below the clip.
+                .min_scrolled_height(0.)
                 .auto_shrink([false; 2])
                 .show(&mut child, |ui| {
                     for (i, run) in self.history.runs.iter().enumerate() {

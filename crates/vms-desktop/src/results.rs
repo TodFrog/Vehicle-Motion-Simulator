@@ -149,6 +149,25 @@ pub fn first_tab(name: &str, setup: &Setup) -> Result<Tab, &'static str> {
 }
 
 impl Workbench {
+    pub(crate) fn export_hint(&self, export: Export) -> Result<&'static str, &'static str> {
+        if self.busy() {
+            return Err("계산이 끝나면 결과를 내보낼 수 있습니다.");
+        }
+        match export {
+            Export::Batch if self.current_search().is_none() => {
+                Err("현재 조건으로 배치를 실행하거나 이전 조건을 복원하세요.")
+            }
+            Export::Batch => Ok("전체 배치 JSON 내보내기"),
+            Export::Signals if !self.calculated() => {
+                Err("현재 조건으로 단일 시험을 실행한 뒤 CSV를 내보내세요.")
+            }
+            Export::Signals if self.run.run_id.is_none() => {
+                Err("미리 계산한 임시 결과입니다. 단일 시험을 실행해 기록한 뒤 CSV를 내보내세요.")
+            }
+            Export::Signals => Ok("원본 CSV 내보내기"),
+        }
+    }
+
     pub fn analysis(&mut self, ui: &mut Ui, r: Rect) {
         let has_map = self.setup().lab.map.is_some();
         if self.tab == Tab::Map && !has_map {
@@ -212,23 +231,20 @@ impl Workbench {
             );
         }
         let row = self.tab.row();
-        let export = row.export.map(|export| match export {
-            Export::Signals => ("원본 CSV 내보내기", self.has_trace()),
-            Export::Batch => ("전체 배치 JSON 내보내기", self.current_search().is_some()),
-        });
-        if let Some((hint, true)) = export
-            && !self.busy()
-            && icon_button(
-                ui,
-                "export",
-                rect(r.right() - 43., y - 15., 30., 30.),
-                Icon::Download,
-                hint,
-                false,
-            )
-            .clicked()
-        {
-            self.export();
+        if let Some(export) = row.export {
+            let hit = rect(r.right() - 43., y - 15., 30., 30.);
+            match self.export_hint(export) {
+                Ok(hint) => {
+                    if icon_button(ui, "export", hit, Icon::Download, hint, false).clicked() {
+                        self.export();
+                    }
+                }
+                Err(reason) => {
+                    icon(&p, hit.center(), 17., DIM, Icon::Download);
+                    ui.interact(hit, ui.id().with("export"), Sense::hover())
+                        .on_hover_text(reason);
+                }
+            }
         }
         line(
             &p,

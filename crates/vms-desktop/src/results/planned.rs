@@ -9,15 +9,23 @@ use vms_lab::map::Map;
 impl Workbench {
     pub(super) fn preparation(&self, ui: &mut Ui, r: Rect) {
         let p = ui.painter_at(r);
-        if self.pose_pending {
-            label(
-                &p,
-                r.center(),
-                Align2::CENTER_CENTER,
-                "조건이 바뀌어 이전 결과를 닫았습니다.",
-                font(14.),
-                SOFT,
-            );
+        if self.pose_pending || self.tab == super::Tab::Compare || self.input_issue().is_some() {
+            let hint = if self.busy() {
+                "계산 중입니다. 완료 후 결과를 확인하세요."
+            } else if self.input_issue().is_some() {
+                "입력값을 수정하세요. 저장한 기록은 그대로 남아 있습니다."
+            } else if self.choices.auto_preview && self.pose_pending {
+                "입력을 마치면 변경한 조건으로 미리 계산합니다."
+            } else if self.tab == super::Tab::Compare {
+                if self.pinned.is_some() {
+                    "비교 기준 유지 중 · 바꾼 조건으로 단일 시험을 실행하세요."
+                } else {
+                    "단일 시험을 실행한 뒤 비교 기준을 저장하세요."
+                }
+            } else {
+                "변경한 조건으로 단일 시험을 실행하세요."
+            };
+            label(&p, r.center(), Align2::CENTER_CENTER, hint, font(14.), SOFT);
             return;
         }
         let case = &self.draft;

@@ -11,6 +11,63 @@ use eframe::egui;
 use vms_compute::Backend;
 
 #[test]
+fn batch_menu_shows_the_requested_backend() {
+    let mut t = preview();
+    for (mode, name) in [
+        (Backend::Auto, "자동"),
+        (Backend::Cpu, "CPU"),
+        (Backend::Gpu, "GPU"),
+    ] {
+        t.work.config.options.backend = mode;
+        let texts = t.texts();
+        let (_, menu) = texts.iter().find(|(s, _)| s == "여러 조건 비교").unwrap();
+        assert!(
+            texts.iter().any(|(s, r)| {
+                s == name && r.left() > menu.right() && (r.center().y - menu.center().y).abs() < 4.
+            }),
+            "missing {name} beside the batch menu"
+        );
+    }
+}
+
+#[test]
+fn auto_ranking_shows_the_final_backend_and_why_it_was_used() {
+    let mut t = App::sized(
+        &["VMS-Desktop", "--fresh"],
+        egui::vec2(1060., 680.),
+        Part::Everything,
+    );
+    t.work.config.options.backend = Backend::Auto;
+    t.work.config.samples = [2, 2];
+    t.work
+        .start(&t.window.ctx, Request::Sweep(t.work.config.clone()));
+    t.finish();
+    let check = |t: &mut App, backend: &str, detail: &str| {
+        let frame = t.frame(vec![]);
+        assert!(
+            crate::testkit::texts(&frame).any(|(s, bounds, clip)| {
+                s.starts_with(backend) && s.ends_with(detail) && clip.contains_rect(bounds)
+            }),
+            "missing or clipped {backend} / {detail}"
+        );
+    };
+    check(&mut t, "자동 → CPU  f64", "소규모 배치");
+    // A detected adapter also appears in a CPU report after a pilot or fallback.
+    let report = &mut t.work.results.as_mut().unwrap().report;
+    report.adapter = Some("test GPU".into());
+    report.reason = "pilot_no_clear_speedup".into();
+    check(&mut t, "자동 → CPU  f64", "GPU 예상 이득 부족");
+    t.work.results.as_mut().unwrap().report.reason = "cpu_fallback: GPU_BUSY: busy".into();
+    check(&mut t, "자동 → CPU  f64", "CPU로 전환");
+    let report = &mut t.work.results.as_mut().unwrap().report;
+    report.backend = Backend::Gpu;
+    report.precision = "f32";
+    report.reason = "pilot_within_tolerance_estimated_gpu_advantage".into();
+    report.rechecks_passed = Some(true);
+    check(&mut t, "자동 → GPU  f32", "선정 후보 CPU 재검산 통과");
+}
+
+#[test]
 fn batch_ranking_drills_into_a_real_cpu_trace() {
     let mut t = preview();
     t.click((121., 522.));

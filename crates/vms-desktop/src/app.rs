@@ -87,6 +87,15 @@ pub fn preset(i: usize) -> Case {
     scenarios::apply(&PRESETS[i], &scenario_edits::base()).expect("verified built-in test")
 }
 impl Workbench {
+    pub(crate) fn input_issue(&self) -> Option<&str> {
+        self.choices.named_error.as_deref().or_else(|| {
+            self.equipment
+                .problem
+                .as_ref()
+                .map(|(hint, _)| hint.as_str())
+        })
+    }
+
     pub(crate) fn has_trace(&self) -> bool {
         // A valid run always includes the initial and at least one later sample.
         self.run.samples.len() > 1

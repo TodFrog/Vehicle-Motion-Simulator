@@ -5,6 +5,7 @@ use crate::{
     work::{Job, Search},
 };
 use eframe::egui::*;
+use vms_compute::{Backend, Report};
 use vms_vehicle::Method;
 
 impl Workbench {
@@ -117,26 +118,42 @@ fn progress(ui: &mut Ui, r: Rect, task: &Job) {
     }
 }
 
+/// The adapter can still be present when auto returned CPU results.
+fn batch_info(report: &Report) -> String {
+    let mode = match report.requested.backend {
+        Backend::Auto => "자동 → ",
+        Backend::Cpu | Backend::Gpu => "",
+    };
+    let detail = match report.rechecks_passed {
+        Some(true) if report.cpu_rechecks.len() == report.cases => "전체 조건 CPU 재검산 통과",
+        Some(true) => "선정 후보 CPU 재검산 통과",
+        Some(false) => "CPU 재검산 오차 초과",
+        None => match report.reason.as_str() {
+            "small_batch" => "소규모 배치",
+            "long_full_car_direct_cpu" => "장시간 시험",
+            "pilot_no_clear_speedup" => "GPU 예상 이득 부족",
+            "pilot_outside_tolerance" => "예비 계산 오차 초과",
+            reason if reason.starts_with("cpu_fallback:") => "CPU로 전환",
+            _ => "CPU 기준 계산",
+        },
+    };
+    format!(
+        "{mode}{}    {}개    {:.1} ms    {detail}",
+        names::backend(report.backend),
+        report.cases,
+        report.timings.elapsed_ms,
+    )
+}
+
 /// The variants, best first. Returns the one that is opened.
 fn ranking(ui: &mut Ui, r: Rect, search: &Search, busy: bool) -> Option<usize> {
     let p = ui.painter_at(r);
     let report = &search.report;
-    let info = format!(
-        "{}    {}개    {:.1} ms    {}",
-        names::backend(report.backend),
-        report.cases,
-        report.timings.elapsed_ms,
-        match report.rechecks_passed {
-            Some(true) => "선정 후보 CPU 재검산 통과",
-            Some(false) => "CPU 재검산 오차 초과",
-            None => "CPU 기준 계산",
-        }
-    );
     label(
         &p,
         r.left_top() + vec2(5., 13.),
         Align2::LEFT_CENTER,
-        info,
+        batch_info(report),
         bold(13.),
         MINT,
     );

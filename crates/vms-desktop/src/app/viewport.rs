@@ -243,6 +243,10 @@ impl Workbench {
                 Align2::CENTER_CENTER,
                 if self.has_trace() {
                     "변경 전 계산 결과 표시 중"
+                } else if self.busy() {
+                    "출발 전  •  계산 중"
+                } else if self.input_issue().is_some() {
+                    "출발 전  •  입력 확인"
                 } else {
                     "출발 전  •  계산 대기"
                 },
